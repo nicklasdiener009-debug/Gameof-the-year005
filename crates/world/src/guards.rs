@@ -243,9 +243,12 @@ impl World {
 
     /// Gives the guard of a spot what its kind fights with.
     pub(crate) fn arm_guard(&mut self, id: PlayerId) {
-        let Some((_, spot)) = self.guard_places().find(|(other, _)| *other == id) else { return };
-        let before = |(other, s): &(PlayerId, &Spot)| *other < id && s.place == spot.place;
-        let gear = Kind::of(spot.tier, self.guard_places().filter(before).count()).gear();
+        let kind = crate::wagons::crew_kind(id).or_else(|| {
+            let (_, spot) = self.guard_places().find(|(other, _)| *other == id)?;
+            let before = |(other, s): &(PlayerId, &Spot)| *other < id && s.place == spot.place;
+            Some(Kind::of(spot.tier, self.guard_places().filter(before).count()))
+        });
+        let Some(gear) = kind.map(Kind::gear) else { return };
         if gear != self.fights.nothing_on(id) {
             self.fights.gear.insert(id, gear);
         }
@@ -498,7 +501,8 @@ impl World {
         let target = g.after.and_then(|t| inside.iter().find(|p| p.id == t)).map(|p| p.pos);
         let goal = target.or(m.lead).unwrap_or(g.home);
         let calm = target.is_none() && m.lead.is_none();
-        if calm && flat(g.pos, g.home) <= 600 {
+        let walks = crate::wagons::crew_of(id).is_some();
+        if calm && flat(g.pos, g.home) <= if walks { crate::wagons::BESIDE_MM } else { 600 } {
             if armed {
                 self.guard_rests(id);
                 // whatever it had begun it breaks off, or it could never put the sword away
@@ -507,6 +511,15 @@ impl World {
                     let wish = Wish { seen: self.step + 1, pitch: 50_000, turn: g.turn, buttons, ..Wish::default() };
                     self.fights.wish_for(id, wish);
                 }
+            } else if walks && g.pos != g.home {
+                // beside its wagon, a little quicker than that when it is behind
+                let (away, step) = (flat(g.pos, g.home), 45);
+                let mix =
+                    |a: i32, b: i32| a + ((i64::from(b) - i64::from(a)) * step / away.max(step as u64) as i64) as i32;
+                let pos = self.map.land().on_ground(mix(g.pos.x, g.home.x), mix(g.pos.z, g.home.z));
+                let to = towards(g.pos, g.home);
+                let turn = g.turn.wrapping_add(between(to, g.turn).clamp(-900, 900) as u16);
+                self.carry_guard(id, pos, turn);
             } else {
                 // it looks around: another way every few seconds
                 let to = (draw(id, self.step / (4 * STEPS_PER_SECOND)) % 8 * 8192) as u16;

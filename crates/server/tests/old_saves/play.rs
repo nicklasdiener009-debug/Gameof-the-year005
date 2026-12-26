@@ -56,6 +56,14 @@ pub fn land(content: &Content) -> Map {
     Map::new(content, pack).unwrap()
 }
 
+/// The same with a road for the king's wagons, for a round of their own.
+pub fn road(content: &Content) -> Map {
+    let mut pack = Pack::read(&land(content).to_pack()).unwrap();
+    pack.places.push(Place { kind: "wagon_halt".into(), x: 0, z: 40_000 });
+    pack.roads = vec![(-20..=20).map(|n| (n * 10_000, 40_000)).collect()];
+    Map::new(content, pack).unwrap()
+}
+
 thread_local! {
     /// For `again.rs`: after every so many ticks the game is saved and loaded, as after a
     /// restart, and the hash of each second is noted.
@@ -624,6 +632,13 @@ pub fn play(content: impl Fn() -> Content) -> (Script, Things) {
     s.server(ServerCommand::Leave { player: cleo });
     let player = s.join("traveller", 0);
     s.server(ServerCommand::Depart { player, home: 1, host: 2 });
+    // Another is home with something new and has not heard of it yet.
+    let player = s.join("finder", 1);
+    s.server(ServerCommand::Depart { player, home: 1, host: 2 });
+    let trip = s.game.world.trips().unwrap().away(player).unwrap().trip;
+    s.server(ServerCommand::TripOpened { trip });
+    let goods = [(s.item("nail"), 3)].into();
+    s.server(ServerCommand::TripEnded { trip, goods });
     s.server(ServerCommand::Started { epoch: 2 });
     let (ada, ben) = (s.join("Ada", 0), s.join("Ben", 0));
     let (dora, emil, fay) = (s.join("Dora", 1), s.join("Emil", 1), s.join("Fay", 1));
@@ -764,9 +779,13 @@ pub fn play(content: impl Fn() -> Content) -> (Script, Things) {
 
 /// The other kind of world has no factory game to play first.
 pub fn expedition(content: Content) -> Script {
-    use ff_api::{Arrival, Size, TripId};
     let mut s = Script::new(content.clone());
     s.go_on_with(content);
+    round(s)
+}
+
+fn round(mut s: Script) -> Script {
+    use ff_api::{Arrival, Size, TripId};
     s.server(ServerCommand::Started { epoch: 1 });
     s.server(ServerCommand::OpenRound { size: Size::Duo {} });
     let item = s.content.find_item("plank").unwrap();
@@ -774,10 +793,27 @@ pub fn expedition(content: Content) -> Script {
     for (team, name) in [(0, "red"), (1, "blue")] {
         let player = s.join(name, team);
         let trip = TripId { home: 2, epoch: 1, counter: player.0 };
-        group.push(Arrival { player, trip, goods: [(item, 1)].into() });
+        group.push(Arrival { player, trip, goods: [(item, 4)].into() });
     }
+    s.server(ServerCommand::TeamWants { team: TeamId(1), kinds: vec![2, 7] });
+    let red = group[0].player;
     s.server(ServerCommand::Admit { group });
     assert_eq!(s.game.world.bodies().count(), 2);
+    s.act(red, PlayerCommand::Pocket { item, amount: 2, out: false });
+    s.act(red, PlayerCommand::DropItems { item, amount: 1 });
+    assert_eq!(s.game.world.dropped().count(), 1);
+    s
+}
+
+/// The same with the king's wagons on the road.
+pub fn wagons(content: Content) -> Script {
+    let mut s = Script::new(content.clone());
+    s.content = Arc::new(content);
+    s.map = Arc::new(road(&s.content));
+    s.game = Game::new(s.content.clone(), s.map.clone(), 7).unwrap();
+    let mut s = round(s);
+    s.run(200 * STEPS_PER_SECOND);
+    assert_eq!(s.game.world.wagons().len(), 3);
     s
 }
 

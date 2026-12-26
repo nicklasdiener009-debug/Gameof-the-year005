@@ -4,6 +4,11 @@ world/unreal/valley.py for test pictures, so that both show the same land."""
 # For each layer of the ground: metres that its picture covers, its tint, its turn, how rough it is.
 SOIL = [(2.0, (.64, .92, .44), 0.0, .92), (3.0, (.36, .32, .25), .7, .90), (2.3, (.80, .74, .68), 1.4, .86), (2.2, (.42, .41, .38), 2.1, .72),
         (5.4, (.36, .42, .50), .4, .80), (3.6, (.92, .96, 1.04), 1.1, .60)]
+# Bare rock is seen on whole mountains. From here on (metres, all of it at the second) its picture gives way to the
+# same relief so many times larger, or it would repeat all over the slope. And there are bands of harder and softer stone, which show at any distance:
+# each a wave along the height with its length in metres and its strength.
+ROCK, ROCK_MEAN, ROCK_FAR, ROCK_WIDE = 4, (.202, .126, .073), (35, 200), 14
+BANDS = ((31.0, .09), (8.3, .07))
 DAMP = (.42, .40, .38)
 # The seasons on the land. What dried and turned green looks like, as parts of its own lightness, and snow.
 DRY = (1.60, 1.12, .42)
@@ -34,7 +39,7 @@ TINT = {"fern_02": (.75, .85, .50), "rock_moss_set_02": (1.20, 1.25, 1.55), "roc
 # and how much light comes through.
 HERBS = [(.030, .050, .016), (.085, .120, .032), (.300, .235, .095), (.075, .036, .016), (.200, .060, .135), (.420, .270, .020), (.070, .095, .260), (.300, .035, .025), (.560, .520, .420), (.460, .330, .110), (.012, .010, .009), (.150, .140, .125)]
 TONES = {
-    "Leaf": ([(0, (.075, .10, .022)), (.72, (.16, .18, .035)), (.93, (.36, .24, .04)), (1, (.40, .16, .03))], True, .45),
+    "Leaf": ([(0, (.075, .10, .022)), (.72, (.135, .168, .036)), (.93, (.30, .22, .04)), (1, (.40, .16, .03))], True, .45),
     "Gold": ([(0, (.14, .13, .020)), (.45, (.36, .24, .025)), (1, (.52, .33, .035))], True, .50),
     "Needle": ([(0, (.040, .068, .028)), (1, (.088, .134, .050))], False, .40),
     "Beard": ([(0, (.07, .085, .06)), (1, (.17, .19, .13))], False, .30),

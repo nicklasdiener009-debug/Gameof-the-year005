@@ -158,6 +158,7 @@ def sheet(kind):
         whole[at][[0, 1, -1, -2], :, 3] = 0
         whole[at][:, [0, 1, -1, -2], 3] = 0
     whole[:9, :9] = (120, 120, 120, 255)
+    from PIL import Image
     return Image.fromarray(whole, "RGBA")
 
 

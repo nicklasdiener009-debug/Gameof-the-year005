@@ -109,6 +109,8 @@ pub struct RoundNews {
     pub danger: u8,
     /// Those within 10 m: number, item and how many. `PlayerCommand::Take` takes from one.
     pub chests: Vec<(EntityId, ItemId, u32)>,
+    /// What is in the safe pocket. `PlayerCommand::Pocket` moves things there and back.
+    pub pocket: Vec<(ItemId, u32)>,
 }
 
 /// The own body.
@@ -343,7 +345,7 @@ pub struct View {
     pub swords: Vec<Sword>,
     pub health: Health,
     /// What the own player fights with and wears: weapon, head, body, limbs, as `ff_combat` counts them.
-    pub gear: [u8; 4],
+    pub gear: ff_api::GearCode,
     /// The pieces of gear the own player owns.
     pub pieces: Vec<ff_api::Piece>,
     /// In steps of 3 degrees, as in `ff_protocol::Move`.
@@ -440,7 +442,7 @@ impl View {
             armed: false,
             swords: vec![],
             health: Health::default(),
-            gear: [0; 4],
+            gear: <_>::default(),
             pieces: vec![],
             look_up: 0,
             does: BodyNews::nothing(PlayerId(0)),
@@ -949,8 +951,16 @@ impl View {
     /// each stands.
     pub(crate) fn chests_near(&self) -> impl Iterator<Item = &(EntityId, ItemId, u32)> {
         self.round.iter().flat_map(|r| &r.chests).filter(|(chest, ..)| {
-            let spot = (chest.0 as usize).checked_sub(1).and_then(|n| self.land.blocks().spots.get(n));
-            spot.is_some_and(|s| s.pos.distance(self.walker.pos) <= HAND_REACH_MM)
+            let spot =
+                || (chest.0 as usize).checked_sub(1).and_then(|n| self.land.blocks().spots.get(n)).map(|s| s.pos);
+            let at = match ff_api::wagon_of(*chest) {
+                Some(wagon) => {
+                    let feet = self.carts.iter().find(|c| c.entity == wagon).map(|c| c.feet);
+                    feet.map(|f| Pos::new(f[0] as i32, f[1] as i32, f[2] as i32))
+                }
+                None => spot(),
+            };
+            at.is_some_and(|at| at.distance(self.walker.pos) <= HAND_REACH_MM)
         })
     }
 
@@ -1440,6 +1450,21 @@ impl View {
             }
             // Whether a raid is on, and what stands above a wall, the server knows.
             PlayerCommand::BeatTool { item, .. } => self.hold(*item, 1)?,
+            // Key parts, and how long the last blow is ago, are for the server to judge.
+            PlayerCommand::Pocket { item, amount, out } => {
+                let round = self.round.as_ref().ok_or(Refusal::NotPossibleHere {})?;
+                if !out {
+                    self.hold(*item, *amount)?;
+                } else if round.pocket.iter().find(|p| p.0 == *item).is_none_or(|p| p.1 < *amount) {
+                    return Err(Refusal::NotEnoughItems {});
+                } else {
+                    self.room(&[Stack { item: *item, amount: *amount }])?;
+                }
+            }
+            PlayerCommand::DropItems { item, amount } => {
+                self.round.as_ref().ok_or(Refusal::NotPossibleHere {})?;
+                self.hold(*item, *amount)?;
+            }
             // Not part of the world yet.
             PlayerCommand::Exit {} => return Err(Refusal::NotPossibleHere {}),
         }

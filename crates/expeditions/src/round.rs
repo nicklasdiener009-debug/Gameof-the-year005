@@ -255,14 +255,23 @@ impl Round {
     }
 
     fn lay_down(&mut self, item: ItemId, amount: u32, pos: Pos, of: Option<TripId>) {
-        if amount > 0 {
+        let same = |p: &&mut Pile| p.item == item && p.pos == pos && p.of == of && !p.asked;
+        let there = self.piles.values_mut().find(same);
+        if let Some(sum) = there.as_ref().and_then(|p| p.amount.checked_add(amount)) {
+            there.expect("found").amount = sum;
+        } else if amount > 0 {
             self.piles.insert(PileId(self.next_pile), Pile { item, amount, pos, of, asked: false });
             self.next_pile += 1;
         }
     }
 
-    /// Takes `amount` of an item out of the heap that pile `id` belongs to: everything of nobody that lies at the same
-    /// spot. A heap is known by one of its numbers, and keeps that one as long as anything is left of it.
+    /// Whether this player may pick it up: what somebody brought stays their trip's until the ledger has closed it.
+    pub fn may_have(&self, player: PlayerId, pile: &Pile) -> bool {
+        !pile.asked && pile.of.is_none_or(|of| self.people.get(&player).is_some_and(|me| me.trip == of))
+    }
+
+    /// Takes `amount` of an item out of the heap that pile `id` belongs to: everything for this player that lies at the
+    /// same spot, what is nobody's first. A heap is known by one of its numbers, and keeps that one as long as anything is left of it.
     pub fn take_from_heap(
         &mut self,
         now: u64,
@@ -272,14 +281,13 @@ impl Round {
         amount: u32,
         bags: &dyn Bags,
     ) -> Result<(), Refusal> {
-        self.inside(now, player)?;
+        let trip = self.inside(now, player)?.trip;
         let pile = self.piles.get(&id).ok_or(Refusal::NoSuchThing {})?;
-        // What somebody brought stays their trip's until the ledger has closed it.
-        if pile.of.is_some() {
+        if !self.may_have(player, pile) {
             return Err(Refusal::Busy {});
         }
         let pos = pile.pos;
-        let here = |p: &Pile| p.of.is_none() && p.pos == pos;
+        let here = |p: &Pile| !p.asked && p.of.is_none_or(|of| of == trip) && p.pos == pos;
         let there: u64 = self.piles.values().filter(|p| here(p) && p.item == item).map(|p| u64::from(p.amount)).sum();
         if amount == 0 || there < u64::from(amount) {
             return Err(Refusal::NotEnoughItems {});
@@ -288,9 +296,13 @@ impl Round {
             return Err(Refusal::NoRoom {});
         }
         let mut wanted = amount;
-        for p in self.piles.values_mut().rev().filter(|p| here(p) && p.item == item) {
-            let got = wanted.min(p.amount);
-            (p.amount, wanted) = (p.amount - got, wanted - got);
+        let mut brought = 0;
+        for own in [false, true] {
+            for p in self.piles.values_mut().rev().filter(|p| here(p) && p.item == item && p.of.is_some() == own) {
+                let got = wanted.min(p.amount);
+                (p.amount, wanted) = (p.amount - got, wanted - got);
+                brought += if own { got } else { 0 };
+            }
         }
         self.piles.retain(|_, p| p.amount > 0);
         if !self.piles.contains_key(&id) {
@@ -299,7 +311,11 @@ impl Round {
                 self.piles.insert(id, kept);
             }
         }
-        self.inside(now, player)?.leaves = None;
+        let me = self.inside(now, player)?;
+        me.leaves = None;
+        if brought > 0 {
+            add(&mut me.brought, item, brought);
+        }
         Ok(())
     }
 

@@ -251,6 +251,9 @@ impl Offline {
             // Nothing walks by itself without a server.
             | PlayerCommand::CallHorse {}
             | PlayerCommand::UseSkill {}
+            // Nor is there an expedition.
+            | PlayerCommand::Pocket { .. }
+            | PlayerCommand::DropItems { .. }
             // Carts drive on a server only.
             | PlayerCommand::SetRoute { .. }
             | PlayerCommand::AssignCart { .. }

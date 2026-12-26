@@ -39,6 +39,20 @@ pub fn show(ui: &mut Ui, kit: &Kit, gate: &Value, carried: &BTreeMap<String, f64
                 }
             });
         }
+        let kinds = list(&gate["kinds"]);
+        if !kinds.is_empty() {
+            kit.text(ui, kit.say("machine.gate.commission"), BODY, TEXT, Weight::Regular);
+            ui.horizontal_wrapped(|ui| {
+                for (n, kind) in kinds.iter().enumerate().map(|(i, kind)| (i + 1, text_of(kind))) {
+                    let chosen = gate["wants"] == n;
+                    let look = if chosen { Kind::Main } else { Kind::Plain };
+                    let words = kit.say(&format!("machine.gate.commission.{kind}"));
+                    if kit.button(ui, &words, look, true, vec2(207.0, 34.0)).clicked() {
+                        next = Next::Wish(json!({"do": "commission", "kind": if chosen { 0 } else { n }}));
+                    }
+                }
+            });
+        }
         if yes(&gate["open"]) {
             kit.text(ui, kit.say("machine.gate.open"), BODY, TEXT, Weight::Medium);
         }
