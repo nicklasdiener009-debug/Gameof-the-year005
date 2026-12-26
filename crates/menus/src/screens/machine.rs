@@ -5,6 +5,7 @@ use super::{gate, glance};
 use crate::fine::{self, BRASS, NAME};
 use crate::kit::*;
 use crate::look::*;
+use crate::record::Record;
 use crate::{Door, Next};
 use egui::{pos2, vec2, Align2, Color32, Rect, Response, Sense, Ui, Vec2};
 use serde_json::{json, Value};
@@ -69,7 +70,7 @@ impl Machine {
         Next::Wish(what)
     }
 
-    pub fn show(&mut self, ui: &mut Ui, kit: &Kit) -> Next {
+    pub fn show(&mut self, ui: &mut Ui, kit: &Kit, record: &Record) -> Next {
         let a = self.about.clone();
         if a["error"].is_string() {
             let w = kit.window(ui, &kit.say("machine.gone.title"), vec2(560.0, 230.0));
@@ -108,6 +109,9 @@ impl Machine {
             if num(&a[key]) > 0.0 {
                 title = kit.words.with(words, &[("machine", &title), ("n", &kit.words.number(num(&a[key]), 0))]);
             }
+        }
+        if let Some(share) = record.uptime([self.entity]) {
+            title = kit.words.with("machine.uptime", &[("machine", &title), ("n", &share.to_string())]);
         }
         let w = kit.window(ui, &title, size);
         let mut next = if w.closed { Next::Close } else { Next::Stay };

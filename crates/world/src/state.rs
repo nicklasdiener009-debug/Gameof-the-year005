@@ -49,6 +49,8 @@ const WILD: u32 = 29;
 const CALLS: u32 = 32;
 /// How the last raid hour went for each team. Only there once there has been one.
 const REPORTS: u32 = 42;
+/// Fires and stakes at veins. Only there when there are some, or a heart was found.
+const VEINS: u32 = 49;
 const TRIPS: u32 = 12;
 const ROUND: u32 = 14;
 const GUESTS: u32 = 30;
@@ -95,7 +97,7 @@ const VILLAGES: u32 = 41;
 /// `tests/saves/README.md`.
 /// The chests of a round and how far its teams are. Rounds from before that have goods in the round itself.
 const SPOILS: u32 = 43;
-const LAYOUTS: [(u32, u16); 37] = [
+const LAYOUTS: [(u32, u16); 38] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -133,6 +135,7 @@ const LAYOUTS: [(u32, u16); 37] = [
     (REPORTS, 1),
     (WHARF, 1),
     (SPOILS, 1),
+    (VEINS, 1),
 ];
 /// The place of `SITE` in `LAYOUTS`.
 const SITES_FROM: usize = 9;
@@ -216,6 +219,7 @@ impl World {
             !self.reports.is_empty(),
             !self.contracts.books.is_empty() || self.market.as_ref().is_some_and(|m| !m.spot_rows().is_empty()),
             self.expedition.is_some(),
+            !self.veins.is_quiet(),
         ];
         (SITES_FROM + 1..).zip(there).filter_map(|(entry, there)| there.then_some(entry)).collect()
     }
@@ -275,6 +279,7 @@ impl World {
             }
             VILLAGES => self.villages.put(out),
             REPORTS => self.reports.put(out),
+            VEINS => self.veins.put(out),
             _ => self.factory.write_site(SiteId(site), out),
         }
         Section { id, instance: site.into(), version, bytes }
@@ -321,6 +326,7 @@ impl World {
         let wharf = parts.remove(&(WHARF, 0));
         let villages = parts.remove(&(VILLAGES, 0));
         let reports = parts.remove(&(REPORTS, 0));
+        let veins = parts.remove(&(VEINS, 0));
         let mut part =
             |id: u32, instance: u32| parts.remove(&(id, instance)).ok_or(format!("section {id}/{instance} is missing"));
 
@@ -469,6 +475,12 @@ impl World {
         if let Some(bytes) = reports {
             world.reports = read("reports", bytes, names, Wire::get)?;
             world.forget_unknown_reports();
+        }
+        if let Some(bytes) = veins {
+            world.veins = read("veins", bytes, None, Wire::get)?;
+            if !world.veins_fit() {
+                return Err("veins: not possible".into());
+            }
         }
         for site in 0..world.map.sites() {
             let bytes = part(SITE, site.into())?;

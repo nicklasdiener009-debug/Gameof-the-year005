@@ -155,7 +155,7 @@ impl Sheet {
         let mut full = ColorImage::filled([across * cell, down * cell], Color32::TRANSPARENT);
         let mut at = BTreeMap::new();
         for (n, (key, bytes)) in files.iter().enumerate() {
-            let picture = read_png(bytes);
+            let picture = fitted(&read_png(bytes));
             assert_eq!(picture.resolution(), [cell; 2], "{key} has another size");
             let (x, y) = (n % across, n / across);
             for row in 0..cell {
@@ -181,6 +181,91 @@ impl Sheet {
         );
         p.image(sheet.id(), on, uv, tint);
     }
+}
+
+/// A model's picture as the menus show it: as large as its cell allows, so that all look equally
+/// big, in the warm light of the windows, and with a shadow under it.
+fn fitted(of: &ColorImage) -> ColorImage {
+    let [w, h] = of.resolution();
+    let solid = |x: usize, y: usize| of.pixels()[y * w + x].a() > 16;
+    let (mut low, mut high) = ([w, h], [0, 0]);
+    for y in 0..h {
+        for x in 0..w {
+            if solid(x, y) {
+                low = [low[0].min(x), low[1].min(y)];
+                high = [high[0].max(x + 1), high[1].max(y + 1)];
+            }
+        }
+    }
+    if high[0] <= low[0] {
+        return of.clone();
+    }
+    let long = (high[0] - low[0]).max(high[1] - low[1]) as f32;
+    let scale = (w.min(h) as f32 * 0.9 / long).clamp(0.9, 1.5);
+    let middle = [(low[0] + high[0]) as f32 / 2.0, (low[1] + high[1]) as f32 / 2.0];
+    // Between the four pixels around a point; outside there is nothing.
+    let at = |x: f32, y: f32| -> [f32; 4] {
+        let (left, top) = (x.floor(), y.floor());
+        let mut sum = [0.0; 4];
+        for (dx, dy) in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)] {
+            let (px, py) = (left + dx, top + dy);
+            if px >= 0.0 && py >= 0.0 && (px as usize) < w && (py as usize) < h {
+                let part = (1.0 - (x - px).abs()) * (1.0 - (y - py).abs());
+                let colour = of.pixels()[py as usize * w + px as usize].to_array();
+                for (s, c) in sum.iter_mut().zip(colour) {
+                    *s += part * f32::from(c);
+                }
+            }
+        }
+        sum
+    };
+    let mut moved = vec![[0.0f32; 4]; w * h];
+    for y in 0..h {
+        for x in 0..w {
+            let from = |v: usize, size: usize, middle: f32| (v as f32 + 0.5 - size as f32 / 2.0) / scale + middle - 0.5;
+            moved[y * w + x] = at(from(x, w, middle[0]), from(y, h, middle[1]));
+        }
+    }
+    // The shadow: where the thing is, a little lower, and soft.
+    let far = (h / 32).max(1);
+    let mut shade = vec![0.0f32; w * h];
+    for y in far..h {
+        for x in 0..w {
+            shade[y * w + x] = moved[(y - far) * w + x][3];
+        }
+    }
+    for _ in 0..2 {
+        for (step, long, lines) in [(1, w, h), (w, h, w)] {
+            for line in 0..lines {
+                let first = line * if step == 1 { w } else { 1 };
+                let old: Vec<f32> = (0..long).map(|i| shade[first + i * step]).collect();
+                for i in 0..long {
+                    let near = &old[i.saturating_sub(far)..(i + far + 1).min(long)];
+                    shade[first + i * step] = near.iter().sum::<f32>() / (2 * far + 1) as f32;
+                }
+            }
+        }
+    }
+    let pixels = moved
+        .iter()
+        .zip(&shade)
+        .enumerate()
+        .map(|(n, (c, shade))| {
+            let alpha = c[3];
+            // Light falls on the rim that looks up and to the left.
+            let (x, y) = (n % w, n / w);
+            let edge = if x >= 3 && y >= 3 { (alpha - moved[(y - 3) * w + x - 3][3]).max(0.0) } else { 0.0 };
+            let warm = |v: f32, by: f32, rim: f32| (v * by + edge * rim).clamp(0.0, alpha);
+            let under = shade * 0.55 * (1.0 - alpha / 255.0);
+            Color32::from_rgba_premultiplied(
+                warm(c[0], 1.10, 0.22) as u8,
+                warm(c[1], 1.02, 0.15) as u8,
+                warm(c[2], 0.90, 0.06) as u8,
+                (alpha + under).min(255.0) as u8,
+            )
+        })
+        .collect();
+    ColorImage::new([w, h], pixels)
 }
 
 fn letters(ctx: &Context) {

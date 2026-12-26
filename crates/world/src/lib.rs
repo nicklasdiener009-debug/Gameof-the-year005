@@ -48,6 +48,7 @@ mod spoils;
 mod state;
 mod tend;
 mod travel;
+mod veins;
 mod village;
 mod walls;
 mod watch;
@@ -117,6 +118,8 @@ pub struct World {
     parcels: BTreeMap<EntityId, Parcel>,
     /// Chests at places that were taken from.
     emptied: caches::Emptied,
+    /// Fires and stakes at veins, and the hearts that were found.
+    veins: veins::Veins,
     /// None for a content that the market's tuning doesn't fit.
     market: Option<ff_economy::Market>,
     crests: BTreeMap<TeamId, u8>,
@@ -205,6 +208,7 @@ impl World {
             travel: None,
             marks: BTreeMap::new(),
             emptied: BTreeMap::new(),
+            veins: Default::default(),
             balance: BTreeMap::new(),
             left: BTreeMap::new(),
             events: vec![],
@@ -269,6 +273,7 @@ impl World {
         self.step += 1;
         self.find_places();
         self.open_caches();
+        self.work_veins();
         let stays = self.number("away_body_seconds", 300) * STEPS_PER_SECOND;
         let long_gone = self.left.iter().filter(|(_, left)| self.step >= **left + stays).map(|(player, _)| *player);
         let going: Vec<PlayerId> = long_gone.filter(|player| !self.body_has_to_stay(*player)).collect();

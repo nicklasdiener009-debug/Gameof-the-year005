@@ -62,9 +62,8 @@ fn mood(what: &str) -> Mood {
         "raiders" | "wall_attacked" | "part_stolen" | "part_lost" | "alarm" | "alarm_seen" | "was_false"
         | "alarm_by" | "spiked" | "snared" | "cart_robbed" | "trip_lost" | "hunted" | "danger_high" => Mood::Bad,
         "unlocked" | "stage" | "finished" | "foal" | "raid_on" | "raiding" | "part_back" | "wall_stands"
-        | "trip_home" | "find_foretold" | "find_fell" | "find_ours" | "call_foretold" | "call_began" | "call_ours" => {
-            Mood::Good
-        }
+        | "trip_home" | "find_foretold" | "find_fell" | "find_ours" | "call_foretold" | "call_began" | "call_ours"
+        | "vein_glows" | "vein_cracked" | "vein_heart" => Mood::Good,
         _ => Mood::Plain,
     }
 }

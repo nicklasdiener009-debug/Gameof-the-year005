@@ -65,6 +65,9 @@ fine_mace | hammer | Steel flanges are fitted round the head.
 fine_dagger | hammer | A short blade is forged and gripped in leather.
 fine_bow | cut | A stave is shaved to shape, gripped and strung.
 fine_shield | fit | Boards are glued, faced with leather and bound with steel.
+gale_staff | fit | A beam is shaved into a staff and its head filled with casting salt.
+frost_staff | fit | Copper is bent into a cold crown and filled with casting salt.
+ember_staff | fit | An iron basket is set on the staff and filled with casting salt.
 casting_salt | mix | Black charcoal and white lime are worked together on the bench into a grey salt.
 clamp_charcoal | bake | Logs are stacked, covered with earth and lit; thin smoke rises for minutes, and black wood is raked out.
 clamp_brick | bake | Blocks are stacked around a slow fire under earth, and red bricks are carried out when it has cooled.

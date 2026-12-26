@@ -41,6 +41,7 @@ public:
 	virtual FReply OnMouseButtonUp(const FGeometry& Geometry, const FPointerEvent& Event) override;
 	virtual FReply OnMouseWheel(const FGeometry& Geometry, const FPointerEvent& Event) override;
 	virtual FReply OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event) override;
+	virtual FReply OnAnalogValueChanged(const FGeometry& Geometry, const FAnalogInputEvent& Event) override;
 	virtual FReply OnKeyUp(const FGeometry& Geometry, const FKeyEvent& Event) override;
 	virtual FReply OnKeyChar(const FGeometry& Geometry, const FCharacterEvent& Event) override;
 
@@ -65,6 +66,8 @@ private:
 	FReply Key(const FKeyEvent& Event, bool bDown);
 	/// A key or mouse button went down. True: the settings waited for it, and it is used up.
 	bool Catch(const FKey& Key);
+	/// The left stick of a controller, which moves the pointer while a page is open.
+	FVector2f Stick = FVector2f::ZeroVector;
 
 	/// Kept as long as `Running`, which lives in it.
 	TSharedPtr<FFFMenusLibrary> Library;

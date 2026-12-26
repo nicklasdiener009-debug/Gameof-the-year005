@@ -45,6 +45,7 @@ struct FFPLAYER_API FFFLooking
 
 /// A key asks for a screen of the menus, by its name.
 DECLARE_MULTICAST_DELEGATE_OneParam(FFFOnScreenWanted, const TCHAR*);
+DECLARE_MULTICAST_DELEGATE_OneParam(FFFOnPhoto, bool);
 
 /// Turns input into wishes and puts the eyes where the Rust library says they are.
 ///
@@ -77,6 +78,8 @@ public:
 	const FFFLooking& HowLooking() const { return Looking; }
 
 	FFFOnScreenWanted OnScreenWanted;
+	/// Photo mode began or ended: whatever lies over the picture goes or comes back.
+	FFFOnPhoto OnPhoto;
 
 	/// What builds. Null before the game begins.
 	AFFHands* Hands() const { return Tool; }
@@ -86,6 +89,8 @@ public:
 private:
 	FFFWish FromKeys() const;
 	FFFFingers FingersFromKeys() const;
+	/// The quick slot last chosen on a controller, whose pad goes from one to the next.
+	mutable int32 PadSlot = 0;
 	/// Eyes and hands, where the library says they are now.
 	void FollowBody(UFFLinkSubsystem& Game, const FFFFingers& Fingers, double Seconds);
 	/// Blows that concern the own player move the view.
@@ -122,6 +127,14 @@ private:
 	double WalkTime = 0.0;
 	/// Behind the main menu nobody walks, and no key does anything.
 	bool bWatching = false;
+	/// While set, the body stands still and this camera flies to where a picture is to be taken.
+	UPROPERTY()
+	TObjectPtr<class ACameraActor> Photo;
+	UPROPERTY()
+	TObjectPtr<AActor> BeforePhoto;
+	FVector PhotoStart = FVector::ZeroVector;
+	void SetPhoto(bool bOn);
+	void FlyPhoto(const FFFWish& Wish, double Seconds);
 	FFFWatch Watch;
 	double WatchTime = 0.0;
 	/// Seconds until it quits by itself, for a film. 0: never.
