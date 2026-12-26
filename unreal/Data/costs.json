@@ -149,16 +149,17 @@
 			"from": "high", "also": {},
 			"sets": [
 				{ "name": "as it is", "set": {} },
-				{ "name": "whole resolution", "set": { "r.ScreenPercentage": 100 } },
-				{ "name": "whole, finest edges", "set": { "r.ScreenPercentage": 100, "sg.AntiAliasingQuality": 3 } },
-				{ "name": "whole, older smoothing", "set": { "r.ScreenPercentage": 100, "r.AntiAliasingMethod": 2 } },
-				{ "name": "whole, reflections of the middle level", "set": { "r.ScreenPercentage": 100, "sg.ReflectionQuality": 1 } },
-				{ "name": "whole, bounced light of the middle level", "set": { "r.ScreenPercentage": 100, "sg.GlobalIlluminationQuality": 1 } },
-				{ "name": "whole, both of the middle level", "set": { "r.ScreenPercentage": 100, "sg.GlobalIlluminationQuality": 1, "sg.ReflectionQuality": 1 } },
-				{ "name": "whole, shadows of the middle level", "set": { "r.ScreenPercentage": 100, "sg.ShadowQuality": 2 } },
-				{ "name": "whole, no soft far shadows", "set": { "r.ScreenPercentage": 100, "r.DistanceFieldShadowing": 0 } },
-				{ "name": "whole, shapes a little coarser", "set": { "r.ScreenPercentage": 100, "r.Nanite.MaxPixelsPerEdge": 1.5, "r.StaticMeshLODDistanceScale": 1 } },
-				{ "name": "whole, all of these", "set": { "r.ScreenPercentage": 100, "sg.GlobalIlluminationQuality": 1, "sg.ReflectionQuality": 1, "sg.ShadowQuality": 2, "r.DistanceFieldShadowing": 0 } }
+				{ "name": "fewer pixels", "set": { "r.ScreenPercentage": 85 } },
+				{ "name": "simpler smoothing of edges", "set": { "sg.AntiAliasingQuality": 1 } },
+				{ "name": "bounced light and reflections of the middle level", "set": { "sg.GlobalIlluminationQuality": 1, "sg.ReflectionQuality": 1 } },
+				{ "name": "shadows of the low level", "set": { "sg.ShadowQuality": 1 } },
+				{ "name": "effects lower", "set": { "sg.EffectsQuality": 1 } },
+				{ "name": "after-effects lower", "set": { "sg.PostProcessQuality": 2 } },
+				{ "name": "plants stand still", "set": { "ff.Land.Wind": 0 } },
+				{ "name": "small plants without shadows", "set": { "ff.Land.PlantShadows": 0 } },
+				{ "name": "plants end sooner", "set": { "ff.Land.Reach": 0.7 } },
+				{ "name": "fewer plants", "set": { "ff.Land.Plants": 0.7 } },
+				{ "name": "plants simpler sooner", "set": { "foliage.LODDistanceScale": 0.67 } }
 			]
 		} }
 	}
