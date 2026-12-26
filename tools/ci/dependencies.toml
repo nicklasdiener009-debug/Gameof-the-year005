@@ -26,6 +26,8 @@ lobby = ["base", "protocol", "net", "api", "ledger"]
 net = ["base", "protocol"]
 screens = []
 sound = []
+# Voices of players: from the microphone to the network and back to sound.
+voice = []
 drawing = []
 # Day, night and weather from the tick alone, the same for every player.
 weather = ["base"]
@@ -38,7 +40,7 @@ server = ["lobby", "raids", "base", "content", "api", "players", "building", "co
 hands = ["base", "content", "api"]
 # The one library for engines: both C interfaces in one file.
 # It also runs the server, for a world on the player's own computer.
-client-lib = ["client-core", "menus", "screens", "drawing", "sound", "weather", "base", "content", "api", "protocol", "server", "terrain", "save"]
+client-lib = ["client-core", "menus", "screens", "drawing", "sound", "voice", "weather", "base", "content", "api", "protocol", "server", "terrain", "save"]
 # The client core walks, collides and checks a place to build with the server's own code.
 client-core = ["base", "content", "api", "factory", "players", "building", "animals", "combat", "terrain", "protocol", "net", "hands", "screens"]
 
@@ -59,3 +61,5 @@ png = ["menus"]
 if-addrs = ["client-lib"]
 # Asks the own router for a way in (UPnP), only when the host ticks it. MIT.
 igd-next = ["client-lib"]
+# Opus, the usual format for voices, turned from C into Rust. BSD-3-Clause; its notice stands in crates/voice/NOTICE.txt.
+unsafe-libopus = ["voice"]

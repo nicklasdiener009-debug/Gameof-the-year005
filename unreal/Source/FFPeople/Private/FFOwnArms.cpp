@@ -31,7 +31,8 @@ void AFFPeople::DrawArms(const UFFLinkSubsystem& Link, const FfFrame& Frame, flo
 	const bool bOwnEyes = Camera && Frame.me.player >= 0 && FVector::Dist(Camera->GetComponentLocation(), FFPlace::Vector(Frame.me.feet)) < EyesNear;
 	const FfSword* Sword = bOwnEyes ? FFPerson::SwordOf(Frame, uint32(Frame.me.player)) : nullptr;
 	const Work Now = bOwnEyes && !Sword ? FFPerson::Own(Frame) : Work{};
-	const bool bBusy = Now.What != Does::Nothing || Now.bCarries;
+	const bool bShows = Now.Gesture != Shows::Nothing && Now.Gesture != Shows::Nods && Now.Gesture != Shows::ShakesHead;
+	const bool bBusy = Now.What != Does::Nothing || Now.bCarries || bShows;
 	const float Before = Sword ? 0.f : In->ArmsUp;
 	In->ArmsUp = Sword ? 0.f : bOwnEyes ? FMath::FInterpConstantTo(In->ArmsUp, bBusy ? 1.f : 0.f, Time, bBusy ? 7.f : 4.f) : 0.f;
 	const bool bFights = Sword && Sword->doing != FF_LIES;
@@ -80,6 +81,8 @@ void AFFPeople::DrawArms(const UFFLinkSubsystem& Link, const FfFrame& Frame, flo
 	What.What = Now.What;
 	What.For = Now.For;
 	What.bCarries = Now.bCarries;
+	What.Gesture = Now.Gesture;
+	What.GestureFor = Now.For;
 	What.Y = Frame.me.feet.y; // rungs stay where they are
 	if (const FInside::FThing* Thing = In->Things.Find(Now.At))
 	{
@@ -97,7 +100,7 @@ void AFFPeople::DrawArms(const UFFLinkSubsystem& Link, const FfFrame& Frame, flo
 	{
 		ArmsTool->SetStaticMesh(Mesh);
 	}
-	Paint(ArmsTool, 0);
+	Paint(ArmsTool, ArmsTool->GetStaticMesh(), 0);
 	ArmsExtra->SetVisibility(false);
 	ArmsTool->SetRelativeTransform(FFPersonSpace::To(bInBoth ? In->Moves.HeldInBoth(In->ArmsPose->Now) : In->ArmsPose->Tool()));
 	ArmsTool->SetVisibility(Mesh != nullptr);
@@ -105,7 +108,9 @@ void AFFPeople::DrawArms(const UFFLinkSubsystem& Link, const FfFrame& Frame, flo
 	// Work is done at the height of the belt, which nobody sees who looks ahead: the arms are lifted into the picture.
 	if (bBusy)
 	{
-		const float Lift = FMath::Max(0.f, In->Below[int32(Now.What == Does::Nothing ? Does::Carrying : Now.What)] - HandsAt);
+		// Hands in front of the chest have to come up; raised ones are in the picture by themselves.
+		const float Raises = Now.Gesture == Shows::Claps || Now.Gesture == Shows::Beckons ? 28.f : 0.f;
+		const float Lift = bShows ? Raises : FMath::Max(0.f, In->Below[int32(Now.What == Does::Nothing ? Does::Carrying : Now.What)] - HandsAt);
 		In->ArmsLift = Before <= 0.f ? Lift : FMath::FInterpTo(In->ArmsLift, Lift, Time, 8.f);
 	}
 	FRotator Behind = (In->Late - View).GetNormalized();

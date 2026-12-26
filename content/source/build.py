@@ -29,6 +29,10 @@ items, resources = {}, []
 FORAGE = {"wild_mushroom": "Wild Mushrooms", "blackberries": "Blackberries", "hazelnuts": "Hazelnuts", "bird_eggs": "Bird Eggs"}
 for i, name in FORAGE.items():
     items[i] = {"id": i, "name": name, "form": "solid", "stage": SID[0], "category": "food", "raw": True, "value": 1, "stack": 20}
+# Felled by hand like any tree, but never bought from a grove: what the smith wants of them is their wood.
+WOODS = {"birch_log": ("Birch Log", ["birch"]), "pine_log": ("Pine Log", ["pine"])}
+for i, (name, trees) in WOODS.items():
+    items[i] = {"id": i, "name": name, "form": "solid", "stage": SID[0], "category": "wood", "raw": True, "value": 1, "stack": 100, "felled": trees}
 for r in RAW.split(";"):
     head, st, cat, place = r.split(","); i, name = head.split(" ", 1); st = int(st)
     e = {"id": i, "name": name, "form": "liquid" if cat == "liquid" else "solid", "stage": SID[st-1], "category": cat, "raw": True, "value": 1}
@@ -36,7 +40,7 @@ for r in RAW.split(";"):
     else: e["stack"] = 100
     items[i] = e
     resources.append({"id": f"{i}_{place}", "name": f"{name} {place.title()}", "item": i, "basic": st <= 2, "purity_pct": [50, 100, 200]})
-    if i == "oak_log": resources[-1]["felled"] = ["oak", "pine", "birch", "dead_tree"]  # any such tree on the map is chopped
+    if i == "oak_log": resources[-1]["felled"] = ["oak", "dead_tree"]  # such trees on the map are chopped; the others are in WOODS
 GROUP = {p: [r["id"] for r in resources if r["id"].endswith("_"+p)] for p in ("vein","grove","field","spring","pasture","seep")}
 
 # id: name, stage, kind, size cm, watts, solid in, liquid in, solid out, liquid out, build cost, extra
@@ -121,6 +125,7 @@ def ports(size, si, li, so, lo, shaft):
 TIERS = [("Geared",2,130,140,"workshop_heart","2 steel_frame, 20 iron_strap, 10 brick_panel"),("Pumped",3,170,200,"pumped_heart","4 steel_frame, 4 vault_rib, 10 bronze_valve"),("Striking",4,220,290,"striking_heart","20 crucible_steel, 4 gear_train, 4 gilded_panel, 2 stained_panel"),("Star",5,300,440,"star_heart","20 damask_steel, 10 jewel_bearing, 10 enamel, 2 planet_arm")]
 # Engines: name, stage, force %, fuel and water %, cost.
 ENGINE_TIERS = [("Pumped",3,170,150,"20 steel_frame, 20 piston_pump, 20 bronze_valve"),("Striking",4,240,200,"30 steel_frame, 60 crucible_steel, 10 clock_movement"),("Star",5,340,270,"40 steel_frame, 80 damask_steel, 40 jewel_bearing, 20 brass_mirror")]
+FARMS = "farmstead foresters_lodge pasture seed_field stock_pen kitchen glasshouse".split()   # placing them, and gathering what they bring, is practice in farming
 machines = []
 for i,(name,st,kind,size,w,si,li,so,lo,cost,x) in MACH.items():
     x = dict(x); shaft = x.pop("shaft", "out" if kind == "generator" else "in" if w else None)
@@ -128,6 +133,7 @@ for i,(name,st,kind,size,w,si,li,so,lo,cost,x) in MACH.items():
     if w or kind == "crafter": e["power_w"] = w
     if "fuels" in x: x["fuels"] = [{"item":a,"duration_ms":b, **({"leaves":[{"item":"clinker","amount":1,"per_fuel":4}]} if a == "blackfire_cake" else {})} for a,b in x["fuels"]]
     e.update(x)
+    if i in FARMS: e["farm"] = True
     if kind in ("crafter","extractor") and w: e["speed_curve"] = CURVE
     if kind in ("crafter","extractor"):  # better tiers, each run by a key part
         e["tiers"] = [{"name":f"{t} {name}","stage":SID[n-1],"speed_pct":sp,"power_pct":pw,"build_cost":parts(c),"key_part":k} for t,n,sp,pw,k,c in TIERS if n > st]
@@ -185,7 +191,9 @@ for l in FILL:
     recipe("fill_"+l,"Fill "+nm,st,["cooperage"],4,[{"item":"barrel","amount":2},{"item":l,"amount":40}],[{"item":"barrel_of_"+l,"amount":2}])
     recipe("empty_"+l,"Empty "+nm,st,["cooperage"],3,[{"item":"barrel_of_"+l,"amount":2}],[{"item":l,"amount":40},{"item":"barrel","amount":2}])
 for i in RAID: items[i].update(category="raid_tool", stack=20)
-# Only ever found in a chest of an expedition. At home it teaches the team one found recipe or plan, and is gone.
+# Only ever found in a chest of an expedition, and gone once it is home: the map shows the team places it has not been
+# to, the drawing teaches it one found recipe or plan.
+items["survey_map"] = {"id":"survey_map","name":"Survey Map","form":"solid","stage":SID[0],"category":"find","stack":5}
 items["old_drawing"] = {"id":"old_drawing","name":"Old Drawing","form":"solid","stage":SID[0],"category":"find","stack":5}
 found = []
 for sec, c, n in rows("alternates.txt"):
@@ -436,6 +444,9 @@ if strangers: raise SystemExit(f"data/balance has {sorted(strangers)}, but no so
 # trades, and the meals and drinks that the factory makes
 TF=json.loads((H/"trades.json").read_text())
 balance.append({"id":"fare_minutes","value":TF["fare_minutes"],"unit":"count","min":1,"max":600,"note":"Minutes for which one meal or drink lasts."})
+# what players learn by doing
+SK=json.loads((H/"skills.json").read_text()); balance+=SK["balance"]
+for s in SK["skills"]: s["stage"]=SID[s["stage"]-1]
 # what heals wounds
 TR=json.loads((H/"treatments.json").read_text())["treatments"]
 if sorted(t["id"] for t in TR)!=sorted(TREAT): raise SystemExit("treatments.json and TREAT differ")
@@ -464,5 +475,5 @@ for n,(i,nm,col,dealt,taken) in enumerate((("worn","Worn","#8a8a86",100,100),("f
               {"id":f"weapon_taken_pct_{i}","value":taken,"unit":"percent","min":60,"max":100,"note":"Damage that its owner takes."}]
 for one in ("animals","expeditions","factory","fights","orders","players","raids"): put("balance",one,json.loads((H/f"{one}.json").read_text()))
 WF=json.loads((H/"world_finds.json").read_text()); finds=WF["finds"]; calls=WF["calls"]; balance+=WF["balance"]
-for k,l in (("resources",resources),("regions",regions),("stages",stages),("clocks",clocks),("finds",finds),("calls",calls),("rarities",rarities),("guilds",guilds),("trades",TF["trades"]),("fare",TF["fare"]),("treatments",TR),("balance",balance)): put(k,"all" if k!="balance" else "content",l)
+for k,l in (("resources",resources),("regions",regions),("stages",stages),("clocks",clocks),("finds",finds),("calls",calls),("rarities",rarities),("guilds",guilds),("trades",TF["trades"]),("fare",TF["fare"]),("skills",SK["skills"]),("treatments",TR),("balance",balance)): put(k,"all" if k!="balance" else "content",l)
 print({k:len(v) for k,v in dict(items=items,recipes=recipes,machines=machines,transports=T,unlocks=unlocks).items()})

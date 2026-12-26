@@ -61,6 +61,9 @@ public:
 	void Play(const ANSICHAR* Name, float Strength = 1.f);
 	void PlayAt(const ANSICHAR* Name, const FVector& At, float Strength = 1.f);
 
+	/// The key to talk went down or up. Nothing leaves this computer while it is up.
+	void Talk(bool bNow);
+
 	/// 0 to 1 each. Below 0: as the sky of the world has it.
 	float Wind = -1.f;
 	float Night = -1.f;
@@ -79,6 +82,7 @@ private:
 	};
 
 	void OnFrame(const FfFrame& Frame);
+	void Speak(FfClient* Client);
 
 	UPROPERTY() TObjectPtr<UFFSpeaker> Card;
 	TSharedPtr<FFFSpeaker> Speaker;
@@ -88,4 +92,11 @@ private:
 	const FFFLibrary* Library = nullptr;
 	FDelegateHandle Listening;
 	double Before = 0.0;
+	/// Made when somebody first talks.
+	TSharedPtr<class FFFMicrophone> Microphone;
+	TArray<float> Said;
+	bool bTalks = false;
+	bool bSpoke = false;
+	bool bWarned = false;
+	double TalksUntil = 0.0;
 };

@@ -227,6 +227,8 @@ pub struct FfHears {
     rain: f32,
     music: f32,
     scene: u32,
+    voices: f32,
+    others: u32,
 }
 
 /// Lets no panic out to the engine.
@@ -279,6 +281,8 @@ pub unsafe extern "C" fn ff_sound_hear(sound: *mut FfSound, client: *mut FfClien
         rain: sky(now.rain),
         volumes: Volumes { all, people, factory, around, menus },
         music: share(now.music),
+        voices: share(now.voices),
+        others: now.others != 0,
         menu: now.scene == 1,
     };
     if now.size as usize != size_of::<FfHears>() {
@@ -293,11 +297,43 @@ pub unsafe extern "C" fn ff_sound_hear(sound: *mut FfSound, client: *mut FfClien
     // SAFETY: as above.
     unsafe {
         with(client, BAD_CALL, |c| {
+            sound.0.voices(&mut c.client, &hears);
             let kept = c.guest.as_ref().and_then(|g| g.downcast_ref::<Guest>());
             sound.0.hear(&c.client, kept.map(|g| &g.drawing), &built, &gone, &hears);
             sound.0.told(&c.client, notes, doors, &built);
             sound.0.fought(&c.client, blows);
             0
+        })
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_sound_speak(
+    sound: *mut FfSound,
+    client: *mut FfClient,
+    samples: *const f32,
+    count: usize,
+    channels: u32,
+    rate: u32,
+    talking: u32,
+) -> i32 {
+    // SAFETY: the caller passes a handle that is open, or null.
+    let Some(sound) = (unsafe { sound.as_mut() }) else { return BAD_CALL };
+    if samples.is_null() && count > 0 {
+        return BAD_CALL;
+    }
+    // SAFETY: the caller has `count` numbers there, and an open client or null.
+    unsafe {
+        let samples = listed(samples, count);
+        with(client, BAD_CALL, |c| {
+            let good = sound.0.speak(&mut c.client, samples, channels as usize, rate, talking != 0);
+            if good {
+                0
+            } else {
+                NO_SUCH_THING
+            }
         })
     }
 }
@@ -710,6 +746,27 @@ pub unsafe extern "C" fn ff_empty_chests(client: *mut FfClient, at: *mut FfPos, 
                 at.add(i).write(FfPos::from(pos));
             }
             empty.len().min(room)
+        })
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_floods(client: *mut FfClient, at: *mut FfPos, room: usize) -> usize {
+    if at.is_null() {
+        return 0;
+    }
+    // SAFETY: the caller passes a handle that is open, or null.
+    unsafe {
+        with(client, 0, |c| {
+            let floods = c.client.floods();
+            for (i, (flood, level)) in floods.iter().take(room / 2).enumerate() {
+                for (k, corner) in [flood.low, flood.high].into_iter().enumerate() {
+                    at.add(2 * i + k).write(FfPos::from(&ff_base::Pos { y: *level, ..corner }));
+                }
+            }
+            floods.len().min(room / 2)
         })
     }
 }

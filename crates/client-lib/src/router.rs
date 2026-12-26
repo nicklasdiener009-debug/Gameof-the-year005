@@ -2,7 +2,7 @@
 //! router at home can be asked, in one of two languages: NAT-PMP or UPnP. Nothing is asked unless the
 //! player wants it, and the way in is closed again with the world.
 
-use igd_next::{AddPortError, Gateway, PortMappingProtocol::UDP, SearchOptions};
+use igd_next::{AddPortError, Gateway, GetExternalIpError, PortMappingProtocol::UDP, RequestError, SearchOptions};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
 use std::time::{Duration, Instant};
 
@@ -95,7 +95,9 @@ impl Routers {
     pub fn open(&self, port: u16) -> Asked {
         let mut shared = false;
         for ask in [Self::by_pmp, Self::by_upnp] {
-            match ask(self, port) {
+            let (hole, without) = ask(self, port);
+            shared |= without;
+            match hole {
                 Some(hole) if is_shared(*hole.outside.ip()) => {
                     shared = true;
                     hole.close();
@@ -111,22 +113,34 @@ impl Routers {
         }
     }
 
-    fn by_pmp(&self, port: u16) -> Option<Hole> {
-        self.pmp.iter().find_map(|&router| {
+    fn by_pmp(&self, port: u16) -> (Option<Hole>, bool) {
+        let hole = self.pmp.iter().find_map(|&router| {
             let answer = pmp(router, &[0, 0], 12)?;
             let ip = Ipv4Addr::new(answer[8], answer[9], answer[10], answer[11]);
             let outside = map_by_pmp(router, port, LEASE_S)?;
             Some(Hole { outside: SocketAddrV4::new(ip, outside), port, via: Via::Pmp(router), until: in_a_lease() })
-        })
+        });
+        (hole, false)
     }
 
-    fn by_upnp(&self, port: u16) -> Option<Hole> {
+    /// Also whether a router answered that it has no address of its own to tell: some say no or name nothing there instead of naming
+    /// the one that the provider shares.
+    fn by_upnp(&self, port: u16) -> (Option<Hole>, bool) {
         let mut how = SearchOptions::default();
         (how.broadcast_address, how.timeout, how.single_search_timeout) = (self.upnp, Some(SEARCH), Some(SEARCH));
         how.allowed_gateway_ips.clone_from(&self.trusted);
-        let router = igd_next::search_gateway(how).ok()?;
+        let Ok(router) = igd_next::search_gateway(how) else { return (None, false) };
+        match router.get_external_ip() {
+            Ok(IpAddr::V4(ip)) => (Self::map_by_upnp(router, ip, port), false),
+            Err(GetExternalIpError::RequestError(RequestError::ErrorCode(..) | RequestError::InvalidResponse(_))) => {
+                (None, true)
+            }
+            _ => (None, false),
+        }
+    }
+
+    fn map_by_upnp(router: Gateway, ip: Ipv4Addr, port: u16) -> Option<Hole> {
         let here = SocketAddr::from((towards(router.addr)?, port));
-        let IpAddr::V4(ip) = router.get_external_ip().ok()? else { return None };
         let (outside, until) = (0..OTHER_PORTS).filter_map(|n| port.checked_add(n)).find_map(|outside| {
             let ask = |lease| router.add_port(UDP, outside, here, lease, NAME);
             match ask(LEASE_S) {
@@ -367,6 +381,10 @@ mod tests {
         assert_eq!(told.lock().unwrap().last(), Some(&(5020, 0)), "it is closed again");
         let nobody = Routers { upnp: nobody(), pmp: vec![], trusted: vec![HERE.into()] };
         assert!(matches!(nobody.open(4020), Asked::No));
+        // As miniupnpd answers there.
+        let (router, _) = upnp_router("", 0);
+        let nameless = Routers { upnp: router, pmp: vec![], trusted: vec![HERE.into()] };
+        assert!(matches!(nameless.open(4020), Asked::Shared));
     }
 
     #[test]

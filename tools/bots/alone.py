@@ -61,6 +61,7 @@ class Player:
         self.kept, self.shop, self.time = Counter(), {}, Counter()
         mine = [r for r in data["recipes"].values() if r["stage"] == "settlement" and not r["id"].startswith("alt_")
                 and (r.get("by_hand") or set(r["machines"]) & set(KINDS))]        # only machines this player has a place for
+        mine.sort(key=lambda r: r["id"] == r["outputs"][0]["item"])               # the usual way last, so it is the one kept
         self.by_hand = {r["outputs"][0]["item"]: r for r in mine if r.get("by_hand")}
         # The main product of one recipe wins over the by-product of another.
         self.recipes = {o["item"]: r for main in (False, True) for r in mine for k, o in enumerate(r["outputs"]) if main == (k == 0)}

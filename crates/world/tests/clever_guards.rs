@@ -269,7 +269,7 @@ fn a_guard_hears_a_bow() {
     let y = yard(&[(1, 0, 14_000)], &[wall((-5000, 5000), (8000, 8500))], 0);
     let (mut w, ada, _) = y.round();
     let bow = ff_combat::WEAPONS.iter().position(|w| *w == "bow").unwrap() as u8;
-    w.apply(&Command::Player { player: ada, command: PlayerCommand::Equip { gear: [bow, 0, 0, 0] } }).unwrap();
+    w.apply(&Command::Player { player: ada, command: PlayerCommand::Equip { gear: [bow, 0, 0, 0].into() } }).unwrap();
     act_as(&mut w, ada, PlayerCommand::Draw {});
     for n in 0..20 * STEPS_PER_SECOND {
         let command = PlayerCommand::Fight {

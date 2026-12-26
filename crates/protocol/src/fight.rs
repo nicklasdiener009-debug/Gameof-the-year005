@@ -2,7 +2,7 @@
 
 use crate::packed::{self, Packed};
 use crate::{ServerMessage, LARGEST_LOSSY};
-use ff_api::{Axis, PlayerCommand, PlayerId, TeamId};
+use ff_api::{Axis, GearCode, PlayerCommand, PlayerId, TeamId};
 use ff_base::{wire_struct, Bad, Pos, Reader, Wire};
 use ff_combat::{Field, Fighter, FREE, OPEN, RECOVER, SWING, WIND};
 
@@ -103,7 +103,7 @@ wire_struct! {
         /// From where on the clock a strike comes or a guard covers, in degrees: 0 above, 90 right, -90 left.
         pub side: i16,
         /// What they fight with and wear, as `ff_combat::Gear::bytes` gives it.
-        pub gear: [u8; 4],
+        pub gear: GearCode,
     }
 }
 
@@ -154,7 +154,7 @@ impl Blade {
         };
         let guards = doing == SwordDoing::Guards {};
         Self {
-            gear: f.gear.bytes(),
+            gear: f.gear.code(),
             player,
             team: TeamId(f.team as u16),
             pos,
@@ -175,7 +175,7 @@ impl Blade {
     /// The other way round, as far as others can touch or be touched by it. `whole` is a fighter as they begin.
     pub fn fighter(&self, field: &Field, whole: Fighter) -> Fighter {
         let mut f = whole;
-        f.gear = ff_combat::Gear::from_bytes(self.gear).unwrap_or_default();
+        f.gear = ff_combat::Gear::from_code(self.gear).unwrap_or_default();
         // too far away from the middle to matter otherwise
         f.alive = field.put(&mut f, self.pos, self.turn) && self.doing != SwordDoing::Lies {};
         f.team = self.team.0.into();

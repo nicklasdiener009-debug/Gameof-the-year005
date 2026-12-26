@@ -122,6 +122,8 @@ typedef struct FfHears {
     float rain;                                /* 0 to 1 */
     float music;                               /* volume, 0 to 1 */
     uint32_t scene;                            /* 1: the main menu is shown; else 0 */
+    float voices;                              /* volume of what other players say. 0: the server sends none */
+    uint32_t others;                           /* 1: people of other teams nearby are heard, and hear this player */
 } FfHears;
 
 /* NULL when it can't be made. Close both. */
@@ -130,6 +132,13 @@ FfSound *ff_sound_open(FfSpeaker **speaker);
 /* Once a picture, after ff_update and ff_draw. It plays what the frame tells, such as refusals, crafting,
  * unlocks and doors, so the engine plays no sound for those. FF_OK or FF_BAD_CALL. */
 int32_t ff_sound_hear(FfSound *sound, FfClient *client, const FfHears *now);
+
+/* What the microphone gave since the last call: `count` numbers, all channels of a moment after another,
+ * `rate` moments a second. Call it once a picture while `talking`, and once with 0 when the player lets go of
+ * the key. Without a call nothing is ever sent. FF_OK, FF_NO_SUCH_THING when there was only silence for a
+ * second (the microphone is off or not allowed), or FF_BAD_CALL. */
+int32_t ff_sound_speak(FfSound *sound, FfClient *client, const float *samples, size_t count, uint32_t channels,
+                       uint32_t rate, uint32_t talking);
 
 /* Something that only the engine knows of, such as "menu_press" or "swing_axe"; the names are in
  * crates/sound/data/sounds.json, or "Screen.Map" and the like as in events.json. `at` NULL: not at a place. `strength` 1 is usual.
@@ -152,6 +161,10 @@ int32_t ff_weather(FfClient *client, const char *held, FfWeather *out);
 /* Which chests of the big map stand empty near the player: puts where each stands into `at`,
  * at most `room`, and returns how many it put there. */
 size_t ff_empty_chests(FfClient *client, FfPos *at, size_t room);
+
+/* The halls of an expedition that fill with water at the moment that is drawn: puts two opposite corners of each into
+ * `at`, both as high as the water stands there now, and returns how many halls it put there. `room` counts corners. */
+size_t ff_floods(FfClient *client, FfPos *at, size_t room);
 
 /* What keeps the rain off around a place: `cells` by `cells` squares of `cell` millimetres, at most 128, from the
  * south-west corner on. `heights` gets the highest roof or land in the middle of each, in metres above nought: first

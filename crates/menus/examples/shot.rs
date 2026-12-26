@@ -1,9 +1,10 @@
 //! One picture of one screen, without an engine and without a graphics card.
 //!
-//!     cargo run -p ff-menus --example shot -- 1280x720 out.png build_menu 0 [click=Words type=Words over=Words wait=1 map=world.ffmap behind=yard.png game=file.json link=json new=1]
+//!     cargo run -p ff-menus --example shot -- 1280x720 out.png build_menu 0 [click=Words type=Words over=Words wait=1 map=world.ffmap behind=yard.png game=file.json link=json new=1 answers=json]
 //!
 //! The answers come from the sample game of `ff-screens`. `link` is how the line to the world is doing,
-//! and with `new` the player has never played. `fight=1` is a moment of a fight: winding up from the right,
+//! and with `new` the player has never played. `answers` are answers to questions, by their names.
+//! `fight=1` is a moment of a fight: winding up from the right,
 //! struck from the left, out of breath. `fight=2`: the guard holds a strike, another one comes from behind.
 //! `fight=3`: in the mark of a spell, with time to answer a parry, while bare hands grab.
 //! `down=1`: struck down, with two bedrolls to wake beside (screen `none`).
@@ -194,7 +195,11 @@ fn main() {
     let game = serde_json::from_str(&std::fs::read_to_string(game).expect("the game")).expect("a game");
     let all = ff_screens::Catalogue::load(&root.join("content"), "en").expect("the content");
     let talk = std::fs::read_to_string(root.join("crates/screens/sample/talk.json")).expect("what was said");
-    let talk = serde_json::from_str(&talk).expect("talk");
+    let mut talk: Value = serde_json::from_str(&talk).expect("talk");
+    if let Some(more) = option("answers=") {
+        let more: serde_json::Map<String, Value> = serde_json::from_str(more).expect("answers");
+        more.into_iter().for_each(|(k, v)| talk[k] = v);
+    }
     let mut door = Sample(ff_screens::Screens::new(all, game), Arc::new(land(option("map="))), talk, Value::Null, None);
     // One of the moments of a raid, or with `raid=over` the one right after it.
     let raid = option("raid=");
@@ -273,7 +278,7 @@ fn main() {
         ("help", "F1"),
         ("stage", "N"),
         ("health", "H"),
-        ("bag", "I"),
+        ("bag", "Tab"),
         ("move_forward", "W"),
         ("build_menu", "B"),
         ("interact", "E"),
@@ -291,12 +296,25 @@ fn main() {
     ]
     .map(|(a, k)| (a.to_owned(), k.to_owned()))
     .into();
-    for (what, to) in [("view", 94), ("mouse", 100), ("camera", 60), ("sound", 80), ("machines", 60)] {
+    for (what, to) in [("view", 94), ("mouse", 100), ("camera", 60), ("sound", 80), ("machines", 60), ("voices", 90)] {
         menus.settings.insert(what.into(), to.into());
     }
     menus.settings.insert("upside_down".into(), true.into());
+    menus.settings.insert("voice_others".into(), false.into());
     menus.settings.insert("quality".into(), (-1).into());
-    menus.settings.insert("fullscreen".into(), true.into());
+    menus.settings.insert("fullscreen".into(), false.into());
+    menus.settings.insert("window".into(), "3200 x 1800".into());
+    menus.settings.insert("windows".into(), serde_json::json!(["2560 x 1440", "3200 x 1800"]));
+    for (what, to) in [("drawn", 0), ("cap", 60), ("shadows", 2), ("light", -1), ("reflections", -1), ("textures", -1)]
+    {
+        menus.settings.insert(what.into(), to.into());
+    }
+    for (what, to) in [("effects", -1), ("plants", 1), ("distance", -1), ("edges", -1)] {
+        menus.settings.insert(what.into(), to.into());
+    }
+    for what in ["ease", "vsync", "counter"] {
+        menus.settings.insert(what.into(), true.into());
+    }
     menus.settings.insert("text".into(), option("text=").map_or(100.0, |n| n.parse().expect("a percentage")).into());
     let keys = ff_menus::Keys { labels: menus.play.keys.clone(), names: menus.play.keys.clone(), taken: vec![] };
     menus.set(menus.settings.clone(), keys);

@@ -201,6 +201,7 @@ impl Offline {
             PlayerCommand::Mine { .. }
             | PlayerCommand::Chop { .. }
             | PlayerCommand::ChooseTrades { .. }
+            | PlayerCommand::SetSkill { .. }
             | PlayerCommand::Eat { .. }
             | PlayerCommand::Treat { .. }
             | PlayerCommand::ChooseGuild { .. }
@@ -249,6 +250,10 @@ impl Offline {
             | PlayerCommand::Dismount {}
             // Nothing walks by itself without a server.
             | PlayerCommand::CallHorse {}
+            | PlayerCommand::UseSkill {}
+            // Nor is there an expedition.
+            | PlayerCommand::Pocket { .. }
+            | PlayerCommand::DropItems { .. }
             // Carts drive on a server only.
             | PlayerCommand::SetRoute { .. }
             | PlayerCommand::AssignCart { .. }

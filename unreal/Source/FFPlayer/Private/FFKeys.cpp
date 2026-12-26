@@ -21,7 +21,9 @@ namespace
 			{TEXT("bag"), EKeys::Tab, TEXT("bag")},
 			{TEXT("map"), EKeys::M, TEXT("map")},
 			{TEXT("chat"), EKeys::Enter, TEXT("chat")},
+			{TEXT("talk"), EKeys::LeftAlt},
 			{TEXT("ping"), EKeys::Q, TEXT("ping")},
+			{TEXT("gestures"), EKeys::I, TEXT("gestures")},
 			{TEXT("planner"), EKeys::P, TEXT("planner")},
 			{TEXT("blueprints"), EKeys::L, TEXT("blueprints")},
 			{TEXT("stage"), EKeys::J, TEXT("stage")},
@@ -48,6 +50,7 @@ namespace
 			{TEXT("go_home"), EKeys::T},
 			{TEXT("weapon"), EKeys::F},
 			{TEXT("call_horse"), EKeys::N},
+			{TEXT("use_skill"), EKeys::I},
 			{TEXT("photo"), EKeys::F9},
 		};
 	}
