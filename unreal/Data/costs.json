@@ -138,6 +138,28 @@
 				{"name": "next shape from half as far", "set": {"r.StaticMeshLODDistanceScale": 2}},
 				{"name": "only the farthest shapes", "set": {"r.ForceLOD": 3}}
 			]
+		} },
+		"pc": { "map": "client/world/maps/world.ffmap", "prepare": "factory.json", "settle": 20, "measure": 20, "views": [
+			{ "name": "pc-hearth", "player": true, "eye": [1, 1, -1], "on": [6, 1, -9] },
+			{ "name": "pc-wood", "eye": [1802, 117, -2030], "on": [1780, 116, -2060] },
+			{ "name": "pc-meadow", "eye": [-137.0, 43.9, -2413.0], "on": [-110.0, 44.0, -2395.0] },
+			{ "name": "pc-woods", "eye": [-304.1, 44.1, -2169.0], "on": [-271.1, 43.9, -2141.0] },
+			{ "name": "pc-start", "eye": [1792.0, 115.9, -2040.0], "on": [1800.0, 113.5, -2012.0] }
+		], "steps": {
+			"from": "high", "also": {},
+			"sets": [
+				{ "name": "as it is", "set": {} },
+				{ "name": "whole resolution", "set": { "r.ScreenPercentage": 100 } },
+				{ "name": "whole, finest edges", "set": { "r.ScreenPercentage": 100, "sg.AntiAliasingQuality": 3 } },
+				{ "name": "whole, older smoothing", "set": { "r.ScreenPercentage": 100, "r.AntiAliasingMethod": 2 } },
+				{ "name": "whole, reflections of the middle level", "set": { "r.ScreenPercentage": 100, "sg.ReflectionQuality": 1 } },
+				{ "name": "whole, bounced light of the middle level", "set": { "r.ScreenPercentage": 100, "sg.GlobalIlluminationQuality": 1 } },
+				{ "name": "whole, both of the middle level", "set": { "r.ScreenPercentage": 100, "sg.GlobalIlluminationQuality": 1, "sg.ReflectionQuality": 1 } },
+				{ "name": "whole, shadows of the middle level", "set": { "r.ScreenPercentage": 100, "sg.ShadowQuality": 2 } },
+				{ "name": "whole, no soft far shadows", "set": { "r.ScreenPercentage": 100, "r.DistanceFieldShadowing": 0 } },
+				{ "name": "whole, shapes a little coarser", "set": { "r.ScreenPercentage": 100, "r.Nanite.MaxPixelsPerEdge": 1.5, "r.StaticMeshLODDistanceScale": 1 } },
+				{ "name": "whole, all of these", "set": { "r.ScreenPercentage": 100, "sg.GlobalIlluminationQuality": 1, "sg.ReflectionQuality": 1, "sg.ShadowQuality": 2, "r.DistanceFieldShadowing": 0 } }
+			]
 		} }
 	}
 }
