@@ -11,6 +11,8 @@ The connected-client tests then stopped at the first workshop and a mine feeding
 - A generator can open well before a recipe needs its capacity. The oil engine now drives a bench in stage 3. Both water wheels run a bench where the map actually turns a wheel. The portal gets a great engine and an oil engine to meet its listed power rating.
 - Some runs outlast a tank of water or a stack of fuel. The player replaces empty supply tanks, refuels engines and takes out clinker. A recipe counts only after the factory records production and the fresh machine contains every output. The player takes solids and pipes liquids into empty cisterns.
 
+Run again on 2026-12-26, after the content grew, both teams still finish and every unlock and recipe is reached. Two things had to be put right. The test expected an engine at every workshop, which a charcoal clamp has not. A player could be caught for good in the fold of a gully, which the walking rules now allow a way out of.
+
 ## Stage results
 
 The table shows elapsed simulation ticks between deliveries at 20 ticks per second. Counts are cumulative. Both runs took the same number of ticks because bulk stock and payment commands take no simulated time. These times measure the shortened route. They cannot validate the planned hours of normal play.

@@ -25,6 +25,10 @@ STAGES = [r[1] for r in rows("stages.txt")]; SID = [r[0] for r in STAGES]
 
 RAW = """iron_ore Iron Ore,1,ore,vein;copper_ore Copper Ore,1,ore,vein;limestone Limestone,1,ore,vein;clay Clay,1,ore,vein;sand Sand,1,ore,vein;oak_log Oak Log,1,wood,grove;flax Flax,1,crop,field;barley Barley,1,crop,field;wild_herb Wild Herbs,2,crop,field;poppy Poppy Heads,2,crop,field;coal Coal,2,ore,vein;water Water,2,liquid,spring;tin_ore Tin Ore,2,ore,vein;lead_ore Lead Ore,2,ore,vein;hide Raw Hide,2,crop,pasture;rock_oil Rock Oil,3,liquid,seep;brimstone Brimstone,3,ore,vein;wool Wool,3,crop,pasture;madder Madder Root,3,crop,field;woad Woad Leaf,3,crop,field;silk_cocoon Silk Cocoon,3,crop,pasture;gold_ore Gold Ore,4,ore,vein;calamine Calamine,4,ore,vein;cinnabar Cinnabar,4,ore,vein;marble Marble,4,ore,vein;rough_garnet Rough Garnet,5,ore,vein;amber Raw Amber,5,ore,vein;sky_iron Sky Iron,5,ore,vein;rock_salt Rock Salt,5,ore,vein"""
 items, resources = {}, []
+# Picked up off the land, never made or bought from a vein: eaten as it is (fare in trades.json).
+FORAGE = {"wild_mushroom": "Wild Mushrooms", "blackberries": "Blackberries", "hazelnuts": "Hazelnuts", "bird_eggs": "Bird Eggs"}
+for i, name in FORAGE.items():
+    items[i] = {"id": i, "name": name, "form": "solid", "stage": SID[0], "category": "food", "raw": True, "value": 1, "stack": 20}
 for r in RAW.split(";"):
     head, st, cat, place = r.split(","); i, name = head.split(" ", 1); st = int(st)
     e = {"id": i, "name": name, "form": "liquid" if cat == "liquid" else "solid", "stage": SID[st-1], "category": cat, "raw": True, "value": 1}
@@ -32,6 +36,7 @@ for r in RAW.split(";"):
     else: e["stack"] = 100
     items[i] = e
     resources.append({"id": f"{i}_{place}", "name": f"{name} {place.title()}", "item": i, "basic": st <= 2, "purity_pct": [50, 100, 200]})
+    if i == "oak_log": resources[-1]["felled"] = ["oak", "pine", "birch", "dead_tree"]  # any such tree on the map is chopped
 GROUP = {p: [r["id"] for r in resources if r["id"].endswith("_"+p)] for p in ("vein","grove","field","spring","pasture","seep")}
 
 # id: name, stage, kind, size cm, watts, solid in, liquid in, solid out, liquid out, build cost, extra
@@ -142,7 +147,7 @@ def recipe(i, name, st, mach, t, ins, outs, **k):
     e = {"id":i,"name":name,"stage":SID[st-1],"machines":mach,"inputs":ins,"outputs":[dict(o, **({"by_product":True} if n else {})) for n,o in enumerate(outs)],"duration_ms":t*1000}
     e.update(k); recipes.append(e)
 HAND = "seed_tray iron_bar plank timber_beam peg nail iron_strap flax_fibre linen_thread rope copper_bar charcoal wet_brick cut_stone linen_cloth cog_wheel linen_bandage splint".split()
-GEAR = ("padded_", "riveted_", "plate_helm", "plate_breast", "plate_legs", "fine_longsword", "fine_axe", "fine_mace", "fine_dagger", "fine_bow", "fine_shield")
+GEAR = ("padded_", "riveted_", "plate_helm", "plate_breast", "plate_legs", "fine_longsword", "fine_axe", "fine_mace", "fine_dagger", "fine_bow", "fine_shield", "gale_staff", "frost_staff", "ember_staff")
 CAT = {"hearth":"metal","crucible":"metal","blast_works":"metal","shaping_bench":"part","joiner_bench":"part","mill":"material","kiln":"material","weaving_shed":"textile","boiling_vat":"material","still":"alchemy","fractionating_tower":"alchemy","pattern_loom":"textile","clockwork_assembler":"assembly","grand_workshop":"assembly","masters_hall":"masterwork","printing_house":"material","carving_shop":"part","ore_washer":"material","rendering_vat":"material","stock_pen":"material","seed_field":"crop","kitchen":"material","charcoal_clamp":"material","tunnel_oven":"material","waste_heat_forge":"part","glasshouse":"crop"}
 for sec, c, n in rows("recipes.txt"):
     st = int(sec.split()[1])
@@ -263,6 +268,9 @@ STRUCT = {  # kind, stage, health, pieces a day from the Wall Store. Building pi
  "iron_railing": ("Iron Railing","decoration",2,(220,120,30),400,"3 iron_bar",{},""),
  "hedge": ("Hedge","decoration",1,(200,80,60),100,"2 plank, 2 peg",{},""),
  "flower_box": ("Flower Box","decoration",1,(150,70,50),100,"3 plank, 2 nail",{},""),
+ # Works a vein by hand: crates/world/src/veins.rs.
+ "fire_stack": ("Fire Stack","support",1,(200,140,120),100,"6 oak_log, 2 plank",{},"Heats the rock of a vein. Throw water on it while it glows."),
+ "sounding_stake": ("Sounding Stake","support",1,(30,150,30),50,"1 plank, 1 peg",{},"Rings how far off the heart of a vein lies."),
  "bench": ("Bench","decoration",1,(180,100,60),100,"3 plank, 4 peg",{},""),
  "trestle_table": ("Trestle Table","decoration",1,(220,110,100),100,"4 plank, 4 peg",{},""),
  "rain_barrel": ("Rain Barrel","decoration",1,(100,120,80),150,"4 plank, 1 iron_strap",{},""),

@@ -108,11 +108,12 @@ pub(crate) fn named(content: &Content, goods: impl IntoIterator<Item = (ItemId, 
 /// So many pieces alike may stand in one line of a list.
 const MOST_ALIKE: u64 = 16;
 
-/// Pieces of gear stand in the same lists as the goods, as `item@maker.left`, so that the ledger judges both at once.
+/// Pieces of gear stand in the same lists as the goods, as `item@maker.left` with what is left as
+/// `Piece::packed` has it, so that the ledger judges both at once.
 pub(crate) fn add_pieces(goods: &mut NamedGoods, content: &Content, pieces: &[Piece]) {
     for p in pieces {
         if let Some(item) = content.item(p.item) {
-            *goods.entry(format!("{}@{}.{}", item.id, p.maker.0, p.left)).or_default() += 1;
+            *goods.entry(format!("{}@{}.{}", item.id, p.maker.0, p.packed())).or_default() += 1;
         }
     }
 }
@@ -126,7 +127,7 @@ pub(crate) fn numbered(content: &Content, list: &NamedGoods) -> Option<(BTreeMap
             Some((id, about)) => {
                 let (maker, left) = about.split_once('.')?;
                 let maker = TeamId(maker.parse().ok()?);
-                let piece = Piece { item: content.find_item(id)?, maker, left: left.parse().ok()? };
+                let piece = Piece::unpacked(content.find_item(id)?, maker, left.parse().ok()?);
                 pieces.extend(std::iter::repeat_n(piece, usize::try_from(n).ok().filter(|_| n <= MOST_ALIKE)?));
             }
         }

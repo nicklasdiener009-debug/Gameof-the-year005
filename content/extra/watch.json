@@ -716,6 +716,48 @@
     "casting_salt"
    ]
   },
+  "gale_staff": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "A beam is shaved into a staff and its head filled with casting salt.",
+   "in": [
+    "timber_beam",
+    "casting_salt"
+   ],
+   "out": [
+    "gale_staff"
+   ]
+  },
+  "frost_staff": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Copper is bent into a cold crown and filled with casting salt.",
+   "in": [
+    "copper_bar",
+    "casting_salt"
+   ],
+   "out": [
+    "frost_staff"
+   ]
+  },
+  "ember_staff": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "An iron basket is set on the staff and filled with casting salt.",
+   "in": [
+    "iron_bar",
+    "casting_salt"
+   ],
+   "out": [
+    "ember_staff"
+   ]
+  },
   "tourniquet": {
    "machines": [
     "joiner_bench"

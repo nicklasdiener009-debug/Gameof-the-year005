@@ -87,7 +87,7 @@ fn round_admission_exit_and_disconnect() {
     let group = vec![arrival(a, 1), arrival(b, 2)];
     replay(w, server(Admit { group })).unwrap();
     // what lies in the pocket can be worn, and is no piece: it stays goods
-    replay(w, player(a, PlayerCommand::Equip { gear: [0, 3, 0, 0] })).unwrap();
+    replay(w, player(a, PlayerCommand::Equip { gear: [ff_combat::FISTS, 3, 0, 0] })).unwrap();
     assert_eq!((w.fights().gear(a).armour, w.pieces(a).len()), ([3, 0, 0], 0));
     assert_eq!(w.players().get(a).unwrap().bag.count(helm), 1);
     assert!(replay(w, player(a, PlayerCommand::StopCrafting {})).is_err());

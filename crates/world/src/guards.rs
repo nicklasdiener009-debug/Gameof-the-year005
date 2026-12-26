@@ -248,7 +248,7 @@ impl World {
             Some(Kind::of(spot.tier, self.guard_places().filter(before).count()))
         });
         let Some(gear) = kind.map(Kind::gear) else { return };
-        if gear != Gear::default() {
+        if gear != self.fights.nothing_on(id) {
             self.fights.gear.insert(id, gear);
         }
     }

@@ -7,6 +7,7 @@ mod figure;
 mod fine;
 pub mod kit;
 pub mod look;
+mod record;
 pub mod relief;
 pub mod screens;
 pub mod words;
@@ -299,6 +300,7 @@ pub struct Menus {
     character: Character,
     trades: Trades,
     notebook: Notebook,
+    record: record::Record,
     map: Map,
     chat: Chat,
     /// The player pointed; told with the next frame.
@@ -357,6 +359,7 @@ impl Menus {
             waiting: None,
             chosen_at: f64::MIN,
             opened_at: f64::MIN,
+            record: Default::default(),
             scale: 1.0,
             ctx,
             kit,
@@ -485,6 +488,10 @@ impl Menus {
         // More than a line can say: it has a leaf of its own.
         if news["what"] == "brought_home" {
             self.hud.home = Some((news.clone(), None));
+            return;
+        }
+        let subtitles = self.settings.get("subtitles").and_then(Value::as_f64) == Some(1.0);
+        if !subtitles && news["what"].as_str().is_some_and(|w| w.starts_with("caption_")) {
             return;
         }
         let Some(line) = self.hud.news.hear(&self.kit.words, news, self.now) else { return };
@@ -638,6 +645,18 @@ impl Menus {
         if !self.before {
             self.link.refresh(door, self.now);
         }
+        if self.before {
+            self.record = Default::default();
+        } else if self.now - self.record.at >= record::PACE {
+            self.record.at = self.now;
+            self.record.take(&door.ask(&serde_json::json!({"ask": "factory"})));
+            let notebook = door.ask(&serde_json::json!({"ask": "notebook"}));
+            if let Some(id) = self.record.earn(&notebook["awards"]) {
+                let name = self.kit.say(&format!("award.{id}"));
+                let words = self.kit.words.with("notebook.award_new", &[("name", &name)]);
+                self.notice = (words, self.now + NOTICE * 2.0);
+            }
+        }
         match self.open {
             Some(Screen::Build) => self.build.refresh(door),
             Some(Screen::Machine(_)) => self.machine.refresh(door),
@@ -681,7 +700,7 @@ impl Menus {
             _ if self.link.ended() => Next::Stay,
             Some(Screen::Start) => self.start.show(ui, &self.kit),
             Some(Screen::Build) => self.build.show(ui, &self.kit),
-            Some(Screen::Machine(_)) => self.machine.show(ui, &self.kit),
+            Some(Screen::Machine(_)) => self.machine.show(ui, &self.kit, &self.record),
             Some(Screen::Bag | Screen::Chest(_)) => self.bag.show(ui, &self.kit),
             Some(Screen::Stage) => self.stage.show(ui, &self.kit),
             Some(Screen::Contract) => self.contract.show(ui, &self.kit),
@@ -691,7 +710,7 @@ impl Menus {
             Some(Screen::Gear) => self.gear.show(ui, &self.kit),
             Some(Screen::Character) => self.character.show(ui, &self.kit),
             Some(Screen::Trades) => self.trades.show(ui, &self.kit),
-            Some(Screen::Notebook) => self.notebook.show(ui, &self.kit),
+            Some(Screen::Notebook) => self.notebook.show(ui, &self.kit, &self.record),
             Some(Screen::Map) => self.map.show(ui, &self.kit),
             Some(Screen::Chat) => self.chat.show(ui, &self.kit),
             Some(Screen::Planner) => self.planner.show(ui, &self.kit),
@@ -717,7 +736,7 @@ impl Menus {
             }
         };
         if let (Some(page), Some(top), Next::Stay) = (page, self.kit.top.get(), &next) {
-            next = rail::show(ui, &self.kit, page, top, &self.play.keys).map_or(Next::Stay, Next::Open);
+            next = rail::show(ui, &self.kit, page, top).map_or(Next::Stay, Next::Open);
         }
         if !self.before {
             next = self.link.show(ui, &self.kit, self.now).unwrap_or(next);

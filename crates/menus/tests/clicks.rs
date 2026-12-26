@@ -101,6 +101,30 @@ impl Player {
         self.rest();
     }
 
+    /// Takes the piece out at this part of white heat, strikes five times, each this many seconds after the beat, and
+    /// waits until it has been shown.
+    fn smith(&mut self, heat: f64, late: f64) {
+        let press = |p: &mut Self| {
+            for pressed in [true, false] {
+                let modifiers = Default::default();
+                p.frame(vec![Event::Key { key: Key::Space, physical_key: None, pressed, repeat: false, modifiers }]);
+            }
+        };
+        let wait = |p: &mut Self, seconds: f64| {
+            for _ in 0..(seconds * 60.0) as usize {
+                p.frame(vec![]);
+            }
+        };
+        wait(self, heat * 2.5 - 0.1);
+        press(self);
+        wait(self, 1.05 + late);
+        for _ in 0..5 {
+            press(self);
+            wait(self, 0.7);
+        }
+        wait(self, 2.5);
+    }
+
     fn machine(&self, entity: u64) -> Value {
         self.door.ask(&json!({"ask": "machine", "entity": entity}))
     }
@@ -265,6 +289,9 @@ fn the_bag_makes_things_by_hand() {
     p.open(Screen::Bag);
     let (planks, pegs) = (p.carries("plank"), p.carries("peg"));
     p.click("Oak Peg");
+    for _ in 0..4 {
+        p.click("+");
+    }
     p.click("Make 5");
     assert_eq!((p.carries("plank"), p.carries("peg")), (planks - 10.0, pegs + 40.0));
     p.click("Charcoal");
@@ -310,8 +337,8 @@ fn a_wound_is_treated_by_pressing_the_figure() {
     let bleeds = |p: &Player| p.door.ask(&json!({"ask": "body"}))["parts"][1]["wounds"].to_string();
     assert!(bleeds(&p).contains("bleeding"));
     // The chest of the figure, away from its card.
-    p.mouse(pos2(431.0, 336.0), true);
-    p.mouse(pos2(431.0, 336.0), false);
+    p.mouse(pos2(388.0, 320.0), true);
+    p.mouse(pos2(388.0, 320.0), false);
     p.rest();
     p.click("Use");
     assert!(!bleeds(&p).contains("bleeding"));
@@ -322,11 +349,32 @@ fn weapon_and_armour_are_chosen() {
     let mut p = Player::new();
     p.open(Screen::Health);
     p.click("Weapons");
+    // nobody is given a mace: it is made, of whatever there is enough of
     p.click("Mace");
+    p.click("Bronze");
+    p.click("Bound Grip");
+    p.click("Crucible");
+    let made = |p: &Player| p.door.ask(&json!({"ask": "gear"}))["gear"].to_string();
+    assert!(p.menus.place_of("Make it").is_none(), "there is no crucible steel");
+    p.click("Heavy Fitting");
+    p.click("Bronze");
+    let before = made(&p);
+    p.click("Make it");
+    p.click("Leave it");
+    assert_eq!(made(&p), before, "nothing is taken before the last blow");
+    p.click("Make it");
+    p.smith(0.85, 0.0);
+    assert_eq!(made(&p), "[130,48,17,32]");
+    assert!(p.menus.place_of("Mace").is_some(), "it goes on by itself");
     p.click("Head");
     p.click("Plate");
-    let gear = p.door.ask(&json!({"ask": "gear"}))["gear"].to_string();
-    assert_eq!(gear, "[2,3,1,0]");
+    assert_eq!(made(&p), "[130,51,17,32]", "the mace stays in the hand");
+    p.click("Body");
+    p.click("Plate");
+    p.click("Leather Lining");
+    p.click("Make it");
+    p.smith(0.5, 0.2);
+    assert_eq!(made(&p), "[130,51,23,32]", "the chosen parts of the mace stay as they were");
 }
 
 #[test]
@@ -626,23 +674,69 @@ fn a_world_goes_back_to_a_chosen_moment() {
     let mut p = at_the_start(true);
     p.click("My worlds");
     p.click("World of friends");
-    assert!(p.menus.place_of("Older saves").is_none(), "only our own");
+    assert!(p.menus.place_of("Manage").is_none(), "only our own");
     p.click("Copper Valley");
+    p.click("Manage");
     p.click("Older saves");
     p.rest();
     assert!(p.menus.place_of("Go back to then").is_none(), "nothing is chosen yet");
     p.click("1 h 20 min of play ago");
     p.click("Go back to then");
     assert_eq!(p.door.0.start.link.state, "", "asks first");
+    p.wait(0.7);
     p.click("Really go back");
     assert_eq!(p.door.0.start.link.name, "Copper Valley");
     p.click("Stop");
     p.door.0.start.older.clear();
     p.click("My worlds");
+    p.click("Manage");
     p.click("Older saves");
     p.rest();
     p.click("Leave it");
+    p.click("Back");
     assert!(p.menus.place_of("Play").is_some());
+}
+
+#[test]
+fn our_own_world_is_renamed_deleted_and_brought_back() {
+    let mut p = at_the_start(true);
+    p.click("My worlds");
+    p.click("Copper Valley");
+    p.click("Manage");
+    assert!(p.menus.place_of("Rename").is_none(), "it has that name");
+    let field = p.menus.place_of("Such as Copper Valley").unwrap().center();
+    p.mouse(field, true);
+    p.mouse(field, false);
+    p.frame(vec![Event::Text(" Two".into())]);
+    p.click("Rename");
+    assert_eq!(p.door.0.start.book.worlds[0].name, "Copper Valley Two");
+    p.click("Delete");
+    assert_eq!(p.door.0.start.book.worlds[0].deleted, None, "asks first");
+    p.wait(0.7);
+    p.click("Really delete");
+    p.rest();
+    assert!(p.door.0.start.book.worlds[0].deleted.is_some());
+    // It can't be played by mistake, and comes back whole.
+    p.click("Copper Valley Two");
+    assert!(p.menus.place_of("Manage").is_none());
+    p.click("Bring back");
+    p.rest();
+    assert_eq!(p.door.0.start.book.worlds[0].deleted, None);
+    p.click("Manage");
+    p.click("Delete");
+    p.wait(0.7);
+    p.click("Really delete");
+    p.rest();
+    p.click("Copper Valley Two");
+    p.click("Delete for good");
+    assert_ne!(p.door.0.start.book.worlds[0].deleted, Some(0), "asks first");
+    p.click("Never bring back");
+    assert_ne!(p.door.0.start.book.worlds[0].deleted, Some(0), "a double click is one");
+    p.wait(0.7);
+    p.click("Never bring back");
+    p.rest();
+    assert_eq!(p.door.0.start.book.worlds[0].deleted, Some(0));
+    assert!(p.menus.place_of("Copper Valley Two").is_none());
 }
 
 #[test]
@@ -660,6 +754,7 @@ fn worlds_are_played_again_and_only_those_of_friends_forgotten() {
     p.click("World of friends");
     p.click("Forget");
     assert_eq!(p.door.0.start.book.worlds.len(), 3, "asks first");
+    p.wait(0.7);
     p.click("Really forget");
     assert_eq!(p.door.0.start.book.worlds.len(), 2);
     p.click("The old mill");
@@ -750,7 +845,7 @@ fn everything_stays_in_sight_at_every_size_of_text() {
             (Screen::Settings, vec!["Close", "Leave", "Size of text"]),
             (Screen::Stage, vec!["Close"]),
             (Screen::Health, vec!["Close", "Weapons"]),
-            (Screen::Gear, vec!["Close", "Longsword", "Fists", "Ember staff", "Arms and legs"]),
+            (Screen::Gear, vec!["Close", "Longsword", "Fists", "Ember Staff", "Arms and legs"]),
             (Screen::Team, vec!["Close", "Maker's mark 12"]),
             (Screen::Notebook, vec!["Close"]),
         ] {
@@ -774,6 +869,7 @@ fn the_start_fits_at_every_size_of_text() {
         p.rest();
         for (page, words) in [
             ("My worlds", vec!["Play on", "Play", "Leave"]),
+            ("Manage", vec!["Back", "Older saves", "Delete"]),
             ("Older saves", vec!["Leave it", "5 min of play ago"]),
             ("Start a world", vec!["Begin"]),
             ("Join friends", vec!["Paste"]),
@@ -970,16 +1066,19 @@ fn full_screen_and_picture_quality_stand_in_the_settings() {
 }
 
 #[test]
-fn the_bar_and_the_keys_turn_from_page_to_page() {
+fn tabs_and_keys_turn_from_page_to_page() {
     let mut p = Player::new();
     let names = [("bag", "I"), ("map", "M")].map(|(a, k)| (a.to_owned(), k.to_owned())).into();
     p.menus.set(Default::default(), Keys { names, ..some_keys() });
     p.open(Screen::Bag);
-    let close = p.menus.place_of("Close").unwrap();
-    p.click("Planner");
+    assert!(p.menus.place_of("Planner").is_none(), "no bar leads to other pages");
+    p.open(Screen::Planner);
+    p.rest();
     assert!(p.menus.place_of("Check a line").is_some());
+    let close = p.menus.place_of("Close").unwrap();
+    p.open(Screen::Health);
+    p.rest();
     assert_eq!(p.menus.place_of("Close").unwrap(), close, "nothing jumps");
-    p.click("You");
     p.click("Trades and meals");
     assert!(p.menus.place_of("Eat").is_some() || p.menus.place_of("Looks").is_some());
     assert!(p.menus.pressed("M"));
