@@ -996,6 +996,8 @@ fn struck(by: Option<[u8; 4]>, who: Option<[u8; 4]>, part: i32) -> usize {
         1 | 2 => g[2],
         _ => g[3],
     });
+    // its lining and what the weapon is made of stand above the make
+    let worn = worn & 3;
     usize::from(worn.saturating_sub(1).min(2))
 }
 
@@ -1109,7 +1111,7 @@ pub fn walkers(client: &Client) -> Vec<Walker> {
         let at = feet.map(|mm| (mm / 1000.0) as f32);
         // Armour is only known of those who have a weapon in the hand; the others wear cloth.
         let sword = client.swords().iter().find(|s| Some(s.player) == player);
-        let armour = sword.map_or(0.0, |s| f32::from(s.gear[2].max(s.gear[3])) / 3.0);
+        let armour = sword.map_or(0.0, |s| f32::from((s.gear[2] & 3).max(s.gear[3] & 3)) / 3.0);
         Walker { key, at, ground: ground(client, feet), in_air, armour, own, friend }
     };
     // Nobody walks as high above the road as those who sit on a cart.

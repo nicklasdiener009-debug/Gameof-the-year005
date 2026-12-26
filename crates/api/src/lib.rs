@@ -183,6 +183,7 @@ mod tests {
             (PlayerCommand::Sheathe {}, &[37]),
             (PlayerCommand::Equip { gear: [1, 2, 3, 0] }, &[44, 1, 2, 3, 0]),
             (PlayerCommand::Mend { item: ItemId(4) }, &[62, 4]),
+            (PlayerCommand::Forge { what: 1, parts: 9, work: [85, 128, 1, 2, 3, 4] }, &[80, 1, 9, 85, 128, 1, 2, 3, 4]),
             (
                 PlayerCommand::Fight {
                     seen: 300,
@@ -220,7 +221,7 @@ mod tests {
             (PlayerCommand::ChooseGuild { guild: Guild::Alchemists {} }, &[46, 5]),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 58), (60, 62), (76, 77)]);
+        tags_with::<PlayerCommand>(18, &[(19, 58), (60, 62), (76, 77), (80, 80)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -252,8 +253,11 @@ mod tests {
             ),
             (ServerCommand::VisitSettled { trip }, &[31, 1, 2, 3]),
             (
-                ServerCommand::CarryPieces { trip, pieces: vec![Piece { item: ItemId(4), maker: OWN_MAKER, left: 5 }] },
-                &[32, 1, 2, 3, 1, 4, 255, 255, 3, 5],
+                ServerCommand::CarryPieces {
+                    trip,
+                    pieces: vec![Piece { item: ItemId(4), maker: OWN_MAKER, left: 5, parts: 9 }],
+                },
+                &[32, 1, 2, 3, 1, 4, 255, 255, 3, 133, 36],
             ),
             (
                 ServerCommand::TeamAhead { team: TeamId(1), stage: StageId(2), makes: vec![ItemId(3)] },

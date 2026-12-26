@@ -20,7 +20,10 @@ PLAIN = {"linen": ((0.36, 0.30, 0.21), 0.9, 0.0), "quilt": ((0.30, 0.23, 0.14), 
          "wood": ((0.22, 0.12, 0.05), 0.7, 0.0), "steel": ((0.45, 0.45, 0.46), 0.42, 1.0), "mail": ((0.22, 0.22, 0.23), 0.55, 1.0),
          "plate": ((0.30, 0.30, 0.32), 0.4, 1.0), "black": ((0.035, 0.035, 0.04), 0.35, 1.0), "iron_cast": ((0.07, 0.07, 0.075), 0.6, 1.0),
          "brass": ((0.65, 0.45, 0.17), 0.35, 1.0), "void": ((0.002, 0.002, 0.002), 1.0, 0.0),
-         "beast_eye": ((0.02, 0.012, 0.008), 0.08, 0.0)}
+         "beast_eye": ((0.02, 0.012, 0.008), 0.08, 0.0),
+         "stone_gale": ((0.55, 0.75, 0.78), 0.15, 0.0), "stone_frost": ((0.30, 0.58, 0.90), 0.12, 0.0), "stone_ember": ((0.75, 0.16, 0.02), 0.5, 0.0)}
+# The stones of the staves shine a little by themselves.
+SHINES = {"stone_gale": (0.25, 0.5, 0.55), "stone_frost": (0.1, 0.5, 1.3), "stone_ember": (3.0, 0.55, 0.04)}
 SAMPLES = {"colour": "COLOR", "normal": "NORMAL", "orm": "MASKS"}
 
 
@@ -130,6 +133,19 @@ def plain(name, tex):
     look.g.end(look.g.node("Constant3Vector", constant=unreal.LinearColor(*colour, 0.0)), "BASE_COLOR")
     look.number(rough, "ROUGHNESS")
     look.number(metal, "METALLIC")
+    if name in SHINES:
+        look.g.end(look.g.node("Constant3Vector", constant=unreal.LinearColor(*SHINES[name], 0.0)), "EMISSIVE_COLOR")
+    return look.g.done()
+
+
+def steel(name, tex):
+    """Armour and weapons. The game sets what else a weapon is made of: "Metal", "Rough" and "Shine"."""
+    colour, rough, metal = PLAIN[name]
+    look = Look(name, tex)
+    look.set(two_sided=True)
+    look.g.end(look.g.vector("Metal", colour), "BASE_COLOR")
+    look.g.end(look.g.scalar("Rough", rough), "ROUGHNESS")
+    look.g.end(look.g.scalar("Shine", metal), "METALLIC")
     return look.g.done()
 
 
@@ -202,7 +218,7 @@ def feather():
     return look.g.done()
 
 
-KINDS = {**{name: plain for name in PLAIN}, "team": team, "coat": coat, "folk": folk, "folk_hair": folk, "head": skin, "head_soft": skin, "hand": skin, "eye": eye, "hair": hair, "lash": hair, "cloth": cloth, "glass": glass}
+KINDS = {**{name: plain for name in PLAIN}, "steel": steel, "team": team, "coat": coat, "folk": folk, "folk_hair": folk, "head": skin, "head_soft": skin, "hand": skin, "eye": eye, "hair": hair, "lash": hair, "cloth": cloth, "glass": glass}
 
 
 def imported(name, kind):
