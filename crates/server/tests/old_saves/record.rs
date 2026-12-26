@@ -29,6 +29,12 @@ fn record() {
     save(crate::play::guests(Content::from_files(&open).unwrap()), &open);
 }
 
+#[test]
+#[ignore = "writes into tests/saves"]
+fn record_woods() {
+    save(crate::play::woods(keep::today()), &keep::files_of_today());
+}
+
 fn save(s: Script, files: &std::collections::BTreeMap<String, Vec<u8>>) {
     let content = Content::from_files(files).unwrap();
 

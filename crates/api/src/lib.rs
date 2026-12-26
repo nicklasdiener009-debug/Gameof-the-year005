@@ -369,6 +369,7 @@ mod tests {
             (Event::CartRobbed { cart: EntityId(7), pos }, &[73, 7, 2, 1, 4]),
             (Event::TripOver { out: true }, &[74, 1]),
             (Event::Danger { level: 2, hunted: true }, &[87, 2, 1]),
+            (Event::Felled { by, pos: Pos::new(1, 0, -1), turn: 64 }, &[103, 4, 2, 0, 1, 64]),
             (Event::FindForetold { kind: 1, pos: Pos::new(1, -1, 2) }, &[64, 1, 2, 1, 4]),
             (Event::FindFell { kind: 1, pos: Pos::new(1, -1, 2) }, &[65, 1, 2, 1, 4]),
             (Event::FindOpened { kind: 1, pos: Pos::new(1, -1, 2), team: TeamId(3) }, &[66, 1, 2, 1, 4, 3]),
@@ -382,7 +383,7 @@ mod tests {
             (Event::CallAnswered { kind: 1, team: TeamId(3) }, &[82, 1, 3]),
             (Event::CallOver { kind: 1 }, &[83, 1]),
         ]);
-        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 87)]);
+        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 87), (103, 103)]);
         golden(vec![
             (Audience::Player { player: by }, &[1, 4]),
             (Audience::Team { team: TeamId(200) }, &[2, 200, 1]),

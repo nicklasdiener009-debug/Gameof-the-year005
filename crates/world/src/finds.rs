@@ -216,7 +216,7 @@ impl World {
         let low = Pos::new(at.x - 2000, at.y + 500, at.z - 2000);
         let high = Pos::new(at.x + 2000, at.y + 2500, at.z + 2000);
         let mut free = true;
-        (&*self.map, &self.building).solids(&Box3 { low, high }, &mut |_| free = false);
+        (&self.woods.cleared(&self.map), &self.building).solids(&Box3 { low, high }, &mut |_| free = false);
         dry_and_level && free
     }
 

@@ -27,6 +27,8 @@ RAW = """iron_ore Iron Ore,1,ore,vein;copper_ore Copper Ore,1,ore,vein;limestone
 items, resources = {}, []
 # Picked up off the land, never made or bought from a vein: eaten as it is (fare in trades.json).
 FORAGE = {"wild_mushroom": "Wild Mushrooms", "blackberries": "Blackberries", "hazelnuts": "Hazelnuts", "bird_eggs": "Bird Eggs"}
+# Any such tree or rock on the map gives this, and falls after so many pieces.
+FELLED = {"oak_log": {"oak": 9, "pine": 8, "birch": 6, "dead_tree": 4}, "limestone": {"boulder": 10, "stone": 4}}
 for i, name in FORAGE.items():
     items[i] = {"id": i, "name": name, "form": "solid", "stage": SID[0], "category": "food", "raw": True, "value": 1, "stack": 20}
 for r in RAW.split(";"):
@@ -36,7 +38,7 @@ for r in RAW.split(";"):
     else: e["stack"] = 100
     items[i] = e
     resources.append({"id": f"{i}_{place}", "name": f"{name} {place.title()}", "item": i, "basic": st <= 2, "purity_pct": [50, 100, 200]})
-    if i == "oak_log": resources[-1]["felled"] = ["oak", "pine", "birch", "dead_tree"]  # any such tree on the map is chopped
+    if i in FELLED: resources[-1]["felled"] = FELLED[i]
 GROUP = {p: [r["id"] for r in resources if r["id"].endswith("_"+p)] for p in ("vein","grove","field","spring","pasture","seep")}
 
 # id: name, stage, kind, size cm, watts, solid in, liquid in, solid out, liquid out, build cost, extra

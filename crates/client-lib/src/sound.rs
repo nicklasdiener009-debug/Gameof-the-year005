@@ -781,9 +781,24 @@ fn tool(client: &Client, at: Place) -> usize {
     };
     let nearest = client.land().deposits().min_by(|a, b| near(&a.1.pos).total_cmp(&near(&b.1.pos)));
     let is = nearest.and_then(|(_, ore)| client.content().resources.get(usize::from(ore.resource.0)));
-    // Away from every patch, what is gathered is a tree.
     let on = nearest.is_some_and(|(_, ore)| f64::from(near(&ore.pos)) <= (GATHER_REACH_MM as f64 / 1000.0).powi(2));
-    is.filter(|_| on).map_or(1, |r| tool_for(&r.id))
+    // Away from every patch, what is gathered is a tree or a rock.
+    is.filter(|_| on).or_else(|| standing_at(client, at)).map_or(1, |r| tool_for(&r.id))
+}
+
+/// What the tree or rock nearest to this place gives, within arm's reach.
+fn standing_at(client: &Client, at: Place) -> Option<&ff_content::Resource> {
+    let [x, y, z] = at.map(|m| (m * 1000.0) as i32);
+    let far = |d: i32| Pos::new(x + d, y + d, z + d);
+    let mut nearest: Option<(u64, &ff_content::Resource)> = None;
+    client.land().land().standing(&Box3 { low: far(-3000), high: far(3000) }, &mut |kind, foot, _| {
+        let away = foot.distance(Pos::new(x, y, z));
+        let gives = client.content().resources.iter().find(|r| r.felled.contains_key(&kind.name));
+        if let Some(resource) = gives.filter(|_| nearest.is_none_or(|(n, _)| away < n)) {
+            nearest = Some((away, resource));
+        }
+    });
+    nearest.map(|(_, resource)| resource)
 }
 
 fn tool_for(resource: &str) -> usize {
@@ -892,6 +907,10 @@ fn heard(client: &Client, h: &Happened) -> Option<(String, usize, Option<Place>)
                 Event::Loosed { by, pos, .. } | Event::ArrowStopped { by, pos } => {
                     let own = matches!(e, Event::Loosed { .. }) && Some(by) == client.player();
                     return Some((format!("Event.{}", variant(e)), 0, (!own).then(|| metres(&pos))));
+                }
+                Event::Felled { pos, .. } => {
+                    let tree = standing_at(client, metres(&pos)).is_none_or(|r| tool_for(&r.id) == 1);
+                    return Some(("Event.Felled".into(), usize::from(!tree), Some(metres(&pos))));
                 }
                 Event::CartRobbed { pos, .. } => return Some(("Event.CartRobbed".into(), 0, Some(far(&pos)))),
                 Event::CallForetold { kind, .. } => {

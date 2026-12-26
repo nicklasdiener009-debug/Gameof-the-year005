@@ -478,6 +478,11 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
                 7, 80,
             ],
         ),
+        (
+            Fallen { list: vec![crate::Fallen { at: Pos::new(1, -1, 2), turn: 64 }], up: vec![Pos::new(-1, 0, 1)] },
+            Reliable,
+            vec![59, 1, 2, 1, 4, 64, 1, 1, 0, 2],
+        ),
     ]
 }
 

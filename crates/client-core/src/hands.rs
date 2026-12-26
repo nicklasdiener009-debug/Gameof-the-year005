@@ -972,7 +972,7 @@ fn gathered(view: &View, command: Option<&PlayerCommand>) -> Option<ItemId> {
         PlayerCommand::Chop { at } => {
             let mut item = None;
             view.land.land().standing(&Box3 { low: *at, high: *at }, &mut |kind, _, _| {
-                item = item.or(view.content.felled(&kind.name));
+                item = item.or(view.content.felled(&kind.name).map(|f| f.0));
             });
             item
         }
@@ -990,7 +990,7 @@ fn tree_at(view: &View, eye: [f64; 3], direction: [f64; 3], look: &Look) -> Opti
     let way = unit(direction);
     let mut first: Option<(f64, Pos)> = None;
     view.land.land().standing(&area, &mut |kind, foot, solid| {
-        if view.content.felled(&kind.name).is_none() {
+        if view.content.felled(&kind.name).is_none() || view.felled.contains(&(foot.x, foot.y, foot.z)) {
             return;
         }
         let (low, high) = ([solid.low.x, solid.low.y, solid.low.z], [solid.high.x, solid.high.y, solid.high.z]);

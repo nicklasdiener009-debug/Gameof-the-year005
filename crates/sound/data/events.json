@@ -62,7 +62,8 @@
     "CallForetold": ["event_fair", "event_plague", "event_siege"],
     "CallBegan": ["event_fair", "event_plague", "event_siege"],
     "CallAnswered": ["unlock", "menu_done"],
-    "CallOver": "menu_close"
+    "CallOver": "menu_close",
+    "Felled": ["tree_falls", "rock_breaks"]
   },
   "PlayerCommand": {
     "Mark": "menu_press",
@@ -238,6 +239,7 @@
     "OldMachines": {"silent": "the plan it gives has its own sound"},
     "Abroad": {"silent": "where to cross to; the crossing itself has no sound yet"},
     "Round": {"silent": "state; no sound yet"},
+    "Fallen": {"silent": "heard as Event.Felled"},
     "EmptyChests": {"silent": "state; whoever takes from a chest hears Event.GotItems"},
     "WallStores": {"silent": "state for a screen"},
     "RaidReport": {"silent": "state for a screen; the end is heard as Event.RaidEnded"},

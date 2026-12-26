@@ -879,12 +879,16 @@ impl Content {
             if purity_pct.is_empty() || purity_pct.iter().any(|p| !(1..=1000).contains(p)) {
                 return e.wrong("purity_pct needs numbers from 1 to 1000");
             }
+            let felled: BTreeMap<String, u16> = e.or("felled")?;
+            if felled.values().any(|pieces| !(1..=1000).contains(pieces)) {
+                return e.wrong("felled needs numbers from 1 to 1000");
+            }
             resources.push(Resource {
                 id,
                 item: ItemId(n.find(&e.at, "items", &item)?),
                 basic: e.need("basic")?,
                 purity_pct,
-                felled: e.or("felled")?,
+                felled,
             });
             e.skip(&["name"]);
             e.done()?;

@@ -134,6 +134,7 @@ fn a_tree_is_chopped_where_it_stands() {
     let mut c = Client::offline_on(content, Arc::new(map));
     let sight = look(&mut c, 0.0, 1500.0, 4000.0);
     assert_eq!((sight.use_would, sight.gathers), (Use::Gather, Some(log)));
-    assert_eq!(look(&mut c, 4000.0, 1500.0, 0.0).gathers, None, "a rock is no tree");
+    let stone = c.content().find_item("limestone");
+    assert_eq!(look(&mut c, 4000.0, 1500.0, 0.0).gathers, stone, "a rock gives stone");
     assert_eq!(look(&mut c, 0.0, 1500.0, -4000.0).gathers, None);
 }

@@ -130,5 +130,7 @@ wire_enum! {
         /// To a group on an expedition: what they have found draws the guards, from level 1 to 3. `hunted`: some have
         /// just set off after them.
         87 Danger { level: u8, hunted: bool },
+        /// A tree falls or a rock breaks: the one whose foot is here. `turn` is where to, 0 north and 64 east.
+        103 Felled { by: PlayerId, pos: Pos, turn: u8 },
     }
 }

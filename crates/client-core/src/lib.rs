@@ -325,6 +325,12 @@ impl Client {
     }
 
     /// Where the chests of the big map stand that are empty, near the player.
+    /// Trees and rocks near by that are down: the foot of each, by x, y and z, and where it fell to: 0 north, 64 east.
+    /// One that is near when it comes in falls just now.
+    pub fn fallen(&self) -> &BTreeMap<(i32, i32, i32), u8> {
+        &self.view.fallen
+    }
+
     pub fn empty_chests(&self) -> &[Pos] {
         &self.view.empty_chests
     }
@@ -1001,7 +1007,7 @@ impl Client {
         if way::clear(built, from, to) {
             return Some(vec![from, to]);
         }
-        let solids = (&*self.view.land, &self.view.building);
+        let solids = (&self.view.cleared(), &self.view.building);
         let land = Land { ground: &*self.view.land, solids: &solids };
         let end = |p| if way::blocked(built, p) { way::free_near(land, p, 2000) } else { Some(p) };
         self.ways.find(land, end(from)?, end(to)?)

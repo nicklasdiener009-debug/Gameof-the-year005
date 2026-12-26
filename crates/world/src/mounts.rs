@@ -51,8 +51,15 @@ impl World {
         }
         let limits = self.animals.limits(&content, kind);
         let pos = ff_animals::put_down(&content, &limits, kind, pos, &*self.map).ok_or(Refusal::NotPossibleHere {})?;
-        self.animals.check_add(&content, kind, who.team, pos, &*self.map, &(&*self.map, &self.building))?;
-        if !ff_animals::free_way(who.pos, pos, &(&*self.map, &self.building)) {
+        self.animals.check_add(
+            &content,
+            kind,
+            who.team,
+            pos,
+            &*self.map,
+            &(&self.woods.cleared(&self.map), &self.building),
+        )?;
+        if !ff_animals::free_way(who.pos, pos, &(&self.woods.cleared(&self.map), &self.building)) {
             return Err(Refusal::Blocked {}); // not over a wall
         }
         let (entity, next) = self.new_entity()?;
@@ -181,7 +188,7 @@ impl World {
         if self.animals.leave(player).is_none() {
             return;
         }
-        let solids = Roomy { solids: (&*self.map, &self.building), aside: 0, below: 500 };
+        let solids = Roomy { solids: (&self.woods.cleared(&self.map), &self.building), aside: 0, below: 500 };
         let land = Land { ground: &*self.map, solids: &solids };
         let good = |(x, z): (i32, i32)| {
             let head = self.map.land().on_ground(x, z).plus(Pos::new(0, 1600, 0));
@@ -197,7 +204,7 @@ impl World {
             return Err(Refusal::Busy {});
         }
         let reach = self.number("horse_call_mm", ff_animals::CALL_MM);
-        let solids = Roomy { solids: (&*self.map, &self.building), aside: 300, below: 1000 };
+        let solids = Roomy { solids: (&self.woods.cleared(&self.map), &self.building), aside: 300, below: 1000 };
         let land = Land { ground: &*self.map, solids: &solids };
         let to = (who.pos.x, who.pos.z);
         // Where no way around is found it goes straight on, as far as it gets.
@@ -215,7 +222,7 @@ impl World {
             (who.id, who.team, who.pos),
             &here,
             &*self.map,
-            &(&*self.map, &self.building),
+            &(&self.woods.cleared(&self.map), &self.building),
         )?;
         if let Some((player, pos)) = before {
             self.players.carry_to(player, pos);
@@ -232,7 +239,7 @@ impl World {
             self.get_off(who.id);
             return Ok(());
         }
-        let pos = self.animals.dismount(who.id, &*self.map, &(&*self.map, &self.building))?;
+        let pos = self.animals.dismount(who.id, &*self.map, &(&self.woods.cleared(&self.map), &self.building))?;
         self.players.carry_to(who.id, pos);
         Ok(())
     }
@@ -246,7 +253,13 @@ impl World {
             let pct = pcts.get(&player).copied().unwrap_or(100);
             Some(Reins { right: i.right, forward: i.forward, turn: i.turn, sprint: i.sprint, pct })
         };
-        let outcomes = self.animals.step(&self.content, self.step, &reins, &*self.map, &(&*self.map, &self.building));
+        let outcomes = self.animals.step(
+            &self.content,
+            self.step,
+            &reins,
+            &*self.map,
+            &(&self.woods.cleared(&self.map), &self.building),
+        );
         for outcome in outcomes {
             let (entity, event) = match outcome {
                 Outcome::Down { entity, rider } => {

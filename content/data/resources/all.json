@@ -1,10 +1,10 @@
 [
   {"id": "iron_ore_vein", "name": "Iron Ore Vein", "item": "iron_ore", "basic": true, "purity_pct": [50, 100, 200]},
   {"id": "copper_ore_vein", "name": "Copper Ore Vein", "item": "copper_ore", "basic": true, "purity_pct": [50, 100, 200]},
-  {"id": "limestone_vein", "name": "Limestone Vein", "item": "limestone", "basic": true, "purity_pct": [50, 100, 200]},
+  {"id": "limestone_vein", "name": "Limestone Vein", "item": "limestone", "basic": true, "purity_pct": [50, 100, 200], "felled": {"boulder": 10, "stone": 4}},
   {"id": "clay_vein", "name": "Clay Vein", "item": "clay", "basic": true, "purity_pct": [50, 100, 200]},
   {"id": "sand_vein", "name": "Sand Vein", "item": "sand", "basic": true, "purity_pct": [50, 100, 200]},
-  {"id": "oak_log_grove", "name": "Oak Log Grove", "item": "oak_log", "basic": true, "purity_pct": [50, 100, 200], "felled": ["oak", "pine", "birch", "dead_tree"]},
+  {"id": "oak_log_grove", "name": "Oak Log Grove", "item": "oak_log", "basic": true, "purity_pct": [50, 100, 200], "felled": {"oak": 9, "pine": 8, "birch": 6, "dead_tree": 4}},
   {"id": "flax_field", "name": "Flax Field", "item": "flax", "basic": true, "purity_pct": [50, 100, 200]},
   {"id": "barley_field", "name": "Barley Field", "item": "barley", "basic": true, "purity_pct": [50, 100, 200]},
   {"id": "wild_herb_field", "name": "Wild Herbs Field", "item": "wild_herb", "basic": true, "purity_pct": [50, 100, 200]},

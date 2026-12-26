@@ -69,7 +69,7 @@ Optional: `cost_per_cm` (one `build_cost` per this many centimetres of length), 
 - `boxes_cm`: `[{"from": [x,y,z], "to": [x,y,z]}]`, the parts that stop a body, at most 32, inside `size_cm` and measured like ports. So one can climb stairs and walk through a doorway. Without it the whole size is one solid box. A step that is climbed without jumping is at most 50 cm high. A person is 60 cm wide and 180 cm tall.
 - `leaf_cm`: `{"from": [x,y,z], "to": [x,y,z]}`, what fills the opening in `boxes_cm` while the door or gate is shut. Whatever has it can be opened and shut, and is built open.
 
-**resources**: `id* name* item* basic* purity_pct*` (the richness levels that occur), `felled` (sorts of trees on the map that give the item by hand). Every region must have every basic resource.
+**resources**: `id* name* item* basic* purity_pct*` (the richness levels that occur), `felled` (sorts of trees and rocks on the map that give the item by hand, each with after how many pieces it falls). Every region must have every basic resource.
 
 **regions**: `id* name* resources*` as `[{"resource", "share_pct"}]` (its share of the whole world's supply), `special*` (its rich one).
 

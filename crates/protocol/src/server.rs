@@ -37,6 +37,10 @@ pub const MOST_TEAMS_TOLD: usize = 64;
 pub const MOST_PARTY: usize = 16;
 /// Chests told at once.
 pub const MOST_CHESTS: usize = 64;
+/// So far off a player is told which trees and rocks are down, over the ground.
+pub const FALLEN_MM: i32 = 600_000;
+/// So many at most in one `Fallen`.
+pub const MOST_FALLEN: usize = 4000;
 
 messages! {
     /// From server to client.
@@ -165,6 +169,18 @@ messages! {
         55 RaidReport { report: RaidReport } Reliable 16 * 1024;
         /// The raid of the own team as this player sees it, whenever that changes, and `None` once it is over.
         56 RaidSight { sight: Option<RaidSight> } Reliable 2048;
+        /// Trees and rocks within `FALLEN_MM` that are down: those that fell or came into that reach, and those that
+        /// stand again or are out of it. One that is near when it is told for the first time falls just now.
+        59 Fallen { list: Vec<Fallen>, up: Vec<Pos> } Reliable LIST_BYTES;
+    }
+}
+
+wire_struct! {
+    /// A felled tree or broken rock by its foot, and where it fell to: 0 north, 64 east.
+    #[derive(Copy)]
+    pub struct Fallen {
+        pub at: Pos,
+        pub turn: u8,
     }
 }
 
@@ -937,6 +953,7 @@ impl ServerMessage {
             Self::Party { ready, open, .. } => ready.len() <= MOST_PARTY && crate::kinds::rising(open.iter()),
             Self::Round { chests, .. } => chests.len() <= MOST_CHESTS,
             Self::EmptyChests { at } => at.len() <= MOST_CHESTS,
+            Self::Fallen { list, up } => list.len() + up.len() <= MOST_FALLEN,
             Self::WallStores { list } => {
                 let lists = |s: &WallStoreSeen| s.walls.len().max(s.eats.len()).max(s.parts.len()).max(s.tools.len());
                 list.len() <= MOST_STORES && list.iter().all(|s| s.health_pct <= 100 && lists(s) <= MOST_WANTED)

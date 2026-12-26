@@ -284,7 +284,7 @@ impl World {
             let at = Pos::new(part(from.x, to.x, n), part(from.y, to.y, n) + 1500, part(from.z, to.z, n));
             let eye = Box3 { low: at, high: Pos::new(at.x + 1, at.y + 1, at.z + 1) };
             let mut free = true;
-            self.map.solids(&eye, &mut |b| free &= !eye.overlaps(b));
+            self.cleared().solids(&eye, &mut |b| free &= !eye.overlaps(b));
             free
         })
     }

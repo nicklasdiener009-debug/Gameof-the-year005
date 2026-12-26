@@ -103,7 +103,7 @@ impl World {
         // What others have built is left out: the answer would tell where they are, however
         // far away. A cart finds out when it leaves.
         let own = self.building.of(who.team);
-        let (stops, roads) = plan(stops, &Of(self, who.team), &*self.map, &(&*self.map, &own))?;
+        let (stops, roads) = plan(stops, &Of(self, who.team), &*self.map, &(&self.woods.cleared(&self.map), &own))?;
         let id = match old {
             Some(id) => id,
             None => {
@@ -354,7 +354,7 @@ impl Yards for World {
     }
     fn road_free(&self, road: &[Pos], ends: [EntityId; 2]) -> bool {
         // The team doesn't matter for distances.
-        road_free(road, ends, &Of(self, TeamId(0)), &*self.map, &(&*self.map, &self.building))
+        road_free(road, ends, &Of(self, TeamId(0)), &*self.map, &(&self.woods.cleared(&self.map), &self.building))
     }
 }
 
