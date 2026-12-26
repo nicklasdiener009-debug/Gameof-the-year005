@@ -1,0 +1,93 @@
+//! Trees fall and rocks break, for everybody, and stand again later.
+
+mod common;
+
+use common::*;
+use ff_api::{Box3, Event, PlayerCommand, Refusal, Solids};
+use ff_base::Pos;
+use ff_terrain::Map;
+use ff_world::World;
+use std::sync::Arc;
+
+fn land() -> (Game, Arc<Map>, Pos) {
+    let mut content = easy_content(true);
+    content.balance.insert("felled_back_minutes".into(), 5);
+    let mut map = Map::test_map(&content);
+    let start = map.start(ff_api::TeamId(0));
+    let (x, z) = (start.x + 4000, start.z + 4000);
+    map.plant("dead_tree", x, z);
+    map.plant("boulder", x + 6000, z);
+    let (content, map) = (Arc::new(content), Arc::new(map));
+    let at = map.land().on_ground(x, z);
+    (Game::on(World::new(content, map.clone(), 7).unwrap()), map, at)
+}
+
+fn stands(w: &World, at: Pos) -> bool {
+    let mut met = false;
+    let high = at.plus(Pos::new(0, 3000, 0));
+    w.cleared().solids(&Box3 { low: at, high }, &mut |_| met = true);
+    met
+}
+
+#[test]
+fn a_tree_falls_for_everybody_after_its_last_piece() {
+    let (mut g, _, at) = land();
+    let bo = g.join("Bo", 0);
+    g.walk(at.x, at.z - 2000);
+    let ada = std::mem::replace(&mut g.me, bo);
+    g.walk(at.x + 2000, at.z - 3000);
+    g.walk(at.x + 2000, at.z);
+    g.me = ada;
+    g.act(PlayerCommand::Chop { at });
+    g.try_as(bo, PlayerCommand::Chop { at }).unwrap();
+    g.w.take_events();
+    // Four pieces, two from each of them, and half as many again for the one with the last.
+    g.run(60 + 10);
+    assert!(stands(&g.w, at));
+    g.run(60);
+    assert!(!stands(&g.w, at));
+    let fell: Vec<_> = g.w.take_events().into_iter().filter(|e| matches!(e, Event::Felled { .. })).collect();
+    let [Event::Felled { by, pos, turn }] = fell[..] else { panic!("{fell:?}") };
+    assert_eq!(pos, at);
+    // Away from who had the last piece: Ada stands south of it, Bo east.
+    assert!(if by == bo { (190..=194).contains(&turn) } else { turn <= 2 || turn >= 254 }, "{turn}");
+    g.run(60 * 5);
+    let log = g.item("oak_log");
+    let both: u32 = [bo, g.me].iter().map(|p| g.w.players().get(*p).unwrap().bag.count(log)).sum();
+    assert_eq!(both, 6, "nobody goes on at what is down");
+    assert_eq!(g.attempt(PlayerCommand::Chop { at }), Err(Refusal::NoSuchThing {}));
+    g.assert_balanced();
+
+    // It is kept in the save, also when somebody has only begun on one.
+    let rock = g.w.map().land().on_ground(at.x + 6000, at.z);
+    g.walk(rock.x, rock.z - 2500);
+    g.act(PlayerCommand::Chop { at: rock });
+    g.run(60 * 2);
+    assert_eq!(g.has("limestone"), 2);
+    let again = loaded(&g.w, &g.w.sections()).unwrap();
+    assert_eq!(again.sections(), g.w.sections());
+    assert!(!stands(&again, at) && stands(&again, rock));
+
+    // It stands again when its time has come and nobody is near.
+    let minutes = g.w.content().balance["felled_back_minutes"] as u32;
+    g.run(60 * 60 * minutes);
+    assert!(!stands(&g.w, at), "somebody is near");
+    for who in [bo, ada] {
+        g.me = who;
+        g.walk(at.x, at.z - 40_000);
+    }
+    g.run(60 * 62);
+    assert!(stands(&g.w, at));
+}
+
+#[test]
+fn what_is_built_has_no_tree_in_it() {
+    let (mut g, _, at) = land();
+    g.conjure(&["plank", "peg", "limestone"]);
+    g.walk(at.x, at.z - 4000);
+    assert!(stands(&g.w, at));
+    g.place("chest", at.x, at.z, 0);
+    assert_eq!(g.w.felled_around(at, 1000).count(), 1);
+    g.run(60 * 60 * (g.w.content().balance["felled_back_minutes"] as u32 + 2));
+    assert_eq!(g.w.felled_around(at, 1000).count(), 1, "nor later");
+}

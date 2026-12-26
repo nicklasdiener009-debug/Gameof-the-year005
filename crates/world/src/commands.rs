@@ -192,7 +192,7 @@ impl World {
         let mut pos = old;
         loop {
             let mut top = pos.y;
-            (&*self.map, &self.building).solids(&body(pos), &mut |b| top = top.max(b.high.y));
+            (&self.woods.cleared(&self.map), &self.building).solids(&body(pos), &mut |b| top = top.max(b.high.y));
             if top == pos.y {
                 break;
             }
@@ -428,21 +428,19 @@ impl World {
             return Err(Refusal::TooFar {});
         }
         let item = self.content.resource(ore.resource).ok_or(Refusal::NoSuchThing {})?.item;
-        self.gather(who, item)
+        self.gather(who, item)?;
+        self.chops(who.id, None);
+        Ok(())
     }
 
     fn chop(&mut self, who: Who, at: Pos) -> Result<(), Refusal> {
-        let mut item = None;
-        self.map.land().standing(&Box3 { low: at, high: at }, &mut |kind, foot, _| {
-            if foot == at {
-                item = item.or(self.content.felled(&kind.name));
-            }
-        });
-        let item = item.ok_or(Refusal::NoSuchThing {})?;
+        let (item, _) = self.to_fell(at).ok_or(Refusal::NoSuchThing {})?;
         if !who.pos.within(at, HAND_REACH_MM) {
             return Err(Refusal::TooFar {});
         }
-        self.gather(who, item)
+        self.gather(who, item)?;
+        self.chops(who.id, Some(at));
+        Ok(())
     }
 
     fn gather(&mut self, who: Who, item: ItemId) -> Result<(), Refusal> {
@@ -536,7 +534,8 @@ impl World {
         self.next_entity = next;
         self.sites.add(entity, &plan.built);
         self.building.commit(entity, plan);
-        self.animals.make_way(&(&*self.map, &self.building));
+        self.clear_under(entity);
+        self.animals.make_way(&(&self.woods.cleared(&self.map), &self.building));
         if self.is_bedroll(kind) {
             self.bedroll_laid(who, entity);
         }
@@ -604,9 +603,10 @@ impl World {
         for (entity, plan) in put {
             self.sites.add(entity, &plan.built);
             self.building.commit(entity, plan);
+            self.clear_under(entity);
             self.events.push((Audience::Place { pos }, Event::Placed { entity, site, by: who.id }));
         }
-        self.animals.make_way(&(&*self.map, &self.building));
+        self.animals.make_way(&(&self.woods.cleared(&self.map), &self.building));
         self.got(who, &back);
         Ok(())
     }
@@ -675,7 +675,8 @@ impl World {
         self.next_entity = next;
         self.sites.add(entity, &plan.built);
         self.building.commit(entity, plan);
-        self.animals.make_way(&(&*self.map, &self.building));
+        self.clear_under(entity);
+        self.animals.make_way(&(&self.woods.cleared(&self.map), &self.building));
         self.change(site, change);
         self.events.push((Audience::Place { pos: near }, Event::Placed { entity, site, by: who.id }));
         Ok(())
@@ -712,6 +713,7 @@ impl World {
         self.sites.remove(entity, site);
         self.sites.add(new, &plan.built);
         self.building.commit(new, plan);
+        self.clear_under(new);
         self.events.push((Audience::Place { pos: who.pos }, Event::Removed { entity, site, by: who.id }));
         self.events.push((Audience::Place { pos: who.pos }, Event::Placed { entity: new, site, by: who.id }));
         Ok(())
@@ -786,6 +788,7 @@ impl World {
         let pos = who.pos;
         // The new machine first: the ways of the lines start at its ports.
         self.building.commit(entity, block.clone());
+        self.clear_under(entity);
         self.sites.remove(entity, site);
         self.sites.add(entity, &block.built);
         self.events.push((Audience::Place { pos }, Event::Placed { entity, site, by: who.id }));
@@ -799,6 +802,7 @@ impl World {
             self.sites.remove(old, site);
             self.sites.add(new, &plan.built);
             self.building.commit(new, plan);
+            self.clear_under(new);
             self.events.push((Audience::Place { pos }, Event::Placed { entity: new, site, by: who.id }));
         }
         self.got(who, &back);

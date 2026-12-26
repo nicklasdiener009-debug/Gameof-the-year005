@@ -20,7 +20,7 @@ use ff_protocol::{
     Answer, Answered, Body, CartSeen, ClientMessage, End, GameSeen, JoinCode, Mount, MountPlace, Move, Numbered,
     Opening, OwnBody, OwnFighter, Placed, Reply, ServerMessage, Stride, Swing, Token, LAST_MOVES, LOOK_UP_DEGREES,
 };
-use ff_terrain::Map;
+use ff_terrain::{Cleared, Map};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::hash::{BuildHasher, RandomState};
 use std::net::SocketAddr;
@@ -792,6 +792,16 @@ impl Online {
                 view.round = Some(RoundNews { exits_open, ends, leaves, danger, chests, pocket });
             }
             ServerMessage::EmptyChests { at } => view.empty_chests = at,
+            ServerMessage::Fallen { list, up } => {
+                for p in up {
+                    view.fallen.remove(&(p.x, p.y, p.z));
+                    view.felled.remove(&(p.x, p.y, p.z));
+                }
+                for f in list {
+                    view.fallen.insert((f.at.x, f.at.y, f.at.z), f.turn);
+                    view.felled.insert((f.at.x, f.at.y, f.at.z));
+                }
+            }
             ServerMessage::WallStores { list } => view.wall_stores = list,
             ServerMessage::RaidReport { report } => view.raid_report = Some(report),
             ServerMessage::RaidSight { sight } => view.raid_sight = sight,
@@ -977,6 +987,7 @@ impl Online {
         view.treating = None;
         (view.party, view.round) = (None, None);
         view.empty_chests.clear();
+        view.stand_again();
         view.wall_stores.clear();
         (view.raid_report, view.raid_sight) = (None, None);
         (view.waking, view.fell_by) = Default::default();
@@ -1077,7 +1088,7 @@ impl Online {
         });
         for a in &mut self.ahead {
             again.input = on_foot(&a.input);
-            again.step(&view.land, &view.building);
+            again.step(view.cleared(), &view.building);
             (a.pos, a.motion, a.ride) = (again.pos, again.motion, again.riding.map(|r| (r.entity, r.gait)));
         }
         view.walker.correct(&again);
@@ -1105,7 +1116,7 @@ impl Online {
         again.knack = view.walker.knack;
         for a in &mut self.ahead {
             let swing = with_sword(&a.input);
-            self.fights.step(&mut again, (&view.land, &view.building), &swing, None);
+            self.fights.step(&mut again, (view.cleared(), &view.building), &swing, None);
             (a.pos, a.motion, a.ride, a.fighter) = (again.pos, again.motion, None, self.fights.own().copied());
         }
         if self.ahead.is_empty() {
@@ -1123,7 +1134,8 @@ impl Online {
         let lies = view.lies();
         let silent = self.is_silent();
         let me = view.player;
-        let View { walker, land, building, look_up, .. } = view;
+        let View { walker, land, felled, building, look_up, .. } = view;
+        let land = Cleared { map: land, felled };
         if self.fights.is_armed() {
             let swing = swing.unwrap_or_else(|| {
                 let Input { right, forward, turn, .. } = walker.input;

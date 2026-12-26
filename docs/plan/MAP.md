@@ -18,6 +18,7 @@ commands (`crates/api`), in fixed steps.
 | Gear: weapons made by hand (`forge`), owned pieces, wear, loot, mending; crossing to other worlds | `crates/world/src/gear.rs`, `carried.rs`; lists for the ledger in `crates/server/src/rounds.rs` |
 | Market prices and automatic Hall belt sales | `crates/economy` (numbers: `market.json`), `crates/world/src/market.rs` |
 | Working a vein by hand: fire and water, the heart of a vein | `crates/world/src/veins.rs`, numbers `crack_*`, `fire_*`, `pocket_*` in `content/source/players.json` |
+| Felling trees and breaking rocks | `crates/world/src/woods.rs`, pieces per tree in `FELLED` and `WOODS` of `content/source/build.py`, numbers `felled_*` in `content/source/players.json`; how they fall: `unreal/Source/FFWorld/Public/FFFall.h`, drawn by `FFFelled.cpp` |
 | Bandages and other treatments | `crates/world/src/tend.rs`, `content/source/treatments.json` |
 | What guild clocks, raids and hot neighbours give machines | `crates/world/src/aid.rs`, `crates/progress/src/clocks.rs` |
 | Contract chains, regional freight and call honours | `crates/world/src/wharf.rs`, `crates/economy/market.json`, two clients in `crates/server/tests/wharf.rs` |

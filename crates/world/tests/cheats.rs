@@ -195,7 +195,12 @@ fn aimed(w: &World, player: PlayerId, rng: &mut Rng) -> PlayerCommand {
         63 | 64 => C::RobStore { store: entity },
         65 => C::SetLook { look: Look { skin: small, bare: rng.below(3) as u8, dye: small } },
         66 => C::CallHorse {},
-        67 => C::Chop { at: pos },
+        67 => {
+            let (mut feet, reach) = (vec![], Pos::new(4000, 4000, 4000));
+            let low = me.pos.plus(Pos::new(-4000, -4000, -4000));
+            w.map().land().standing(&Box3 { low, high: me.pos.plus(reach) }, &mut |_, foot, _| feet.push(foot));
+            C::Chop { at: pick(rng, &feet).unwrap_or(pos) }
+        }
         68 => C::Forge { what: small, parts: u32::from(small) << rng.below(12), work: [small; 6] },
         69 => C::Quench { fire: entity },
         70 => C::WakeAt { bed: yes.then_some(entity) },

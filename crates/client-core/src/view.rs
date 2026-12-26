@@ -20,7 +20,7 @@ use ff_protocol::{
     BodyNews, CallSeen, CartTrip, End, FindSeen, JoinCode, MarkSeen, Mate, Moving, OfferSeen, RaidReport, RaidSight,
     Swing, TeamCount, TeamNews, WallStoreSeen, LOOK_UP_DEGREES,
 };
-use ff_terrain::Map;
+use ff_terrain::{Cleared, Felled, Map};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
@@ -408,6 +408,10 @@ pub struct View {
     pub round: Option<RoundNews>,
     /// Where the chests of the big map stand that are empty, as far as the server told.
     pub empty_chests: Vec<Pos>,
+    /// Trees and rocks that are down, as far as we were told, and where each fell to.
+    pub fallen: BTreeMap<(i32, i32, i32), u8>,
+    /// Their feet.
+    pub felled: Felled,
     /// What the wall stores of the own team feed and guard.
     pub wall_stores: Vec<WallStoreSeen>,
     /// How the last raid hour went, once there has been one.
@@ -477,6 +481,8 @@ impl View {
             party: None,
             round: None,
             empty_chests: Vec::new(),
+            fallen: BTreeMap::new(),
+            felled: Felled::new(),
             wall_stores: Vec::new(),
             raid_report: None,
             raid_sight: None,
@@ -504,11 +510,23 @@ impl View {
         (self.unlocks, self.progress) = (fresh.unlocks, fresh.progress);
         (self.party, self.round) = (None, None);
         self.empty_chests.clear();
+        self.stand_again();
         self.wall_stores.clear();
         (self.raid_report, self.raid_sight) = (None, None);
         (self.waking, self.fell_by) = Default::default();
         self.talk.alarms.clear();
         self.learned += 1;
+    }
+
+    /// The land without what is felled.
+    pub fn cleared(&self) -> Cleared<'_> {
+        Cleared { map: &self.land, felled: &self.felled }
+    }
+
+    /// Nothing is known to be down any more.
+    pub fn stand_again(&mut self) {
+        self.fallen.clear();
+        self.felled.clear();
     }
 
     pub fn end(&mut self, why: End, words: String) {
@@ -800,8 +818,8 @@ impl View {
         let space = ff_animals::body(pos);
         let free = self.vehicles.iter().all(|v| !ff_animals::body(v.pos).overlaps(&space));
         if !free
-            || !ff_animals::fits(pos, &limits, &*self.land, &(&*self.land, &self.building))
-            || !ff_animals::free_way(self.walker.pos, pos, &(&*self.land, &self.building))
+            || !ff_animals::fits(pos, &limits, &*self.land, &(&self.cleared(), &self.building))
+            || !ff_animals::free_way(self.walker.pos, pos, &(&self.cleared(), &self.building))
         {
             return Err(Refusal::Blocked {});
         }
