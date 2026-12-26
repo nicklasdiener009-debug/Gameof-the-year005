@@ -55,7 +55,7 @@ commands (`crates/api`), in fixed steps.
 | Shared rounds on the live server (gate availability, team admission, ledger, crossing) | `crates/server/src/rounds.rs`, one world each: `place.rs`; test `crates/server/tests/expedition.rs` |
 | How play feels on bad lines and slow disks (dead lines, rejoining, trips, traffic) | `crates/server/tests/feel.rs`, `crates/server/tests/slow_disk.rs`, `crates/server/tests/waits/`; lines of the tests: `crates/net/src/clockwork.rs` |
 | C interface for engines | `crates/client-core/include/ff_client.h`, `src/c.rs` |
-| The bar beside every page, its tabs and keys | `crates/menus/src/screens/rail.rs` |
+| Which pages have keys, and their tabs | `crates/menus/src/screens/rail.rs` |
 | Recipe book: what makes and uses a thing | `crates/menus/src/screens/book.rs`, a tab of the planner; answered by `book` in `crates/screens/src/answers.rs` |
 | Pictures in the menus, and the player's figure | `assets/source/models/fine/menu_pictures.py` and `figure_pictures.py`, shown by `crates/menus/src/look.rs` and `figure.rs` |
 | News during play: raids, alarms, comings and goings | picked in `crates/client-lib/src/news.rs`, shown by `crates/menus/src/screens/news.rs`, words in `text/news.json` |

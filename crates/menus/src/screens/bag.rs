@@ -184,7 +184,8 @@ impl Bag {
         let all = list(&self.bag["by_hand"]);
         // By kind, and in each what can be made now stands first.
         let mut shown: Vec<&Value> = all.iter().collect();
-        shown.sort_by_key(|r| (kind_of(r), num(&r["times"]) < 1.0));
+        let ready: Vec<usize> = all.iter().filter(|r| num(&r["times"]) >= 1.0).map(kind_of).collect();
+        shown.sort_by_key(|r| (!ready.contains(&kind_of(r)), kind_of(r), num(&r["times"]) < 1.0));
         if !shown.iter().any(|r| r["recipe"] == self.recipe.as_str()) {
             let first = shown.iter().find(|r| num(&r["times"]) >= 1.0).or(shown.first());
             self.recipe = first.map_or("", |r| text_of(&r["recipe"])).to_owned();

@@ -65,3 +65,5 @@ Made by the UI area. None of these is a decision of the person.
 **2026-12-25, the number keys start empty.** A thing chosen in a menu takes the first free key by itself; holding a key down still puts what is in hand there. Keys a player has filled stay as they were. Other way: a filled starting bar, which shows things a new player can't build yet.
 
 2026-12-26: The recipe book is a third tab of the planner, not a page of its own, so the bar beside every page gets no new entry. It lists every item, also those not unlocked yet, and marks their recipes.
+
+2026-12-26: Menus have one look: a rounded brass-rimmed plate with a gear quarter in each corner, arched slots, warm gradients. There is no bar leading from page to page; each page opens alone with its own key. The bag is two plates, what one carries and what one can make. The pictures of models are trimmed, warmed and given a shadow when loaded, so new renders match without being redrawn.
