@@ -300,8 +300,8 @@ A full belt doesn't need a neighbour, it needs an upgrade. Replace the crowded p
 
 1. Make belt rollers for a Roller Belt, and lay it where a belt is always full.
 
-- **Costs:** 60 Belt Roller, 40 Woven Belting, 40 Braced Frame
-- **To pay in 20 minutes:** 1 Shaping Bench, 1 Joiner's Bench, 1 Weaving Shed, 1 Smelting Hearth, 1 Trip Mill (36 kW)
+- **Costs:** 60 Belt Roller, 60 Linen Cloth, 40 Braced Frame
+- **To pay in 20 minutes:** 1 Shaping Bench, 1 Joiner's Bench, 1 Smelting Hearth, 1 Weaving Shed, 1 Trip Mill (36 kW)
 - **Transport, Roller Belt:** 1 Belt Roller, 1 Woven Belting per 2 m; 100 a minute
 - **Transport, Roller Lift:** 1 Belt Roller, 1 Woven Belting per 2 m; 100 a minute
 
@@ -339,8 +339,8 @@ Your cloth line can look after people too. Wounds need different things, so carr
 
 1. Make linen bandages from your own cloth.
 
-- **Costs:** 60 Linen Cloth, 40 Woven Belting, 100 Plank
-- **To pay in 20 minutes:** 1 Shaping Bench, 1 Weaving Shed, 1 Trip Mill (19 kW)
+- **Costs:** 60 Linen Cloth, 40 Laid Rope, 100 Plank
+- **To pay in 20 minutes:** 1 Shaping Bench, 1 Trip Mill, 1 Weaving Shed (19 kW)
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
@@ -533,8 +533,6 @@ Leather makes foul water. Settle it with lime, and most of it can go back into t
 - **To pay in 20 minutes:** 2 Crucible Furnace, 2 Shaping Bench, 1 Draught Kiln, 1 Trip Mill (66 kW)
 - **Machine, Pasture Yard:** built from 20 Pegged Frame, 20 Iron Fitting, 20 Fodder Bale; uses 4 kW; 60 a minute on a normal vein
 - **Machine, Stock Pen:** built from 20 Pegged Frame, 20 Forged Nail, 20 Dressed Stone; uses 5 kW
-- **Machine, Bedded Field:** built from 20 Plank, 10 Copper Foil, 8 Dressed Stone; uses 3 kW
-- **Machine, Copper Kitchen:** built from 12 Brick Panel, 10 Copper Foil, 6 Iron Fitting; uses 6 kW
 - **Transport, Bellows Pump:** 2 Forge Bellows, 4 Copper Foil; 3,000 litres a minute; lifts 15 m, uses 4 kW
 
 | Recipe | Machine | Uses a minute | Makes a minute |
@@ -549,30 +547,7 @@ Leather makes foul water. Settle it with lime, and most of it can go back into t
 | Forge Bellows | Joiner's Bench | 12.86 Tanned Leather, 25.71 Plank | 8.571 Forge Bellows |
 | Raw Meat | Stock Pen | 12 Fodder Bale | 8 Raw Meat, 4 Raw Hide |
 | Smoked Meat | Draught Kiln | 30 Raw Meat, 7.5 Charcoal | 30 Smoked Meat |
-| Meadow Seed Tray (also by hand) | Bedded Field | 10 Barley, 5 Wild Herbs | 30 Meadow Seed Tray |
-| Fold Compost | Bedded Field | 24 Chaff, 6 Fodder Bale | 36 Fold Compost |
-| Spring Peas | Bedded Field | 1.714 Meadow Seed Tray, 137.1 l Water | 10.29 Spring Peas |
-| Sun Squash | Bedded Field | 1.333 Meadow Seed Tray, 160 l Water | 6.667 Sun Squash |
-| Frost Turnips | Bedded Field | 1.5 Meadow Seed Tray, 90 l Water | 7.5 Frost Turnips |
-| Mulch Peas | Bedded Field | 1.714 Meadow Seed Tray, 1.714 Fold Compost, 68.57 l Water | 17.14 Spring Peas |
-| Mulch Squash | Bedded Field | 1.333 Meadow Seed Tray, 2.667 Fold Compost, 80 l Water | 13.33 Sun Squash |
-| Mulch Turnips | Bedded Field | 1.5 Meadow Seed Tray, 1.5 Fold Compost, 45 l Water | 12 Frost Turnips |
 | Hen Eggs | Stock Pen | 10 Barley | 13.33 Hen Eggs |
-| Goat Milk Pail | Stock Pen | 7.5 Frost Turnips | 10 Goat Milk Pail |
-| Hive Honey | Stock Pen | 8 Wild Herbs | 6 Hive Honey |
-| Pond Trout | Stock Pen | 6.429 Spring Peas | 8.571 Pond Trout |
-| Pressed Curd | Copper Kitchen | 18 Goat Milk Pail | 18 Pressed Curd, 12 Whey |
-| Honeyed Whey | Copper Kitchen | 15 Whey, 7.5 Hive Honey | 15 Honeyed Whey |
-| Tracker's Tea | Copper Kitchen | 15 Wild Herbs, 7.5 Hive Honey, 300 l Water | 22.5 Tracker's Tea |
-| Millpond Pie | Copper Kitchen | 7.5 Pond Trout, 3.75 Hen Eggs, 7.5 Barley | 11.25 Millpond Pie |
-| Harvest Bowl | Copper Kitchen | 10 Sun Squash, 10 Spring Peas, 5 Pressed Curd, 150 l Water | 15 Harvest Bowl |
-| Huntsman's Pasties | Copper Kitchen | 8.571 Smoked Meat, 4.286 Frost Turnips, 4.286 Hen Eggs | 17.14 Huntsman's Pasties |
-| Road Hamper | Copper Kitchen | 6.667 Millpond Pie, 6.667 Tracker's Tea, 3.333 Plank | 3.333 Road Hamper |
-| Infirmary Hamper | Copper Kitchen | 6.667 Harvest Bowl, 6.667 Honeyed Whey, 3.333 Linen Cloth | 3.333 Infirmary Hamper |
-| Dryland Peas | Bedded Field | 1 Meadow Seed Tray, 2 Fold Compost | 4 Spring Peas |
-| Pea Vine Bales | Bedded Field | 22.5 Spring Peas, 15 Chaff | 30 Fodder Bale |
-| Sweet Root Bait | Copper Kitchen | 15 Sun Squash, 7.5 Hive Honey | 30 Sweet Root Bait |
-| Run Hare Snares | Stock Pen | 2.5 Sweet Root Bait | 6.25 Raw Meat |
 
 ### 2.7 Tin, Lead and Bronze
 
@@ -651,7 +626,36 @@ Better treatment starts with clean water, glass and herbs. You make most of that
 | Glass Jar | Draught Kiln | 30 Glass Batch, 6 Charcoal | 24 Glass Jar |
 | Herbal Salve | Joiner's Bench | 18 Herb Paste, 12 Glass Jar | 12 Herbal Salve |
 
-### 2.10 Gears to Choose
+### 2.10 The Kitchen Garden
+
+A Bedded Field grows what you sow, wherever there's room for it. Chaff from the mill makes compost, and beds with compost bear more and drink half as much.
+
+*"Behind the Meadow hall every apprentice had one bed to look after. Mine came up crooked. The cook said peas can't read a plan, and that I should try not to mind."*
+
+1. Fill seed trays from barley and wild herbs, and sow one bed of peas.
+2. Turn chaff and fodder into compost, and feed it to a bed.
+
+- **Costs:** 300 Plank, 60 Tanned Leather, 90 Copper Foil
+- **To pay in 20 minutes:** 1 Shaping Bench, 1 Boiling Vat, 1 Trip Mill, 1 Smelting Hearth (40 kW)
+- **Machine, Bedded Field:** built from 20 Plank, 10 Copper Foil, 8 Dressed Stone; uses 3 kW
+
+| Recipe | Machine | Uses a minute | Makes a minute |
+|---|---|---|---|
+| Meadow Seed Tray (also by hand) | Bedded Field | 10 Barley, 5 Wild Herbs | 30 Meadow Seed Tray |
+| Fold Compost | Bedded Field | 24 Chaff, 6 Fodder Bale | 36 Fold Compost |
+| Spring Peas | Bedded Field | 1.714 Meadow Seed Tray, 137.1 l Water | 10.29 Spring Peas |
+| Sun Squash | Bedded Field | 1.333 Meadow Seed Tray, 160 l Water | 6.667 Sun Squash |
+| Frost Turnips | Bedded Field | 1.5 Meadow Seed Tray, 90 l Water | 7.5 Frost Turnips |
+| Mulch Peas | Bedded Field | 1.714 Meadow Seed Tray, 1.714 Fold Compost, 68.57 l Water | 17.14 Spring Peas |
+| Mulch Squash | Bedded Field | 1.333 Meadow Seed Tray, 2.667 Fold Compost, 80 l Water | 13.33 Sun Squash |
+| Mulch Turnips | Bedded Field | 1.5 Meadow Seed Tray, 1.5 Fold Compost, 45 l Water | 12 Frost Turnips |
+| Dryland Peas | Bedded Field | 1 Meadow Seed Tray, 2 Fold Compost | 4 Spring Peas |
+| Pea Vine Bales | Bedded Field | 22.5 Spring Peas, 15 Chaff | 30 Fodder Bale |
+| Goat Milk Pail | Stock Pen | 7.5 Frost Turnips | 10 Goat Milk Pail |
+| Hive Honey | Stock Pen | 8 Wild Herbs | 6 Hive Honey |
+| Pond Trout | Stock Pen | 6.429 Spring Peas | 8.571 Pond Trout |
+
+### 2.11 Gears to Choose
 
 Bigger machines have a second slot, for gears. Think about the place. By a river, force is cheap, so go fast. Far from home, go easy on it.
 
@@ -680,7 +684,31 @@ Bigger machines have a second slot, for gears. Think about the place. By a river
 - **Part, Strong Yoke** (tool slot): Harness for extra horses at a mine or a farm. More comes out, as long as you bring fodder.
 - **Part, Light Yoke** (tool slot): For places with little force. The mine gives less, but it hardly needs turning.
 
-### 2.11 Heavy Frames
+### 2.12 The Copper Kitchen
+
+Every player can have one meal and one drink at work. Tea is for walkers, pasties are for fighters, a harvest bowl helps you tend the wounded.
+
+*"All five halls ate at the same long table once a year. Nobody would talk about work. By the second pot of tea they talked about nothing else."*
+
+1. Brew Tracker's Tea from wild herbs and honey.
+2. Bake Millpond Pie from trout, eggs and barley.
+
+- **Costs:** 90 Tanned Leather, 150 Clear Glass, 90 Brick Panel
+- **To pay in 20 minutes:** 2 Draught Kiln, 1 Joiner's Bench, 1 Boiling Vat, 1 Shaping Bench, 1 Trip Mill (59 kW)
+- **Machine, Copper Kitchen:** built from 12 Brick Panel, 10 Copper Foil, 6 Iron Fitting; uses 6 kW
+
+| Recipe | Machine | Uses a minute | Makes a minute |
+|---|---|---|---|
+| Pressed Curd | Copper Kitchen | 18 Goat Milk Pail | 18 Pressed Curd, 12 Whey |
+| Honeyed Whey | Copper Kitchen | 15 Whey, 7.5 Hive Honey | 15 Honeyed Whey |
+| Tracker's Tea | Copper Kitchen | 15 Wild Herbs, 7.5 Hive Honey, 300 l Water | 22.5 Tracker's Tea |
+| Millpond Pie | Copper Kitchen | 7.5 Pond Trout, 3.75 Hen Eggs, 7.5 Barley | 11.25 Millpond Pie |
+| Harvest Bowl | Copper Kitchen | 10 Sun Squash, 10 Spring Peas, 5 Pressed Curd, 150 l Water | 15 Harvest Bowl |
+| Huntsman's Pasties | Copper Kitchen | 8.571 Smoked Meat, 4.286 Frost Turnips, 4.286 Hen Eggs | 17.14 Huntsman's Pasties |
+| Sweet Root Bait | Copper Kitchen | 15 Sun Squash, 7.5 Hive Honey | 30 Sweet Root Bait |
+| Run Hare Snares | Stock Pen | 2.5 Sweet Root Bait | 6.25 Raw Meat |
+
+### 2.13 Heavy Frames
 
 These are products made of products made of products. Start at the last machine and work back, one step at a time.
 
@@ -690,8 +718,8 @@ These are products made of products made of products. Start at the last machine 
 2. Build a line for steel-bound frames.
 3. Plan the second great delivery: vault ribs, roof trusses and tower cranes.
 
-- **Costs:** 450 Clear Glass, 600 Rag Paper, 90 Leather Belting, 150 Bronze Bearing, 30 Goods Cart
-- **To pay in 20 minutes:** 4 Joiner's Bench, 3 Shaping Bench, 2 Boiling Vat, 2 Draught Kiln, 1 Smelting Hearth, 1 Trip Mill, 1 Weaving Shed, 1 Crucible Furnace (166 kW)
+- **Costs:** 450 Clear Glass, 300 Glazed Roof Tile, 90 Leather Belting, 150 Bronze Bearing, 30 Goods Cart
+- **To pay in 20 minutes:** 4 Joiner's Bench, 3 Shaping Bench, 2 Draught Kiln, 2 Smelting Hearth, 1 Boiling Vat, 1 Crucible Furnace, 1 Trip Mill (135 kW)
 - **Transport, Steel Driveshaft:** 1 Steel Rod Shaft per 4 m; carries 2,000 kW
 - **Transport, Steel Shaft Coupling:** 4 Meshed Gear Pair, 2 Bronze Bearing; carries 2,000 kW
 
@@ -707,7 +735,7 @@ These are products made of products made of products. Start at the last machine 
 | Vault Rib | Joiner's Bench | 12 Dressed Stone, 4 Steel Plate | 4 Vault Rib |
 | Tower Crane | Grand Workshop | 2 Builder's Hoist, 2 Gear Case, 2 Steel-Bound Frame, 6 Iron Chain | 1 Tower Crane |
 
-### 2.12 Fire and Sieve
+### 2.14 Fire and Sieve
 
 Furnaces, vats and engines take parts as well. More slag can be a gift when a hungry machine stands next door.
 
@@ -718,8 +746,6 @@ Furnaces, vats and engines take parts as well. More slag can be a gift when a hu
 
 - **Costs:** 90 Forge Bellows, 90 Gear Case, 300 Copper Foil
 - **To pay in 20 minutes:** 2 Crucible Furnace, 2 Shaping Bench, 2 Grand Workshop, 2 Joiner's Bench, 1 Trip Mill, 1 Smelting Hearth, 1 Boiling Vat, 1 Draught Kiln (205 kW)
-- **Machine, Tunnel Oven:** built from 30 Brick Panel, 10 Braced Frame, 20 Belt Roller; uses 18 kW
-- **Machine, Waste-Heat Forge:** built from 10 Brick Panel, 10 Steel Plate, 10 Iron Fitting; uses 2 kW
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
@@ -729,14 +755,6 @@ Furnaces, vats and engines take parts as well. More slag can be a gift when a hu
 | Quick Paddle | Grand Workshop | 15 Plank, 9 Cut Gear, 6 Bronze Bearing | 3 Quick Paddle |
 | Choke Plate | Joiner's Bench | 10 Steel Plate, 13.33 Brick Panel | 3.333 Choke Plate |
 | Forced Draught | Grand Workshop | 6 Forge Bellows, 1.5 Gear Case, 4.5 Iron Chain | 1.5 Forced Draught |
-| Tunnel-Baked Brick | Tunnel Oven | 36.92 Clay Block, 2.308 Charcoal | 32.31 Brick |
-| Tunnel Coke | Tunnel Oven | 24 Coal | 18 Hard Coke, 60 l Coal Tar |
-| Tunnel-Baked Roof Tile | Tunnel Oven | 22.5 Clay, 1.875 Lead Bar | 30 Glazed Roof Tile |
-| Hot-Cut Nail | Waste-Heat Forge | 7.5 Iron Bar | 45 Forged Nail |
-| Hot-Drawn Strap | Waste-Heat Forge | 22.5 Iron Bar | 30 Iron Strap |
-| Hot-Drawn Axle | Waste-Heat Forge | 24 Iron Bar | 12 Iron Axle |
-| Hot-Drawn Rod Shaft | Waste-Heat Forge | 15 Steel Bar | 15 Steel Rod Shaft |
-| Hot-Closed Chain | Waste-Heat Forge | 22.5 Iron Bar | 22.5 Iron Chain |
 
 - **Part, Thick Lining** (tool slot): Keeps the heat in a furnace. Now and then a run costs nothing, but each melt takes longer.
 - **Part, Strong Draught** (tool slot): More air, more fire, more speed. Also more slag, so have a plan for it.
@@ -745,7 +763,7 @@ Furnaces, vats and engines take parts as well. More slag can be a gift when a hu
 - **Part, Choke Plate** (engine or sails slot): Gives an engine less air. It makes less force, and gets more out of each piece of fuel.
 - **Part, Forced Draught** (engine or sails slot): Blows air into an engine. Much more force from one spot, and a much bigger appetite.
 
-### 2.13 Heart of the Works
+### 2.15 Heart of the Works
 
 A Geared Heart makes a machine better. It's also the first thing raiders will look for. If they take it, the machine keeps running, one step weaker.
 

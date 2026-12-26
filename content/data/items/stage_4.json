@@ -77,6 +77,8 @@
   {"id": "smoke_pot", "name": "Smoke Pot", "form": "solid", "stage": "voices", "category": "raid_tool", "stack": 20, "value": 4},
   {"id": "drowsy_bait", "name": "Drowsy Bait", "form": "solid", "stage": "voices", "category": "raid_tool", "stack": 20, "value": 7},
   {"id": "iron_wedge", "name": "Gate Wedge", "form": "solid", "stage": "voices", "category": "raid_tool", "stack": 20, "value": 10},
+  {"id": "road_hamper", "name": "Road Hamper", "form": "solid", "stage": "voices", "category": "material", "stack": 100, "value": 19},
+  {"id": "ward_hamper", "name": "Infirmary Hamper", "form": "solid", "stage": "voices", "category": "material", "stack": 100, "value": 29},
   {"id": "barrel_of_varnish", "name": "Barrel of Oil Varnish", "form": "solid", "stage": "voices", "category": "barrel", "stack": 50, "value": 18},
   {"id": "barrel_of_quicksilver", "name": "Barrel of Quicksilver", "form": "solid", "stage": "voices", "category": "barrel", "stack": 50, "value": 14}
 ]

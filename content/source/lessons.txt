@@ -26,7 +26,9 @@ Tanning | Close a loop: settle foul water and use it again.
 Tin, Lead and Bronze | Mixed metals need exact amounts. Sort a belt that carries several products.
 Glass and Paper | Two long chains share potash, so decide which goes first.
 Herbs and Clean Cloth | Better dressings need clean water, glass and herbs. A side line can hang on a main line.
+The Kitchen Garden | Sow your own beds. What the threshing leaves over feeds them, and they drink half as much.
 Gears to Choose | A second slot. Pick the gears that suit the place: near a river force is cheap, far away it isn't. Machines with four inputs.
+The Copper Kitchen | A meal and a drink each change what a player is good at. Cook for the work ahead.
 Heavy Frames | Products made of products made of products. Work back from the last machine.
 Fire and Sieve | Furnaces, vats and engines get parts too. More slag can be a gift if something nearby eats it.
 Heart of the Works | Fit a key part to a machine to make it a better tier, and learn that raiders want it.

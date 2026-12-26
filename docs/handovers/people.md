@@ -1,14 +1,16 @@
-# Handover: people and animals (2026-12-23)
+# Handover: people and animals (2026-12-25)
 
-Merged: bodies, own arms, fighters with weapon, armour and team cloth, and drawn animals (`unreal/Source/FFPeople`,
-`unreal/Make/people.py`). The pack `people-1` (shared folder `packs/people-1/`) holds all models; the scripts that make
-armour, weapons and animals are in `characters/person/src/gear/`. After changing the pack run
-`builds/art/publish.py`.
+Bodies, own arms, fighters with weapon, armour and team cloth, villagers and animals are in `unreal/Source/FFPeople` and
+`unreal/Make/people.py`. The pack `people-1` (shared folder `packs/people-1/`) holds all models. The scripts that make armour
+and weapons are in `characters/person/src/gear/`, those for animals in `characters/person/src/beasts/` (`beasts.py` makes
+the models, `look.py` pictures of them). After changing the pack run `builds/art/publish.py`.
 
-`FfSword.weapon` and `.armour` come with pull request 277; `FFDoings.h` takes them up by itself once they are there.
+Animals: `FFBeast` moves the bones (walk, trot, gallop, hop, graze, look up, fall), `FFAnimals` decides which animal does
+what, in the wild and in the yards. `beasts.txt` in `unreal/Make/people_test/` holds the bones of the models for the test;
+renew it when a model's joints move. Without the models the animals are plain shapes.
 
-Not yet seen in Unreal: fighters, armour and animals (compiled and drawn at the next run on the Mac).
+Not yet seen in Unreal: the animals on bones. After taking them over, the people's models have to be imported anew.
+The old parts in the pack (`sheep_*`, `goose_*`, `dog_*`) can go once no version in use reads them.
 
 Villagers walk the villages and the town (`FFVillagers.h`, drawn by `AFFPeople::AddVillagers`, places from
-`ff_settlements`). Animals turn before they walk, their feet don't slide, and they nod, waddle and look about
-(`FFAnimalMoves.h`, `FFAnimal::Move`). Wild game (pull request 317) can take `Move` for its legs once it is merged.
+`ff_settlements`).
