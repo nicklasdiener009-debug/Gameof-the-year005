@@ -256,7 +256,7 @@ fn main() {
         ("help", "F1"),
         ("stage", "N"),
         ("health", "H"),
-        ("bag", "I"),
+        ("bag", "Tab"),
         ("move_forward", "W"),
         ("build_menu", "B"),
         ("interact", "E"),
