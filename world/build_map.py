@@ -19,7 +19,7 @@ import sys
 import tempfile
 
 import numpy as np
-from scipy.ndimage import distance_transform_edt, label, minimum_filter, minimum_position
+from scipy.ndimage import distance_transform_edt, label, minimum_filter
 from scipy.spatial import cKDTree
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -341,6 +341,15 @@ def gentle_beds(h, water):
     return np.where(wet, top, h)
 
 
+def lowest_places(h, groups):
+    """The lowest point of each group, the first of equals. scipy's minimum_position leaves equals in the order of an
+    unstable sort, which is another one on Windows."""
+    at = np.flatnonzero(groups)
+    at = at[np.lexsort((h.ravel()[at], groups.ravel()[at]))]
+    at = at[np.r_[True, np.diff(groups.ravel()[at]) != 0]] if len(at) else at
+    return list(zip(*(v.tolist() for v in np.unravel_index(at, h.shape))))
+
+
 def ways_out(h, places, water, home):
     """Changes the land until everything can be reached on foot and nobody is ever stuck."""
     first = int(np.ravel_multi_index([int(v[0]) for v in index([home])], (N, N)))
@@ -350,7 +359,7 @@ def ways_out(h, places, water, home):
         main = walks.reach(first, wade=True) & walks.reach(first, back=True, wade=True)
         held = walks.reach(first) & ~walks.reach(first, back=True)
         groups, count = label(held, np.ones((3, 3)))
-        lowest = minimum_position(h, groups, np.arange(1, count + 1)) if count else []
+        lowest = lowest_places(h, groups)
         lost = [(r, c) for r, c in zip(*(v.tolist() for v in index(places))) if not main[r, c]]
         print(f"ways out, turn {turn}: {count} places hold a body, {len(lost)} are out of reach", file=sys.stderr)
         if not count and not lost:
