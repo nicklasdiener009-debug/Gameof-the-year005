@@ -9,7 +9,7 @@ public class FFMenus : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "FFLink", "InputCore" });
-		PrivateDependencyModuleNames.AddRange(new[] { "ApplicationCore", "Json", "RHI", "RenderCore", "Slate", "SlateCore" });
+		PrivateDependencyModuleNames.AddRange(new[] { "ApplicationCore", "Json", "RHI", "RenderCore", "Slate", "SlateCore", "UMG" });
 
 		// From where FFLink takes the library.
 		string Core = System.Environment.GetEnvironmentVariable("FF_CORE") ?? Path.Combine(ModuleDirectory, "../../..");

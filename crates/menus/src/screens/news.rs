@@ -64,7 +64,8 @@ fn mood(what: &str) -> Mood {
             Mood::Bad
         }
         "unlocked" | "stage" | "finished" | "raid_on" | "raiding" | "part_back" | "wall_stands" | "trip_home"
-        | "find_foretold" | "find_fell" | "find_ours" | "call_foretold" | "call_began" | "call_ours" => Mood::Good,
+        | "find_foretold" | "find_fell" | "find_ours" | "call_foretold" | "call_began" | "call_ours" | "vein_glows"
+        | "vein_cracked" | "vein_heart" => Mood::Good,
         _ => Mood::Plain,
     }
 }

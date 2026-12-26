@@ -6,6 +6,7 @@
 use super::{Near, Script};
 use ff_api::*;
 use ff_base::{STEPS_PER_SECOND, STEPS_PER_TICK, TICKS_PER_SECOND};
+use ff_combat::{Gear, Parts};
 use ff_content::Content;
 
 const HOUR: u32 = 500_000;
@@ -40,6 +41,15 @@ pub struct War {
     archer: PlayerId,
 }
 
+/// Makes a weapon by hand, which is in use at once. Everybody who strikes here has one, of different parts.
+fn arm(s: &mut Script, who: PlayerId, weapon: u8, parts: Parts) {
+    let cost = ff_combat::forge_cost(s.game.world.content(), weapon, parts).unwrap();
+    for (item, amount) in cost {
+        s.get(who, item, amount);
+    }
+    s.act(who, PlayerCommand::Forge { what: weapon, parts: parts.packed(), work: [0; 6] });
+}
+
 /// `callers` sign up, one of each team.
 pub fn begin(s: &mut Script, blue: Near, callers: &[PlayerId]) -> War {
     let [jo, kim] = ["Jo", "Kim"].map(|name| s.join(name, 1));
@@ -48,9 +58,13 @@ pub fn begin(s: &mut Script, blue: Near, callers: &[PlayerId]) -> War {
     for id in ["padded_cap", "padded_jack"] {
         s.get(jo, s.item(id), 1);
     }
-    s.act(jo, PlayerCommand::Equip { gear: [0, 1, 1, 0] });
+    arm(s, jo, 0, Parts { head: 3, grip: 1, fitting: 2 });
+    let sword = s.game.world.fights().gear(jo);
+    s.act(jo, PlayerCommand::Equip { gear: Gear { armour: [1, 1, 0], ..sword }.bytes() });
+    arm(s, hal, 0, Parts::default());
+    arm(s, ivo, 0, Parts { head: 1, ..Parts::default() });
     let lou = s.join("Quin", 1);
-    s.act(lou, PlayerCommand::Equip { gear: [5, 0, 0, 0] });
+    arm(s, lou, 5, Parts { head: 1, grip: 2, fitting: 3 });
     for _ in 0..8 {
         s.get(lou, s.item("arrow"), 1);
     }

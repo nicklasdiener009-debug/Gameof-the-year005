@@ -56,9 +56,9 @@ pub use view::{
 
 use crate::view::DrawnCart;
 use ff_animals::way::{self, Land, Spot, Ways};
-use ff_api::{EntityId, Filter, PlayerCommand, Refusal, RouteStop, SiteId, Stack, TeamId};
+use ff_api::{EntityId, Filter, Piece, PlayerCommand, Refusal, RouteStop, SiteId, Stack, TeamId};
 use ff_base::{Pos, StateHash};
-use ff_combat::DEEP;
+use ff_combat::{Gear, Parts, DEEP};
 use ff_content::{Amounts, Content, ItemId};
 use ff_factory::{Factory, Seen};
 pub use ff_hands::{name_of, named, tidy_name, LONGEST_NAME};
@@ -126,6 +126,21 @@ pub struct Armed {
     pub mark: u16,
     pub item: ItemId,
 }
+
+/// A weapon that the player owns, counted as `ff_combat` does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OwnWeapon {
+    pub weapon: u8,
+    /// As `Parts` packs them.
+    pub parts: u8,
+    /// The blows it has left, and those of a new one.
+    pub left: u16,
+    pub full: u16,
+    /// See `Armed`.
+    pub mark: u16,
+    pub held: bool,
+}
+
 /// The item that looks like any key part in a machine and is none.
 pub(crate) const HOLLOW_HEART: &str = "hollow_heart";
 
@@ -573,10 +588,56 @@ impl Client {
         armour.chain(weapons).filter_map(has).collect()
     }
 
+    /// The weapons and the armour that the player owns, those of one kind beside each other.
+    pub fn own_weapons(&self) -> Vec<OwnWeapon> {
+        let (content, own) = (&self.view.content, self.view.team);
+        let gear = Gear::from_bytes(self.view.gear).unwrap_or_default();
+        let whole = |p: &Piece| {
+            let armour = || ff_combat::armour_of(content, p.item);
+            let armour = || armour().map(|(part, make)| ff_combat::Smithed::Armour { part, make }.number());
+            let weapon = ff_combat::weapon_of(content, p.item).or_else(armour)?;
+            let full = ff_combat::full_wear(content, p.item, Parts::from_packed(p.parts)?);
+            let mark = if p.maker == own { 0 } else { p.maker.0 + 1 };
+            Some(OwnWeapon { weapon, parts: p.parts, left: p.left, full, mark, held: false })
+        };
+        let mut all: Vec<OwnWeapon> = self.view.pieces.iter().filter_map(whole).collect();
+        all.sort_by_key(|w| (w.weapon, w.parts, w.left));
+        // the most worn one of those that are alike is in use
+        let armour = gear.armour.iter().enumerate().map(|(part, worn)| {
+            let make = ff_combat::make_of(*worn);
+            (ff_combat::Smithed::Armour { part, make }.number(), ff_combat::line_of(*worn))
+        });
+        for used in armour.chain(gear.fine.then_some((gear.weapon, gear.parts.packed()))) {
+            if let Some(w) = all.iter_mut().find(|w| (w.weapon, w.parts) == used) {
+                w.held = true;
+            }
+        }
+        all
+    }
+
+    /// The goods that weapons are put together from, with what is in the bag: for each head, grip and fitting, what a
+    /// staff takes besides, and armour for each make and lining. `None`: this one takes nothing, or this content doesn't know it.
+    pub fn weapon_goods(&self) -> [Vec<Option<(ItemId, u32)>>; 6] {
+        let bag = |item| self.slots().iter().flatten().filter(|s| s.item == item).map(|s| s.amount).sum();
+        ff_combat::part_goods().map(|list| {
+            let find = |id: &&str| self.view.content.find_item(id).map(|item| (item, bag(item)));
+            list.iter().map(find).collect()
+        })
+    }
+
     /// What mending the own piece of these goods costs that is in use. `None` when there is nothing to mend.
     pub fn mend_cost(&self, item: ItemId) -> Option<Vec<(ItemId, u32)>> {
-        let used = self.view.pieces.iter().filter(|p| p.item == item).map(|p| p.left).min()?;
-        ff_combat::mend_cost(&self.view.content, item, used)
+        let gear = Gear::from_bytes(self.view.gear).unwrap_or_default();
+        let armour = ff_combat::armour_of(&self.view.content, item).map(|(part, make)| (gear.armour[part], make));
+        let armour = armour.filter(|(worn, make)| ff_combat::make_of(*worn) == *make);
+        let armour = armour.map(|(worn, _)| ff_combat::line_of(worn));
+        let weapon = gear.fine && ff_combat::weapon_of(&self.view.content, item) == Some(gear.weapon);
+        let used = armour.or(weapon.then_some(gear.parts.packed()));
+        let held = |p: &&Piece| Some(p.parts) == used;
+        let kind = || self.view.pieces.iter().filter(|p| p.item == item);
+        let worst = kind().min_by_key(|p| p.left)?;
+        let used = kind().filter(held).min_by_key(|p| p.left).unwrap_or(worst);
+        ff_combat::mend_cost(&self.view.content, item, Parts::from_packed(used.parts)?, used.left)
     }
 
     /// How fast an arrow sinks.
@@ -711,7 +772,7 @@ impl Client {
     /// Would this succeed right now, and what would it cost? The server has the last word.
     pub fn can(&self, command: &PlayerCommand) -> Result<Amounts, Refusal> {
         use PlayerCommand::{
-            AssignCart, CallHorse, Draw, Equip, Fight, Mend, OfferTrade, RobCart, RobStore, SetRoute, Sheathe,
+            AssignCart, CallHorse, Draw, Equip, Fight, Forge, Mend, OfferTrade, RobCart, RobStore, SetRoute, Sheathe,
         };
         let needs_server = matches!(
             command,
@@ -726,6 +787,7 @@ impl Client {
                 | Fight { .. }
                 | Equip { .. }
                 | Mend { .. }
+                | Forge { .. }
         );
         if needs_server && matches!(self.source, Source::Offline(_)) {
             return Err(Refusal::NotPossibleHere {});
