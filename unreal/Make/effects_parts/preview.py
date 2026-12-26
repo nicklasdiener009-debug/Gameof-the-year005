@@ -15,7 +15,7 @@ import codes
 HERE = Path(__file__).resolve().parent
 PICTURES = HERE.parents[2] / "assets/effects"
 # The words that differ. Both have the same functions otherwise.
-WORDS = {"float2": "vec2", "float3": "vec3", "float4": "vec4", "lerp": "mix", "frac": "fract", "fmod": "mod"}
+WORDS = {"float2": "vec2", "float3": "vec3", "float4": "vec4", "lerp": "mix", "frac": "fract", "fmod": "mod", "atan2": "atan"}
 # Name: sun's height and direction, its light, the light of the sky, both as they arrive.
 SCENES = {
     "day": {"sun": [42, 200], "light": [18.0, 16.0, 13.0], "sky": [5.0, 5.8, 7.0], "wind": [90, 40]},
@@ -31,6 +31,8 @@ SCENES = {
              "near": [[-520, -60, 170], [0, -250, 160], 75]},
     "autumn": {"sun": [12, 330], "light": [13.0, 8.6, 5.0], "sky": [2.6, 2.8, 3.6], "wind": [30, 120], "leaves": 0.9, "turned": 1.0,
                "near": [[-520, 60, 170], [300, -60, 190], 70]},
+    "water": {"sun": [30, 250], "light": [18.0, 15.0, 11.5], "sky": [4.0, 4.6, 5.8], "wind": [30, 20], "rings": True,
+              "near": [[-420, -4180, 210], [260, -4020, 0], 62]},
 }
 
 
@@ -41,7 +43,7 @@ def shader():
 
 def page():
     text = (HERE / "preview.html").read_text("utf-8")
-    kinds = {"puffs": looks.PUFFS, "flames": looks.FLAMES, "sparks": looks.SPARKS, "air": looks.AIR}
+    kinds = {"puffs": looks.PUFFS, "flames": looks.FLAMES, "sparks": looks.SPARKS, "air": looks.AIR, "water": looks.WATER}
     lives = {name: looks.lives(p["seconds"]) for name, p in looks.PUFFS.items()}
     return text.replace("/*CODE*/", json.dumps(shader())).replace("/*LOOKS*/", json.dumps({**kinds, "lives": lives})) \
         .replace("/*SCENES*/", json.dumps(SCENES))

@@ -22,6 +22,8 @@ pub struct Step {
     pub on_ground: bool,
     /// The speed to the right, as seen by the player.
     pub aside: f64,
+    /// Somebody who crouches has the eyes so much lower.
+    pub low: f64,
 }
 
 #[derive(Clone, Debug)]
@@ -38,6 +40,8 @@ pub struct Eyes {
     pub haste: f64,
     /// A heavy thing landed close by: the view dips by this, for a tenth of a second.
     pub jolt: f64,
+    /// The eyes are so much lower than those of who stands.
+    pub low: f64,
     started: bool,
     feet: f64,
     speed: f64,
@@ -59,6 +63,7 @@ impl Default for Eyes {
             tilt: 0.0,
             haste: 0.0,
             jolt: 0.0,
+            low: 0.0,
             started: false,
             feet: 0.0,
             speed: 0.0,
@@ -100,6 +105,7 @@ impl Eyes {
         let rise = (step.feet - self.feet) / delta;
         self.feet = step.feet;
         let soon = soft(9.0, delta);
+        self.low = toward(self.low, step.low, soft(11.0, delta));
         if !step.on_ground {
             if !self.was_on_ground {
                 // Falling faster and faster is no jolt: the head falls along.
@@ -150,7 +156,7 @@ mod tests {
     const FRAME: f64 = 1.0 / 60.0;
 
     fn walk(feet: f64) -> Step {
-        Step { feet, speed: [5.0, 0.0, 0.0], on_ground: true, aside: 0.0 }
+        Step { feet, speed: [5.0, 0.0, 0.0], on_ground: true, aside: 0.0, low: 0.0 }
     }
 
     #[test]
@@ -177,7 +183,7 @@ mod tests {
         while feet > 0.0 {
             up -= 20.0 * FRAME;
             feet = f64::max(feet + up * FRAME, 0.0);
-            eyes.follow(Step { feet, speed: [0.0, up, 0.0], on_ground: false, aside: 0.0 }, FRAME);
+            eyes.follow(Step { feet, speed: [0.0, up, 0.0], on_ground: false, aside: 0.0, low: 0.0 }, FRAME);
         }
         let still = Step { on_ground: true, ..Step::default() };
         let heights: Vec<f64> = (0..90)

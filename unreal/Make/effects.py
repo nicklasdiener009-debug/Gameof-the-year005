@@ -2,7 +2,7 @@
 
 What they look like is in effects_parts: numbers in looks.py, shader code in the .hlsl files, which preview.py shows
 without Unreal. AFFFactory hangs `fire`, `smoke`, `steam`, `dust` and `sparks` on machines; AFFEffects lets `rain` and
-`leaves` go with the eye, and keeps the numbers in `Air` up to date.
+`leaves` go with the eye, and keeps the numbers in `Air` up to date. AFFPeople lays a `ripple` where somebody swims.
 
 Every piece is a square that the material puts in its place, from the clock alone: nothing here has to be reckoned
 while the game runs, however many machines there are.
@@ -188,6 +188,17 @@ def make_falling(name, p, air, black):
     return g.done()
 
 
+def make_ripples(name, p, air):
+    g = Effect("M_" + name, air, "TRANSLUCENT")
+    ring = g.custom("ripple", Corner=g.corner, I=g.copy(), Time=g.shared("Now"), **g.numbers(p, {"Lasts": "seconds"}))
+    g.put(ring)
+    light = g.custom("ripple_light", Corner=g.corner, **{pin: g.between((ring, pin)) for pin in ("Old", "Strong", "Own")},
+                     **{pin: g.shared(pin) for pin in ("Sun", "Sky")})
+    g.end(light, "EMISSIVE_COLOR")
+    g.end((light, "Cover"), "OPACITY")
+    return g.done()
+
+
 def make_mesh(name, material):
     parts = []
     while os.path.exists(file := os.path.join(MODELS, "effects", f"{name}_level{len(parts)}.glb")):
@@ -236,6 +247,7 @@ def make():
     materials |= {name: make_flames(name, p, air, fire) for name, p in looks.FLAMES.items()}
     materials |= {name: make_sparks(name, p, air) for name, p in looks.SPARKS.items()}
     materials |= {name: make_falling(name, p, air, black) for name, p in looks.AIR.items()}
+    materials |= {name: make_ripples(name, p, air) for name, p in looks.WATER.items()}
     for name, material in materials.items():
         make_mesh(name, material)
     files.delete_directory(TO + "/Parts")

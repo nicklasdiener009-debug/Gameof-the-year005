@@ -496,7 +496,7 @@ fn early_tiers() -> Content {
     c
 }
 
-const MILL_SEED: u64 = 172;
+const MILL_SEED: u64 = 174;
 
 /// One random game resumes just before a safety pin trips. In a random layout a
 /// mill rarely gets a shaft, a load and enough fuel to break its pin together.
@@ -656,7 +656,8 @@ fn whatever_players_do() {
     // Every kind of command and of machine work must happen. No single game has all of it for
     // sure, and which one has changes with every number in the content. So a few may share it.
     let (mut done, mut worked) = (BTreeSet::new(), [0; 4]);
-    for seed in [MILL_SEED, 252, 239].into_iter().chain(108..129) {
+    // Those that do it soonest with today's content come first: a game takes 20 seconds.
+    for seed in [MILL_SEED, 119, 117, 214, 321, 197, 252, 239].into_iter().chain(108..129) {
         let (more, sum) = check(seed, 15_000);
         done.extend(more);
         worked.iter_mut().zip(sum).for_each(|(all, n)| *all += n);
@@ -664,7 +665,7 @@ fn whatever_players_do() {
             return;
         }
     }
-    panic!("in 24 games only {done:?} were carried out, and machines did {worked:?}");
+    panic!("in 25 games only {done:?} were carried out, and machines did {worked:?}");
 }
 
 #[test]

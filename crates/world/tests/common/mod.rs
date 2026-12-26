@@ -29,6 +29,8 @@ pub fn plain_weapons() -> Content {
 pub fn easy_content(all_unlocked: bool) -> Content {
     let mut c = plain_weapons();
     c.balance.insert("fight_wounds_at_home".into(), 1);
+    // Only the tests of raising raise by hand.
+    c.balance.insert("raise_by_hand".into(), 0);
     let first = c.recipes.len() as u16;
     let solid = |(_, i): &(usize, &Item)| i.form == Form::Solid;
     let free = c.items.iter().enumerate().filter(solid).map(|(n, i)| Recipe {
@@ -234,7 +236,20 @@ impl Game {
         let kind = kind(self.w.content(), id);
         let pos = floor(&self.w, size(self.w.content(), &kind).unwrap(), x, z, turn);
         self.attempt(PlayerCommand::Place { kind, pos, turn: QuarterTurn::new(turn) })?;
-        Ok(self.newest())
+        // Where things are raised by hand, this player does all of it.
+        let Some(&outline) = self.w.outlines().keys().next_back() else { return Ok(self.newest()) };
+        let from = self.pos();
+        while self.w.outlines().contains_key(&outline) {
+            match self.attempt(PlayerCommand::Raise { outline }) {
+                Err(Refusal::TooFar {}) => {
+                    let (at, step) = (self.pos(), |far: i32| far.clamp(-1000, 1000));
+                    self.walk(at.x + step(x - at.x), at.z + step(z - at.z));
+                }
+                answer => answer?,
+            }
+        }
+        self.walk(from.x, from.z);
+        Ok(outline)
     }
     pub fn place(&mut self, id: &str, x: i32, z: i32, turn: u8) -> EntityId {
         self.try_place(id, x, z, turn).unwrap_or_else(|e| panic!("{id}: {e:?}"))

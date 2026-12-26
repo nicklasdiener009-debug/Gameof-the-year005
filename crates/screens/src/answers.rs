@@ -148,6 +148,10 @@ impl Screens {
         let open = self.open("now");
         let last = self.all.stage_order(&self.game.stage);
         let mut groups: BTreeMap<&str, Vec<(u32, u32, Value)>> = BTreeMap::new();
+        let part = |id: &str| {
+            let kind = self.all.structures.get(id).map(|s| s.kind.as_str());
+            matches!(kind, Some("floor" | "stairs" | "wall" | "gate" | "roof"))
+        };
         let mut add = |group, kind: &str, by: &str, id: &str, is_open: bool, cost: &[Amount], facts: Value| {
             let unlock = self.all.given_by(by, id);
             let stage = unlock.map_or(0, |u| self.all.stage_order(&u.stage));
@@ -156,7 +160,8 @@ impl Screens {
             }
             let (cost, can_pay) = self.price(cost);
             let locked_by = unlock.filter(|_| !is_open).map_or("", |u| u.id.as_str());
-            let entry = json!({"kind": kind, "text": by, "id": id, "cost": cost, "can_pay": can_pay, "locked_by": locked_by, "facts": facts});
+            let entry = json!({"kind": kind, "text": by, "id": id, "cost": cost, "can_pay": can_pay, "locked_by": locked_by, "facts": facts,
+                "raised": self.game.raises && (kind == "machine" || kind == "structure" && part(id))});
             groups.entry(group).or_default().push((stage, unlock.map_or(0, |u| u.order), entry));
         };
         for m in self.all.machines.values() {
@@ -358,9 +363,15 @@ impl Screens {
                 json!({"entity": entity, "machine": t.id, "of": "transport", "slots": t.slots, "tank_l": 0.0, "stacks": self.stacks(&at.holds)}),
             );
         };
-        Some(
-            json!({"entity": entity, "machine": m.id, "slots": m.slots, "tank_l": m.tank_l, "stacks": self.stacks(&at.holds)}),
-        )
+        let mut answer = json!({"entity": entity, "machine": m.id, "slots": m.slots, "tank_l": m.tank_l, "stacks": self.stacks(&at.holds)});
+        if let Some(gift) = &m.gives_for_worth {
+            let goods = at.holds.iter().filter(|h| h.item != *gift);
+            let value = |item: &str| self.all.items.get(item).and_then(|i| i.value).unwrap_or(0.0);
+            let worth: f64 = goods.map(|h| value(&h.item) * f64::from(h.amount)).sum();
+            let each = self.all.fights.get("keepsake_worth").copied().unwrap_or(500.0);
+            answer["gives"] = json!({"item": gift, "worth": worth, "each": each});
+        }
+        Some(answer)
     }
 
     fn wall_store(&self, entity: u64) -> Option<Value> {

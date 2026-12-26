@@ -7,6 +7,7 @@ mod clocked;
 mod common;
 
 mod course;
+mod crouching;
 mod doorways;
 mod feels;
 mod fencing;
@@ -23,3 +24,4 @@ mod riding;
 mod swords;
 mod together;
 mod wagons;
+mod water;

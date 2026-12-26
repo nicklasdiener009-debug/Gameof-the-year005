@@ -3,9 +3,12 @@
 
 use crate::doings::Doings;
 use crate::fights::{at_rest, Fights, Health};
+use crate::floating::Drift;
 use crate::mirror::Mirror;
 use crate::times::Times;
-use crate::view::{AlarmKind, Animal, Cart, Note, Other, Parcel, Party, RoundNews, State, TeamMap, Vehicle, View};
+use crate::view::{
+    AlarmKind, Animal, Cart, Note, Other, Outline, Parcel, Party, RoundNews, State, TeamMap, Vehicle, View,
+};
 use crate::voices::VoicePiece;
 use crate::walker::{fade, offset, Riding, Walker};
 use ff_animals::{Gait, Rules};
@@ -29,6 +32,8 @@ use std::sync::{Arc, PoisonError};
 
 /// A team has at most 20 around; more than this is a lie.
 const MOST_PARCELS: usize = 64;
+/// More than a team may set out.
+const MOST_OUTLINES: usize = 4096;
 /// The server keeps the answers to the last 128 commands. With fewer under way, none that
 /// has to be asked for again can be missing.
 const MOST_UNDER_WAY: u32 = 64;
@@ -875,6 +880,31 @@ impl Online {
                     self.impossible(view);
                 }
             }
+            ServerMessage::Outlines { list, gone } => {
+                gone.iter().for_each(|e| drop(view.outlines.remove(e)));
+                for o in list {
+                    let known = ff_building::is_raised(&view.content, &o.kind);
+                    if !known || !view.in_the_world(o.pos) {
+                        return self.impossible(view);
+                    }
+                    let fitted = o.fitted.into_iter().filter(|(item, _)| view.content.item(*item).is_some()).collect();
+                    let new = Outline { kind: o.kind, pos: o.pos, turn: o.turn.get(), fitted };
+                    view.outlines.insert(o.entity, new);
+                }
+                if view.outlines.len() > MOST_OUTLINES {
+                    self.impossible(view);
+                }
+            }
+            ServerMessage::Drifts { list } => {
+                let known = |d: &ff_protocol::DriftSeen| {
+                    view.content.item(d.item).is_some() && view.in_the_world(d.from) && view.in_the_world(d.to)
+                };
+                if !list.iter().all(known) {
+                    return self.impossible(view);
+                }
+                let before = std::mem::take(&mut view.drifts);
+                view.drifts = Drift::all(list, &before, &view.land);
+            }
             ServerMessage::Game { step, list } => {
                 // It doesn't wait for the others and can be here before `Welcome`.
                 if self.phase != Phase::Playing || step.abs_diff(self.times.last()) > MOST_JUMP {
@@ -1006,6 +1036,8 @@ impl Online {
         view.talk.alarms.clear();
         view.offers.clear();
         view.parcels.clear();
+        view.outlines.clear();
+        view.drifts.clear();
         view.finds.clear();
         view.searched.clear();
         view.searching = None;
@@ -1159,10 +1191,11 @@ impl Online {
             walker.input = Input { jump: false, ..wanted };
         }
         self.held = used;
-        let Input { right, forward, turn, jump, sprint } = used;
-        swing
-            .filter(|_| !lies)
-            .map_or(Stride::Walk(Move { number, right, forward, turn, jump, sprint, look_up: *look_up }), Stride::Fight)
+        let Input { right, forward, turn, jump, sprint, crouch } = used;
+        swing.filter(|_| !lies).map_or(
+            Stride::Walk(Move { number, right, forward, turn, jump, sprint, crouch, look_up: *look_up }),
+            Stride::Fight,
+        )
     }
 
     fn walk(&mut self, view: &mut View, microseconds: u64) {
@@ -1320,7 +1353,9 @@ fn animal(from: &(u64, GameSeen), to: &(u64, GameSeen), now: f64) -> Animal {
 /// A step of somebody without a sword in the hand.
 fn on_foot(stride: &Stride) -> Input {
     match *stride {
-        Stride::Walk(Move { right, forward, turn, jump, sprint, .. }) => Input { right, forward, turn, jump, sprint },
+        Stride::Walk(Move { right, forward, turn, jump, sprint, crouch, .. }) => {
+            Input { right, forward, turn, jump, sprint, crouch }
+        }
         Stride::Fight(Swing { right, forward, turn, .. }) => Input { right, forward, turn, ..Input::default() },
     }
 }

@@ -65,6 +65,9 @@ namespace FFPerson
 			Leaning = Lead = {};
 			YawLag = Dip = Gaze = GazeUp = Bowed = Danced = Shaken = {};
 			Waves = 60;
+			Afloat = Prone = Stroke = Tipped = 0;
+			Lies = {};
+			Loose = Hurry = Crouched = Hang = 0;
 			Raised[0] = Raised[1] = Waving = Nods = 0;
 			Met = Offset;
 			Told[0] = Told[1] = {};
@@ -104,6 +107,7 @@ namespace FFPerson
 
 		const Doing Old = Mode;
 		Choose(Time);
+		Swum(Floor, Time);
 		if (bStarted && (!(Mode == Old) || bAnew))
 		{
 			CarryOver(Time, Mode.bFlying ? 13.f : Old.bFlying ? 15.f : Mode.bMoving ? 14.f : 11.f);
@@ -111,14 +115,18 @@ namespace FFPerson
 		Blend(Time);
 		Lean(Time, Turned, Pushed);
 		Trunk();
-		if (Mode.bRides) { FeetInAir(); Mode.bRows ? Row() : Sit(); }
+		if (Mode.bSwims) { Swim(); FeetInAir(); }
+		else if (Mode.bRides) { FeetInAir(); Mode.bRows ? Row() : Sit(); }
 		else if (Mode.bClimbs) { Climb(); FeetInAir(); }
 		else if (Mode.bFlying) { FeetInAir(); }
 		else { FeetOnGround(Floor, Time); }
 		for (const int B : M.OnLegs) { Now[B] = Now[M.Bones[B].Parent] * Place{Pose[B], M.Bones[B].Rest.P}; }
+		if (!Mode.bSwims && Afloat > 0.001f) { for (int Side = 0; Side < 2; ++Side) { PullArm(Side, Held[Side]); } }
+		SwingArms();
 		ReachOut(Time);
 		Gesture(Time);
 		Wield();
+		Wait();
 		Aprons();
 		bStarted = true;
 	}
@@ -129,13 +137,16 @@ namespace FFPerson
 	{
 		const float Speed = Velocity.Flat();
 		Pace = Mode.bMoving ? Mix(Pace, Speed, Ease(5, Time)) : Speed; // hands differ between the clips, so not at once
-		const bool bWasInAir = Mode.bFlying, bFlew = bWasInAir || Mode.bClimbs;
+		const bool bWasInAir = Mode.bFlying, bFlew = bWasInAir || Mode.bClimbs || Mode.bSwims;
 		Mode.bRows = W.bRows;
 		Mode.bRides = W.Seat > 0 || W.bRows;
 		Mode.bClimbs = W.What == Does::Climbing && !Mode.bRides;
-		Mode.bFlying = !W.bOnGround && !Mode.bRides && !Mode.bClimbs;
-		Mode.bCarries = !Mode.bClimbs && (W.bCarries || W.What == Does::Carrying);
-		Mode.What = W.What == Does::Carrying || W.What >= Does::Climbing || Mode.bFlying || Mode.bRides ? Does::Nothing : W.What;
+		const bool bSwam = Mode.bSwims;
+		Mode.bSwims = W.bSwims && !Mode.bRides && !Mode.bClimbs;
+		bLands = bSwam && !Mode.bSwims;
+		Mode.bFlying = !W.bOnGround && !Mode.bSwims && !Mode.bRides && !Mode.bClimbs;
+		Mode.bCarries = !Mode.bClimbs && !Mode.bSwims && (W.bCarries || W.What == Does::Carrying);
+		Mode.What = W.What == Does::Carrying || W.What >= Does::Climbing || Mode.bFlying || Mode.bRides || Mode.bSwims ? Does::Nothing : W.What;
 		if (Mode.bFlying)
 		{
 			if (!bWasInAir)
@@ -147,7 +158,7 @@ namespace FFPerson
 			AirTime += Time;
 			return;
 		}
-		if (bFlew && !Mode.bClimbs)
+		if (bFlew && !Mode.bClimbs && !Mode.bSwims)
 		{
 			Dip.Speed = Clamp(FallSpeed, 0, 8) * 0.42f;
 			Base = {Here.P.Y, 0};
@@ -155,7 +166,7 @@ namespace FFPerson
 			if (Speed > MoveOn) { Phase = Leap > 0.3f ? Part(Landing) : (Feet[0].At - Feet[1].At).Dot(Velocity) > 0 ? 0 : 0.5f; }
 			for (FootState& F : Feet) { F.bLocked = false; F.Step = -1; }
 		}
-		const bool bMoves = !Mode.bRides && !Mode.bClimbs && Speed > (Mode.bMoving ? MoveOff : MoveOn);
+		const bool bMoves = !Mode.bRides && !Mode.bClimbs && !Mode.bSwims && Speed > (Mode.bMoving ? MoveOff : MoveOn);
 		// the foot that is behind leaves first
 		if (bMoves && !Mode.bMoving && !bFlew) { Phase = Part(((Feet[0].At - Feet[1].At).Dot(Velocity.Unit()) <= 0.02f ? 0.68f : 0.18f) + FirstStep); }
 		Mode.bMoving = bMoves;
@@ -316,20 +327,50 @@ namespace FFPerson
 
 		// Leaning into starts, stops and curves, as a body has to.
 		const Vec Push = Here.R.Back() * Vec{Pushed.X, 0, Pushed.Z};
-		Leaning.Go(Mode.bFlying ? Vec{} : (Push * (0.55f / 9.8f)).AtMost(MostLean), 9, Time);
+		Leaning.Go(Mode.bFlying || Mode.bSwims ? Vec{} : (Push * (0.55f / 9.8f)).AtMost(MostLean), 9, Time);
 		const Vec Over = Leaning.At;
 		Extra[Pelvis] = Tilt(Over * 0.55f) * Extra[Pelvis];
 		Extra[Spine1] = Tilt(Over * 0.20f) * Extra[Spine1];
 		Extra[Spine3] = Tilt(Over * 0.15f) * Extra[Spine3];
 		Extra[Head] = Tilt(Over * -0.45f) * Extra[Head];
 
+		// Walking, the chest turns against the hips and the arms swing with it, more so in a run. Full hands stay quiet.
+		const bool bLoose = Mode.bMoving && Mode.What == Does::Nothing && !Mode.bCarries && !W.Fight.bHeld;
+		Loose += ((bLoose ? Smooth(0.3f, 1.3f, Pace) : 0.f) - Loose) * Ease(6, Time);
+		Hurry += (Smooth(2.2f, 4.5f, Pace) - Hurry) * Ease(5, Time);
+		const float Against = Loose * Mix(0.075f, 0.085f, Hurry) * std::cos(2 * Pi * Phase);
+		for (const int Bone : {Spine1, Spine2, Spine3}) { Extra[Bone] = Yawed(Against / 3) * Extra[Bone]; }
+		Extra[Neck] = Yawed(-Against * 0.5f) * Extra[Neck];
+		Extra[Head] = Yawed(-Against * 0.5f) * Extra[Head];
+
+		// Bent low: the hips go down and back over bent knees, the back leans over them, the eyes stay ahead.
+		const bool bLow = W.bCrouches && !Mode.bFlying && !Mode.bRides && !Mode.bClimbs && !Mode.bSwims && Mode.What != Does::Gathering;
+		Crouched += ((bLow ? 1.f : 0.f) - Crouched) * (bStarted ? Ease(9, Time) : 1);
+		Hang += ((bLow && Mode.What == Does::Nothing && !Mode.bCarries && !W.Fight.bHeld ? 1.f : 0.f) - Hang) * (bStarted ? Ease(9, Time) : 1);
+		const auto Bow = [this](int Bone, float Much) { Extra[Bone] = Quat::Round({1, 0, 0}, Crouched * Much) * Extra[Bone]; };
+		Bow(Pelvis, 0.30f);
+		Bow(Spine1, 0.16f);
+		Bow(Spine2, 0.14f);
+		Bow(Neck, -0.20f);
+		Bow(Head, -0.32f);
+
 		// Knees and back take up a landing.
 		Dip.Go(0, 9, Time);
 		Extra[Spine1] = Quat::Round({1, 0, 0}, Dip.At * 1.3f) * Extra[Spine1];
 		Extra[Spine3] = Quat::Round({1, 0, 0}, Dip.At * 0.7f) * Extra[Spine3];
 
+		// Who swims looks ahead over the water. Out of it the body rights itself.
+		if (Tipped > 0.001f)
+		{
+			const auto Nod = [this](int Bone, float Much) { Extra[Bone] = Quat::Round({1, 0, 0}, Tipped * Much) * Extra[Bone]; };
+			if (!Mode.bSwims) { Nod(Pelvis, 1); }
+			for (const int Bone : {Spine1, Spine2, Spine3}) { Nod(Bone, -0.07f); }
+			Nod(Neck, -0.35f);
+			Nod(Head, -0.40f);
+		}
+
 		// Nobody stands like a post: the weight goes from foot to foot, and the eyes wander.
-		const bool bIdle = !Mode.bMoving && !Mode.bFlying && !Mode.bRides && !Mode.bClimbs && Mode.What == Does::Nothing;
+		const bool bIdle = !Mode.bMoving && !Mode.bFlying && !Mode.bSwims && !Mode.bRides && !Mode.bClimbs && Mode.What == Does::Nothing;
 		Life += ((bIdle ? 1.f : 0.f) - Life) * Ease(bIdle ? 1.5f : 8.f, Time);
 		Sway = Life * 0.022f * Wander(Bits + 1, Clock / 3.7f);
 		const float Glance = Wander(Bits + 2, Clock / 2.3f), Turn = Life * 0.45f * Glance * std::abs(Glance) * (W.bMeets ? 0.3f : 1.f);
@@ -372,7 +413,7 @@ namespace FFPerson
 			Extra[Spine3] = Swung * Extra[Spine3];
 		}
 		// Whoever works looks at their hands, as in the clip.
-		Level = Mix(Level, Mode.What == Does::Nothing ? 0.55f * (1 - Bowed.At) : 0.f, bStarted ? Ease(8, Time) : 1);
+		Level = Mix(Level, Mode.What == Does::Nothing && !Mode.bSwims ? 0.55f * (1 - Bowed.At) : 0.f, bStarted ? Ease(8, Time) : 1);
 	}
 
 	void PersonPose::Trunk()
@@ -394,7 +435,7 @@ namespace FFPerson
 		const float Down = 0.175f * Leaning.At.Length() + Clamp(Dip.At, -0.02f, 0.34f);
 		// A dancer goes down with every beat, and to one side and the other with every second one.
 		const float Beat = float(W.GestureFor) * DanceBeat * Pi, Dips = Danced.At * (0.035f + 0.03f * std::cos(2 * Beat));
-		MoveAll(Leaning.At * 0.42f + Vec{Sway + Danced.At * 0.055f * std::sin(Beat), -Down - Dips, 0});
+		MoveAll(Leaning.At * 0.42f + Vec{Sway + Danced.At * 0.055f * std::sin(Beat), -Down - Dips - 0.36f * Crouched, -0.12f * Crouched} + (Mode.bSwims ? Vec{} : Lies));
 	}
 
 	/// The whole body but its root.
@@ -463,6 +504,7 @@ namespace FFPerson
 			F.bLocked = true;
 		}
 		const auto Off = [&] { F.Shift = F.At - Aim; F.ShiftYaw = Wrap(F.Yaw - Yaw); };
+		if (bLands) { Off(); }
 		if (F.Step >= 0)
 		{
 			// A small step on the spot, to where the foot belongs.
@@ -639,6 +681,27 @@ namespace FFPerson
 
 	// ---- hands
 
+	/// The arms swing wider than in the clips, a runner's elbows open a little, and who crouches has the hands before the knees.
+	void PersonPose::SwingArms()
+	{
+		if (Loose + Hang < 0.004f) { return; }
+		for (int Side = 0; Side < 2; ++Side)
+		{
+			const auto& A = M.Arm[Side];
+			// The left arm is ahead when the right foot lands. Ahead is a turn back round the axis to the left.
+			const float Ahead = -std::cos(2 * Pi * Phase) * (Side == 0 ? 1.f : -1.f);
+			const Quat Swing = Quat::Round({1, 0, 0}, -Loose * (Ahead * Mix(0.10f, 0.20f, Hurry) + 0.10f * Hurry) - 0.42f * Hang);
+			const Quat Open = Quat::Round({1, 0, 0}, -0.25f * Hang + Loose * Hurry * (0.20f - 0.10f * Ahead));
+			const Vec Joint = Now[A[UpperArm]].P, Elbow = Now[A[LowerArm]].P, Moved = Joint + Swing * (Elbow - Joint);
+			for (const int B : M.OnArm[Side])
+			{
+				if (B == A[UpperArm]) { Now[B].R = (Swing * Now[B].R).Unit(); continue; }
+				const Quat Both = Open * Swing;
+				Now[B] = {(Both * Now[B].R).Unit(), Moved + Both * (Now[B].P - Elbow)};
+			}
+		}
+	}
+
 	/// Shoulder and elbow so that the wrist is there, or as near as the arm reaches. The hand keeps its turn.
 	void PersonPose::BendArm(int Side, Vec To)
 	{
@@ -688,7 +751,7 @@ namespace FFPerson
 	Shows PersonPose::Showing() const
 	{
 		const Shows G = W.Gesture;
-		if (G < Shows::Waves || G >= Shows::End || Mode.bFlying || Mode.bClimbs || Mode.bRows || W.Fight.bHeld || Mode.What != Does::Nothing) { return Shows::Nothing; }
+		if (G < Shows::Waves || G >= Shows::End || Mode.bFlying || Mode.bSwims || Mode.bClimbs || Mode.bRows || W.Fight.bHeld || Mode.What != Does::Nothing) { return Shows::Nothing; }
 		if (G == Shows::Nods || G == Shows::ShakesHead) { return G; }
 		const bool bOneHand = G == Shows::Waves || G == Shows::Beckons || G == Shows::Points;
 		if (Mode.bCarries || (Mode.bRides && !bOneHand)) { return Shows::Nothing; }
@@ -782,7 +845,7 @@ namespace FFPerson
 	/// Who speaks shows it with the hands, and who sees somebody come waves to them, once in a while.
 	void PersonPose::Gesture(float Time)
 	{
-		const bool bFree = !Mode.bFlying && !Mode.bRides && !Mode.bClimbs && !Mode.bCarries && Mode.What == Does::Nothing && !W.Fight.bHeld;
+		const bool bFree = !Mode.bFlying && !Mode.bSwims && !Mode.bRides && !Mode.bClimbs && !Mode.bCarries && Mode.What == Does::Nothing && !W.Fight.bHeld;
 		const Shows G = Showing();
 		Waves += Time;
 		if (G == Shows::Nothing && !W.bMeets && !W.Talks && Raised[0] + Raised[1] < 0.004f && Nods < 0.001f)
@@ -865,22 +928,109 @@ namespace FFPerson
 		}
 	}
 
+	/// Closed fingers, as on the hammer.
+	void PersonPose::CloseHand(int Side)
+	{
+		Vec Unused;
+		M.At(M.Clips[Build], 0, Upper, Unused);
+		const auto& A = M.Arm[Side];
+		for (const int B : M.OnArm[Side])
+		{
+			if (B != A[UpperArm] && B != A[LowerArm] && B != A[Wrist]) { Pose[B] = Upper[B]; }
+		}
+	}
+
+	void Ready::Go(float Time, bool bFree, float Speed, float Rising, bool bOnGround, bool bSwimming)
+	{
+		const auto Nears = [Time](float& Is, float To, float Rate) { Is += (To - Is) * (1 - std::exp(-Rate * Time)); };
+		Much = Clamp(Much + (bFree ? 5.f : -6.f) * Time, 0, 1);
+		// As long as a full sway of the head (crates/hands/src/eyes.rs), so that both go together.
+		if (!bSwimming) { Steps = Part(Steps + Speed * Time / 3.1f); }
+		const bool bWalks = bOnGround && !bSwimming;
+		const float Hurry = Clamp((Speed - 5) / 2, 0, 1);
+		Nears(Runs, bWalks ? Hurry : 0, 7);
+		Nears(Walks, bWalks ? Clamp(Speed / 4, 0, 1) * (1 - Hurry) : 0, 8);
+		Nears(Swims, bSwimming ? 1.f : 0.f, 6);
+		Nears(Ahead, Clamp((Speed - 0.4f) / 0.8f, 0, 1), 4);
+		// The strokes others see (Swum).
+		Stroke = Part(Stroke + Time * Mix(0.5f, Clamp(0.32f + 0.17f * Speed, 0.5f, 0.85f), Ahead));
+
+		// Loose arms: they stay behind a jump, float in a fall and give way on landing.
+		const bool bFalls = !bOnGround && !bSwimming;
+		if (!bFalls && Fell < -1.5f) { Sinking += 0.11f * std::min(8.f, -Fell); }
+		Fell = bFalls ? Rising : 0;
+		const float Target = bFalls ? Clamp(0.010f * Rising, -0.035f, 0.035f) : 0;
+		for (float Left = std::min(Time, 0.25f); Left > 0; Left -= 1 / 120.f)
+		{
+			const float Bit = std::min(Left, 1 / 120.f);
+			Sinking += (196 * (Target - Sinks) - 20 * Sinking) * Bit;
+			Sinks += Sinking * Bit;
+		}
+	}
+
+	/// The own hands wait before the eyes, swing with the steps and pull through the water.
+	void PersonPose::Wait()
+	{
+		const Ready& O = W.Own;
+		if (O.Much <= 0) { return; }
+		const float Comes = Smooth(0, 1, O.Much);
+		const Vec Eyes = Now[M.KeyBone[Head]].P + EyesAt;
+		const float Round = Whole * O.Steps, Turns = Whole * O.Stroke;
+		for (int Side = 0; Side < 2; ++Side)
+		{
+			const float Out = Side == 0 ? 1.f : -1.f;
+			const auto Mine = [Out](Vec V) { return Vec{Out * V.X, V.Y, V.Z}; };
+			std::vector<Place> Was;
+			for (const int B : M.OnArm[Side]) { Was.push_back(Now[B]); }
+
+			// The left hand is ahead when the right foot lands.
+			const float Ahead = -std::cos(Round) * Out;
+			const float Breath = 0.004f * std::sin(Clock * 1.7f + float(Side));
+			Vec Waits = Side == 1 ? Vec{0.205f, -0.170f, 0.44f} : Vec{0.225f, -0.180f, 0.42f};
+			Waits += Vec{-0.03f * O.Runs, 0.02f * O.Runs, -0.02f * O.Runs};
+			const Vec Swings{Out * 0.008f * O.Walks * std::sin(Round), -0.010f * (O.Walks + O.Runs) * std::cos(2 * Round) + Breath + 0.030f * O.Runs * Ahead - O.Sinks,
+				0.012f * O.Walks * Ahead + 0.060f * O.Runs * Ahead};
+			const Vec Pulls{0.21f - 0.13f * std::cos(Turns - 0.5f), -0.135f - 0.045f * std::sin(Turns), 0.45f + 0.11f * std::cos(Turns)};
+			const Vec Sculls{0.22f + 0.06f * std::sin(Turns), -0.165f + 0.015f * std::cos(Turns), 0.42f};
+			const Vec At = Eyes + (Mine(Waits) + Swings).To(Mine(Sculls.To(Pulls, O.Ahead)), O.Swims);
+			// An open hand goes on as the arm points, the palm down.
+			const auto& A = M.Arm[Side];
+			const Quat Bent = M.Rest[A[LowerArm]].R.Back() * M.Rest[A[Wrist]].R;
+			BendArm(Side, At);
+			Now[A[Wrist]].R = (Now[A[LowerArm]].R * Bent).Unit();
+			for (const int B : M.OnArm[Side])
+			{
+				if (B != A[UpperArm] && B != A[LowerArm] && B != A[Wrist]) { Now[B] = Now[M.Bones[B].Parent] * Place{Pose[B], M.Bones[B].Rest.P}; }
+			}
+			if (const float Holds = Side == 1 ? 1 - Smooth(0.2f, 0.8f, O.Swims) : 0; Holds > 0)
+			{
+				std::vector<Place> Open;
+				for (const int B : M.OnArm[Side]) { Open.push_back(Now[B]); }
+				CloseHand(Side);
+				HoldHand(Side, At, Vec{0.16f, 0.66f, 0.72f - 0.20f * O.Runs * Ahead}.Unit());
+				size_t N = 0;
+				for (const int B : M.OnArm[Side])
+				{
+					Now[B] = {Open[N].R.To(Now[B].R, Holds), Open[N].P.To(Now[B].P, Holds)};
+					++N;
+				}
+			}
+			size_t I = 0;
+			for (const int B : M.OnArm[Side])
+			{
+				Now[B] = {Was[I].R.To(Now[B].R, Comes), Was[I].P.To(Now[B].P, Comes)};
+				++I;
+			}
+		}
+	}
+
 	/// The hands of somebody who fights go where the rules have the weapon.
 	void PersonPose::Wield()
 	{
 		const Fighting& F = W.Fight;
 		if (!F.bHeld || F.bLies) { return; }
-		// Closed hands, as on the hammer.
-		Vec Unused;
-		M.At(M.Clips[Build], 0, Upper, Unused);
-		for (int Side = 0; Side < 2; ++Side)
-		{
-			const auto& A = M.Arm[Side];
-			for (const int B : M.OnArm[Side])
-			{
-				if (B != A[UpperArm] && B != A[LowerArm] && B != A[Wrist]) { Pose[B] = Upper[B]; }
-			}
-		}
+		CloseHand(0);
+		CloseHand(1);
 		const Vec Way_ = F.Way.Unit();
 		if (F.Weapon == 4)
 		{
@@ -974,6 +1124,98 @@ namespace FFPerson
 			const Vec Handle{Out * 0.30f, 0.75f, 0.10f}, Blade{Out * 2.0f, 0.22f, 0.45f}, Along = (Handle - Blade).Unit();
 			HoldHand(Side, Handle - Along * 0.07f, Along);
 		}
+	}
+
+	/// How far somebody lies in the water, and where in the stroke they are.
+	void PersonPose::Swum(const Ground& Floor, float Time)
+	{
+		const float Fade = std::exp(-7 * Time);
+		if (!Mode.bSwims)
+		{
+			Afloat *= Fade;
+			Tipped *= Fade;
+			Lies = Lies * Fade;
+			Prone = Stroke = 0;
+			return;
+		}
+		const float Speed = Velocity.Flat(), Deep = Floor ? float(W.Y) - Floor(W.X, W.Z) : 1.f;
+		// Backwards, sideways and where the feet soon touch ground nobody lies down.
+		const float Flat = Smooth(0.3f, 1.2f, Speed * std::cos(Way())) * Smooth(0.05f, 0.6f, Deep);
+		Afloat += (1 - Afloat) * (bStarted ? Ease(6, Time) : 1);
+		Prone += (Flat - Prone) * (bStarted ? Ease(3, Time) : 1);
+		Stroke = Part(Stroke + Time * Tempo * Mix(0.5f, Clamp(0.32f + 0.17f * Speed, 0.5f, 0.85f), Prone));
+		// The chest comes up with the pull and goes down with the glide.
+		Tipped = Afloat * Mix(0.12f, 1.22f - 0.16f * std::sin(2 * Pi * (Stroke - 0.12f)), Prone);
+	}
+
+	/// The hand goes as far to a place as the strokes have taken over, and points on as the arm does.
+	void PersonPose::PullArm(int Side, Vec To)
+	{
+		const auto& A = M.Arm[Side];
+		const Quat Bent = Now[A[LowerArm]].R.Back() * Now[A[Wrist]].R;
+		BendArm(Side, Now[A[Wrist]].P.To(To, Afloat));
+		Now[A[Wrist]].R = (Now[A[LowerArm]].R * Bent).Unit();
+		for (const int B : M.OnArm[Side])
+		{
+			if (B != A[UpperArm] && B != A[LowerArm] && B != A[Wrist]) { Now[B] = Now[M.Bones[B].Parent] * Place{Pose[B], M.Bones[B].Rest.P}; }
+		}
+	}
+
+	/// Breaststroke, and treading water for who stays where they are. Thought of upright, then the whole body is laid down.
+	void PersonPose::Swim()
+	{
+		struct Beat { float When; Vec At; };
+		// Wrists and ankles of the left side in one stroke: glide, pull, the hands come in, and the kick as they go out again.
+		static constexpr Beat Arms[] = {{0, {0.12f, 2.00f, 0.18f}}, {0.22f, {0.50f, 1.70f, 0.20f}}, {0.38f, {0.38f, 1.38f, 0.28f}},
+			{0.50f, {0.12f, 1.36f, 0.30f}}, {0.66f, {0.11f, 1.72f, 0.24f}}, {0.84f, {0.12f, 2.00f, 0.18f}}};
+		static constexpr Beat Legs[] = {{0, {0.09f, 0.13f, -0.06f}}, {0.34f, {0.10f, 0.14f, -0.07f}}, {0.54f, {0.19f, 0.54f, -0.28f}},
+			{0.67f, {0.40f, 0.36f, -0.12f}}, {0.80f, {0.13f, 0.13f, -0.05f}}};
+		const auto In = [this](const auto& Whole_)
+		{
+			const int Count = int(std::size(Whole_));
+			const auto One = [&](int I) { Beat K = Whole_[(I + Count) % Count]; K.When += I < 0 ? -1.f : I >= Count ? 1.f : 0.f; return K; };
+			int I = Count - 1;
+			while (Whole_[I].When > Stroke) { --I; }
+			const Beat A = One(I - 1), B = One(I), C = One(I + 1), D = One(I + 2);
+			const float Long = C.When - B.When, U = (Stroke - B.When) / Long;
+			// Through every place without a stop.
+			const Vec From = (C.At - A.At) * (Long / (C.When - A.When)), Into = (D.At - B.At) * (Long / (D.When - B.When));
+			return B.At * ((1 + 2 * U) * (1 - U) * (1 - U)) + From * (U * (1 - U) * (1 - U)) + C.At * (U * U * (3 - 2 * U)) + Into * (U * U * (U - 1));
+		};
+		const Vec Hand = In(Arms), Ankle = In(Legs);
+		const float Round = 2 * Pi * Stroke, Flexed = Smooth(0.36f, 0.54f, Stroke) * (1 - Smooth(0.64f, 0.80f, Stroke));
+		for (int Side = 0; Side < 2; ++Side)
+		{
+			const float Out = Side == 0 ? 1.f : -1.f, Turns = Round + float(Side) * Pi;
+			const auto Mine = [Out](Vec V) { return Vec{Out * V.X, V.Y, V.Z}; };
+			const Vec Sculls{0.44f + 0.13f * std::sin(Round), 1.17f + 0.03f * std::cos(Round), 0.27f};
+			PullArm(Side, Mine(Sculls.To(Hand, Prone)));
+
+			const auto& L = M.Leg[Side];
+			const Place &FlatFoot = M.Rest[L[Foot]], &FlatBall = M.Rest[L[Ball]];
+			const Vec Treads{0.20f + 0.09f * std::cos(Turns), 0.30f + 0.06f * std::sin(Turns), -0.10f + 0.13f * std::sin(Turns)};
+			// Toes point back but in the kick, where the soles push.
+			const Quat Points = Yawed(Out * 0.6f * Flexed * Prone) * Quat::Round({1, 0, 0}, Mix(0.45f, 1.0f - 0.9f * Flexed, Prone));
+			Feet[Side].bLocked = false;
+			Goal G;
+			const Quat Turned = Quat{}.To(Points, Afloat);
+			const Vec To = Now[L[Foot]].P.To(Mine(Treads.To(Ankle, Prone)), Afloat);
+			G.Ankle = Here * To;
+			G.Ball = Here * (To + Turned * (FlatBall.P - FlatFoot.P));
+			G.Foot = Here.R * Turned * FlatFoot.R;
+			G.Toe = Here.R * Turned * FlatBall.R;
+			BendLeg(Side, G, W.Seconds);
+		}
+		// Laid down round the eyes, which stay above the water.
+		const Vec Eyes{0, 1.62f, 0.05f}, Was = Now[M.KeyBone[Pelvis]].P;
+		const Quat Down = Quat::Round({1, 0, 0}, Tipped);
+		const float Sinks = Afloat * (0.13f * Prone + 0.02f * std::sin(Round));
+		for (size_t B = 1; B < Now.size(); ++B)
+		{
+			Now[B] = {(Down * Now[B].R).Unit(), Eyes + Down * (Now[B].P - Eyes) - Vec{0, Sinks, 0}};
+		}
+		Lies = Now[M.KeyBone[Pelvis]].P - Was;
+		for (int Side = 0; Side < 2; ++Side) { Held[Side] = Now[M.Arm[Side][Wrist]].P; }
 	}
 
 	/// The apron lies on the thighs: each side goes forward with its own, a little before it, and hangs again below.

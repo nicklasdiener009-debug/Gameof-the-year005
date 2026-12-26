@@ -3,7 +3,7 @@
 
 use ff_api::{Axis, BuildKind, EntityId, Ground, PlayerCommand, PortRef, QuarterTurn};
 use ff_base::Pos;
-use ff_client_core::{Client, Note, Shape, State};
+use ff_client_core::{Client, Note, Outline, Shape, State};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -57,13 +57,26 @@ impl Work<'_> {
         if let Some(kind) = step["stand"].as_str() {
             return self.stand(kind, step);
         }
+        if let Some(id) = step["outline"].as_str() {
+            let kind = self.kind(id)?;
+            let mut fitted = BTreeMap::new();
+            for (item, n) in step["fitted"].as_object().into_iter().flatten() {
+                let amount = n.as_u64().and_then(|n| u32::try_from(n).ok()).ok_or("\"fitted\" needs amounts")?;
+                fitted.insert(content.find_item(item).ok_or_else(|| unknown(item))?, amount);
+            }
+            let turn = (step["turn"].as_u64().unwrap_or(0) % 4) as u8;
+            self.client.show_outline(Outline { kind, pos: self.place(step), turn, fitted });
+            return Ok(());
+        }
+        if let Some(id) = step["logs"].as_str() {
+            let item = content.find_item(id).ok_or_else(|| unknown(id))?;
+            let (from, to) = (self.place(&step["from"]), self.place(&step["to"]));
+            let amount = step["amount"].as_u64().and_then(|n| u32::try_from(n).ok()).unwrap_or(8);
+            self.client.show_logs(from, to, item, amount, step["seconds"].as_u64().unwrap_or(60).min(3600));
+            return Ok(());
+        }
         let command = if let Some(id) = step["build"].as_str() {
-            let machine = content.find_machine(id).map(|id| BuildKind::Machine { id });
-            let structure = || content.find_structure(id).map(|id| BuildKind::Structure { id });
-            let kind = machine.or_else(structure).ok_or_else(|| unknown(id))?;
-            let mm = |field: &str| (step[field].as_f64().unwrap_or(0.0) * 1000.0).round() as i32;
-            let (x, z) = (self.middle.x + mm("east"), self.middle.z + mm("north"));
-            let pos = Pos::new(x, self.client.land().height(x, z) + mm("up"), z);
+            let (kind, pos) = (self.kind(id)?, self.place(step));
             let turn = (step["turn"].as_u64().unwrap_or(0) % 4) as u8;
             PlayerCommand::Place { kind, pos, turn: QuarterTurn::new(turn) }
         } else if let Some(id) = step["line"].as_str() {
@@ -78,13 +91,26 @@ impl Work<'_> {
             let amount = step["amount"].as_u64().and_then(|n| u32::try_from(n).ok()).ok_or("\"amount\" is missing")?;
             PlayerCommand::Put { entity: self.named(text(step, "in")?)?, item, amount }
         } else {
-            return Err("it is no build, line, recipe, put, go or stand".into());
+            return Err("it is no build, line, recipe, put, go, stand, outline or logs".into());
         };
         let built = self.send(command)?;
         if let (Some(name), Some(entity)) = (step["as"].as_str(), built) {
             self.names.insert(name.to_owned(), entity);
         }
         Ok(())
+    }
+
+    fn kind(&self, id: &str) -> Result<BuildKind, String> {
+        let content = self.client.content();
+        let machine = content.find_machine(id).map(|id| BuildKind::Machine { id });
+        let structure = || content.find_structure(id).map(|id| BuildKind::Structure { id });
+        machine.or_else(structure).ok_or_else(|| format!("there is no {id}"))
+    }
+
+    fn place(&self, at: &Value) -> Pos {
+        let mm = |field: &str| (at[field].as_f64().unwrap_or(0.0) * 1000.0).round() as i32;
+        let (x, z) = (self.middle.x + mm("east"), self.middle.z + mm("north"));
+        Pos::new(x, self.client.land().height(x, z) + mm("up"), z)
     }
 
     fn named(&self, name: &str) -> Result<EntityId, String> {
@@ -133,8 +159,9 @@ impl Work<'_> {
     fn stand(&mut self, kind: &str, step: &Value) -> Result<(), String> {
         let mm = |field: &str| (step[field].as_f64().unwrap_or(0.0) * 1000.0).round() as i32;
         let land = self.client.land();
-        let place = land.places().iter().find(|p| p.kind == kind).ok_or_else(|| format!("the map has no {kind}"))?;
-        let (x, z) = (place.x + mm("east"), place.z + mm("north"));
+        let place = land.places().iter().find(|p| p.kind == kind).map(|p| (p.x, p.z));
+        let place = place.or((kind == "map").then_some((0, 0))).ok_or_else(|| format!("the map has no {kind}"))?;
+        let (x, z) = (place.0 + mm("east"), place.1 + mm("north"));
         self.client.stand_at(x, z);
         self.client.update(FRAME);
         self.middle = self.client.me().pos;

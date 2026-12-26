@@ -500,6 +500,112 @@ static int Rowed(const Moves& M, float Rate)
 	return 0;
 }
 
+/// The own hands seen from the own eyes: they wait, walk, run, jump, build, swim and wait again. Where they are in the
+/// picture once they have come there, in degrees, and how fast they ever go.
+static int Owned(const Moves& M, float Rate)
+{
+	PersonPose Body(M, 3);
+	Seen S;
+	S.Seconds = 1 / Rate;
+	Ready Hands_;
+	float Low = 0, High = -90, Side = 0, Quick = 0, Arms = 0;
+	int Hammers = 0;
+	Vec Was[2];
+	bool bWas = false;
+	const auto Go = [&](float Seconds, float Speed, bool bWaits, bool bSwimming, bool bJumps)
+	{
+		S.What = bWaits ? Does::Nothing : Does::Building;
+		S.For = 0;
+		for (float T = 0; T < Seconds; T += S.Seconds)
+		{
+			S.For += S.Seconds;
+			Hands_.Go(S.Seconds, bWaits, Speed, bJumps && T < 0.8f ? 4 - 10 * T : 0, !(bJumps && T < 0.8f) && !bSwimming, bSwimming);
+			S.Own = Hands_;
+			Body.Step(S);
+			Hammers |= int(Body.HasHammer()) << (bSwimming && T > 1 ? 1 : 0);
+			for (int K = 0; K < 2; ++K)
+			{
+				const auto& A = M.Arm[K];
+				const Vec Hand = Body.Now[A[Wrist]].P - Body.Now[M.KeyBone[Head]].P - EyesAt;
+				if (bWas) { Quick = std::max(Quick, (Hand - Was[K]).Length() / S.Seconds); }
+				Was[K] = Hand;
+				if (!bWaits || T < 1) { continue; }
+				Arms = std::max(Arms, std::abs((Body.Now[A[Wrist]].P - Body.Now[A[LowerArm]].P).Length() - M.Bones[A[Wrist]].Rest.P.Length()));
+				const float Degrees = 180 / Pi, Tall = std::atan2(Hand.Y, Hand.Z) * Degrees;
+				Low = std::min(Low, Tall);
+				High = std::max(High, Tall);
+				Side = std::max(Side, std::abs(std::atan2(Hand.X, Hand.Z)) * Degrees);
+			}
+			bWas = true;
+		}
+	};
+	Go(3, 0, true, false, false);
+	Go(3, 4, true, false, false);
+	Go(3, 7, true, false, false);
+	Go(3, 4, true, false, true);
+	Go(2, 0, false, false, false);
+	Go(3, 0, true, false, false);
+	Go(4, 0, true, true, false);
+	Go(4, 1.8f, true, true, false);
+	Go(3, 0, true, false, false);
+	std::printf("{\"low\": %f, \"high\": %f, \"side\": %f, \"quickest\": %f, \"arms\": %f, \"hammers\": %d}\n", Low, High, Side, Quick, Arms, Hammers);
+	return 0;
+}
+
+/// Goes down, walks bent low, stops and stands up again.
+static int Crouched(const Moves& M, float Rate)
+{
+	Watch One(M, 7, Rate);
+	One.For(1, 0);
+	const auto Eyes = [&] { return One.Body.Now[M.KeyBone[Head]].P.Y; };
+	const float Tall = Eyes();
+	One.S.bCrouches = true;
+	One.For(1.5f, 0);
+	const float Still = Eyes();
+	One.For(3, 1.7f);
+	const float Goes = Eyes();
+	One.S.bCrouches = false;
+	One.For(1.5f, 0);
+	std::printf("{\"tall\": %f, \"still\": %f, \"goes\": %f, \"after\": %f, \"low\": %f, \"limbs\": %f, \"knees\": %f}\n", Tall, Still, Goes, Eyes(), One.Low, One.Limbs, One.Knees);
+	return 0;
+}
+
+/// Treads water, swims, and walks out at a bank: where the head, the hands and the feet are.
+static int Swam(const Moves& M, float Rate)
+{
+	Watch One(M, 7, Rate);
+	One.S.bSwims = true;
+	One.S.bOnGround = false;
+	const auto Bed = [](double, double Z) { return -3.f + Clamp(float(Z) - 9, 0, 6) * 0.5f; };
+	float Low = 9, High = 0, Flat = 0, Upright = 9, Quick = 0;
+	std::vector<Place> Was;
+	double Before = 0;
+	const auto Go = [&](float Seconds, float Speed, bool bSettled, bool bLies)
+	{
+		for (float T = 0; T < Seconds; T += One.S.Seconds)
+		{
+			One.S.Z += double(Speed * One.S.Seconds);
+			One.S.Y = std::max(-1.4, double(Bed(0, One.S.Z)));
+			One.S.bSwims = One.S.Y < -1.35;
+			One.S.bOnGround = !One.S.bSwims;
+			One.Body.Step(One.S, Bed);
+			const std::vector<Place>& Now = One.Body.Now;
+			const float Eyes = Now[M.KeyBone[Head]].P.Y;
+			const float Down = Eyes - std::min(Now[M.Leg[0][Foot]].P.Y, Now[M.Leg[1][Foot]].P.Y);
+			if (One.S.bSwims) { Low = std::min(Low, Eyes); High = std::max(High, Eyes); }
+			if (bSettled && T > Seconds - 1.5f) { (bLies ? Flat : Upright) = bLies ? std::max(Flat, Down) : std::min(Upright, Down); }
+			for (size_t B = 1; B < Was.size(); ++B) { Quick = std::max(Quick, (Now[B].P - Was[B].P + Vec{0, float(One.S.Y - Before), 0}).Length() / One.S.Seconds); }
+			Was = Now;
+			Before = One.S.Y;
+		}
+	};
+	Go(3, 0, true, false);
+	Go(4, 1.8f, true, true);
+	Go(4, 1.8f, false, false);
+	std::printf("{\"head_low\": %f, \"head_high\": %f, \"flat\": %f, \"upright\": %f, \"quickest\": %f, \"out\": %d}\n", Low, High, Flat, Upright, Quick, int(!One.S.bSwims));
+	return 0;
+}
+
 /// Poses 30 and 10 times a second, pictures at `Rate`: what is drawn in between slides no more than the poses do.
 static int BetweenPoses(const Moves& M, float Rate)
 {
@@ -645,6 +751,9 @@ int main(int Count, char** Args)
 	if (!std::strcmp(Args[2], "reach")) { return Reached(M, Rate); }
 	if (!std::strcmp(Args[2], "climb")) { return Climbed(M, Rate); }
 	if (!std::strcmp(Args[2], "row")) { return Rowed(M, Rate); }
+	if (!std::strcmp(Args[2], "own")) { return Owned(M, Rate); }
+	if (!std::strcmp(Args[2], "crouch")) { return Crouched(M, Rate); }
+	if (!std::strcmp(Args[2], "swim")) { return Swam(M, Rate); }
 	if (!std::strcmp(Args[2], "between")) { return BetweenPoses(M, Rate); }
 	if (!std::strcmp(Args[2], "cost")) { return Cost(M, Rate); }
 	if (std::strcmp(Args[2], "doings")) { return 0; }
