@@ -124,3 +124,11 @@ fn a_save_right_after_a_fire_was_taken_away_is_the_same_world() {
     }
     assert!(back.sections() == g.w.sections());
 }
+
+#[test]
+fn a_fire_is_no_gate() {
+    let (mut g, fire, _) = burning();
+    g.run(60 * 70);
+    assert!(g.attempt(PlayerCommand::Release { entity: fire }).is_err());
+    assert!(g.w.parcels().is_empty());
+}

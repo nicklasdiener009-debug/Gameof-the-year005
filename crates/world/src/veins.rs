@@ -118,6 +118,9 @@ impl World {
 
     /// Opens an own Flood Gate: the water takes along what it can, and the gate begins to fill anew.
     pub(crate) fn flood(&mut self, who: Who, gate: EntityId) -> Result<(), Refusal> {
+        if self.works(gate) != Some(VeinWork::Flood) {
+            return Err(Refusal::NoSuchThing {});
+        }
         let (since, _) = *self.veins.fires.get(&gate).ok_or(Refusal::NoSuchThing {})?;
         let (team, pos, vein) = self.at_vein(gate).ok_or(Refusal::NoSuchThing {})?;
         if team != who.team {
@@ -130,7 +133,9 @@ impl World {
         if 4 * held < full {
             return Err(Refusal::Busy {});
         }
-        self.may_leave_goods(who.team)?;
+        if self.raids().parts_locked(who.team) {
+            return Err(Refusal::Busy {});
+        }
         let (item, most) = self.gives(vein, VeinWork::Flood);
         let amount = (u128::from(most) * u128::from(held).pow(2) / u128::from(full).pow(2)).max(1) as u32;
         self.lay_down(team, pos, BTreeMap::from([(item, amount)]))?;
@@ -295,7 +300,7 @@ impl World {
 
     /// New goods from the land.
     fn lay_down(&mut self, team: TeamId, pos: Pos, items: BTreeMap<ItemId, u32>) -> Result<(), Refusal> {
-        if self.lies_at(team, pos).is_none() {
+        if self.lies_at(team, pos, &items).is_none() {
             self.room_for_parcel(team)?;
         }
         let goods: Vec<_> = items.iter().map(|(i, n)| (*i, *n)).collect();
@@ -304,13 +309,16 @@ impl World {
         Ok(())
     }
 
-    pub(crate) fn lies_at(&self, team: TeamId, pos: Pos) -> Option<EntityId> {
-        self.parcels.iter().find(|(_, p)| p.team == team && (p.pos.x, p.pos.z) == (pos.x, pos.z)).map(|(id, _)| *id)
+    /// The own parcel in this place, if it can take these too.
+    pub(crate) fn lies_at(&self, team: TeamId, pos: Pos, more: &BTreeMap<ItemId, u32>) -> Option<EntityId> {
+        let fits = |p: &Parcel| more.iter().all(|(i, n)| p.items.get(i).is_none_or(|m| m.checked_add(*n).is_some()));
+        let here = |p: &Parcel| p.team == team && (p.pos.x, p.pos.z) == (pos.x, pos.z) && fits(p);
+        self.parcels.iter().find(|(_, p)| here(p)).map(|(id, _)| *id)
     }
 
     /// Puts goods with what already lies in this place, or into a new parcel. There has to be room for one.
     pub(crate) fn lay_there(&mut self, team: TeamId, pos: Pos, items: BTreeMap<ItemId, u32>) {
-        if let Some(parcel) = self.lies_at(team, pos).and_then(|id| self.parcels.get_mut(&id)) {
+        if let Some(parcel) = self.lies_at(team, pos, &items).and_then(|id| self.parcels.get_mut(&id)) {
             items.into_iter().for_each(|(item, n)| *parcel.items.entry(item).or_default() += n);
         } else if let Ok((id, next)) = self.room_for_parcel(team) {
             self.next_entity = next;

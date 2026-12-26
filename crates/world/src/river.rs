@@ -7,7 +7,7 @@ use crate::World;
 use ff_api::{BuildKind, EntityId, Refusal, TeamId, VeinSign};
 use ff_base::{wire_struct, Pos, STEPS_PER_SECOND};
 use ff_building::Shape;
-use ff_content::ItemId;
+use ff_content::{Amounts, Form, ItemId};
 use ff_terrain::{river_point, river_points, RIVER_GRID_MM};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -40,24 +40,31 @@ impl World {
             return Err(Refusal::NotYours {});
         }
         self.within_grasp(who, slide)?;
-        self.may_leave_goods(who.team)?;
-        let underway = self.drifts.iter().filter(|d| d.team == team).count() as u64;
-        if underway >= self.number("drift_most", 12) {
-            return Err(Refusal::NoRoom {});
+        if self.raids().parts_locked(who.team) {
+            return Err(Refusal::Busy {});
         }
+        let underway = self.drifts.iter().filter(|d| d.team == team).count() as u64;
         let bag = &self.players.get(who.id).ok_or(Refusal::NotInGame {})?.bag;
         let logs: BTreeSet<ItemId> =
             self.content.resources.iter().filter(|r| !r.felled.is_empty()).map(|r| r.item).collect();
-        let has = logs.into_iter().map(|item| (item, bag.count(item))).find(|(_, n)| *n > 0);
-        let (item, amount) = has.ok_or(Refusal::NotEnoughItems {})?;
+        let logs: Amounts = logs.into_iter().map(|item| (item, bag.count(item))).filter(|(_, n)| *n > 0).collect();
+        if logs.is_empty() {
+            return Err(Refusal::NotEnoughItems {});
+        }
+        if underway + logs.len() as u64 > self.number("drift_most", 12) {
+            return Err(Refusal::NoRoom {});
+        }
         let (boom, to, far_mm) = self.downstream(team, pos).ok_or(Refusal::NotPossibleHere {})?;
 
-        let bag = self.bag_with(who, |bag| bag.take(&vec![(item, amount)]))?;
+        let bag = self.bag_with(who, |bag| bag.take(&logs))?;
         self.set_bag(who, bag);
         let seconds = (far_mm / self.number("drift_mm_s", 2500).max(1)).max(1);
         let there = self.step + seconds * STEPS_PER_SECOND;
-        self.drifts.push(Drift { team, slide, boom, to, item, amount, there });
-        self.tell_vein(team, slide, VeinSign::Adrift { item, amount, seconds: seconds.min(u16::MAX.into()) as u16 });
+        let seconds = seconds.min(u16::MAX.into()) as u16;
+        for (item, amount) in logs {
+            self.drifts.push(Drift { team, slide, boom, to, item, amount, there });
+            self.tell_vein(team, slide, VeinSign::Adrift { item, amount, seconds });
+        }
         Ok(())
     }
 
@@ -79,7 +86,8 @@ impl World {
 
     fn may_reach(&self, d: &Drift) -> bool {
         !self.raids().parts_locked(d.team)
-            && (self.lies_at(d.team, d.to).is_some() || self.room_for_parcel(d.team).is_ok())
+            && (self.lies_at(d.team, d.to, &BTreeMap::from([(d.item, d.amount)])).is_some()
+                || self.room_for_parcel(d.team).is_ok())
     }
 
     /// Everything that is on its way in the rivers.
@@ -88,7 +96,10 @@ impl World {
     }
 
     pub(crate) fn drifts_fit(&self) -> bool {
-        self.drifts.iter().all(|d| d.amount > 0 && self.progress.team(d.team).is_some())
+        let solid = |item| self.content.item(item).is_some_and(|i| i.form == Form::Solid);
+        let latest = self.step.saturating_add(24 * 3600 * STEPS_PER_SECOND);
+        let fits = |d: &Drift| d.amount > 0 && solid(d.item) && d.there <= latest;
+        self.drifts.iter().all(|d| fits(d) && self.progress.team(d.team).is_some())
     }
 
     fn stands_as(&self, entity: EntityId, name: &str) -> Option<(TeamId, Pos)> {

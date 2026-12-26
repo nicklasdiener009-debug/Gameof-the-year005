@@ -763,6 +763,10 @@ fn used(
             return (Use::Take, Some(PlayerCommand::Take { entity, item, amount }));
         }
         let built = view.building.get(entity);
+        if view.progress.raid.raided && built.is_some_and(|b| mends(view, &b.shape, entity)) {
+            let repair = PlayerCommand::Repair { structure: entity };
+            return (if reach { Use::Repair } else { Use::Nothing }, Some(repair));
+        }
         let fire = |k: &BuildKind| ff_terrain::VeinWork::of(&view.content, k) == Some(ff_terrain::VeinWork::Fire);
         if built.is_some_and(|b| matches!(&b.shape, Shape::Block { kind, .. } if fire(kind))) {
             let quench = PlayerCommand::Quench { fire: entity };
@@ -780,10 +784,6 @@ fn used(
         if let Some(opened) = opened {
             let release = PlayerCommand::Release { entity };
             return (if reach { opened } else { Use::Nothing }, Some(release));
-        }
-        if view.progress.raid.raided && built.is_some_and(|b| mends(view, &b.shape, entity)) {
-            let repair = PlayerCommand::Repair { structure: entity };
-            return (if reach { Use::Repair } else { Use::Nothing }, Some(repair));
         }
         let opens = view.building.get(entity).is_some_and(|b| match b.shape {
             Shape::Block { kind: BuildKind::Machine { .. }, .. } => true,
