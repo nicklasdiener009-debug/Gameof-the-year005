@@ -1,5 +1,9 @@
 #include "FFPlayerController.h"
 
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "UnrealClient.h"
+
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/Engine.h"
@@ -325,9 +329,73 @@ void AFFPlayerController::Act(const FFFWish& Wish, double Seconds)
 	}
 }
 
+void AFFPlayerController::SetPhoto(bool bOn)
+{
+	if (bOn == (Photo != nullptr) || !PlayerCameraManager)
+	{
+		return;
+	}
+	if (bOn)
+	{
+		PhotoStart = PlayerCameraManager->GetCameraLocation();
+		Photo = GetWorld()->SpawnActor<ACameraActor>(PhotoStart, PlayerCameraManager->GetCameraRotation());
+		if (!Photo)
+		{
+			return;
+		}
+		Photo->GetCameraComponent()->SetFieldOfView(PlayerCameraManager->GetFOVAngle());
+		Photo->GetCameraComponent()->SetConstraintAspectRatio(false);
+		BeforePhoto = GetViewTarget();
+		SetViewTarget(Photo);
+	}
+	else
+	{
+		SetViewTarget(BeforePhoto ? BeforePhoto.Get() : GetPawn());
+		Photo->Destroy();
+		Photo = nullptr;
+	}
+	OnPhoto.Broadcast(bOn);
+}
+
+void AFFPlayerController::FlyPhoto(const FFFWish& Wish, double Seconds)
+{
+	// Far enough for a good picture, too near to spy on others.
+	constexpr double Reach = 3000.0, Speed = 700.0;
+	FRotator Look = Photo->GetActorRotation();
+	Look.Yaw += Wish.TurnRight;
+	Look.Pitch = FMath::Clamp(Look.Pitch + Wish.TurnUp, -85.0, 85.0);
+	const double Rise = double(IsInputKeyDown(FFKeys::Of(TEXT("jump"))) || IsInputKeyDown(EKeys::Gamepad_FaceButton_Bottom))
+		- double(IsInputKeyDown(EKeys::LeftControl) || IsInputKeyDown(EKeys::Gamepad_FaceButton_Right));
+	const FVector Way = Look.Vector() * Wish.Forward + FRotationMatrix(Look).GetUnitAxis(EAxis::Y) * Wish.Right
+		+ FVector::UpVector * Rise;
+	const FVector To = Photo->GetActorLocation() + Way * Speed * (Wish.bSprint ? 2.0 : 1.0) * Seconds;
+	Photo->SetActorLocationAndRotation(PhotoStart + (To - PhotoStart).GetClampedToMaxSize(Reach), Look);
+	if (WasInputKeyJustPressed(EKeys::LeftMouseButton) || WasInputKeyJustPressed(EKeys::Gamepad_RightTrigger))
+	{
+		FScreenshotRequest::RequestScreenshot(false);
+	}
+}
+
 void AFFPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
+	if (bInControl && !Held && !bWalking && !bWatching && !bActing
+		&& (WasInputKeyJustPressed(FFKeys::Of(TEXT("photo"))) || (Photo && WasInputKeyJustPressed(EKeys::Escape))))
+	{
+		SetPhoto(Photo == nullptr);
+		return;
+	}
+	if (Photo)
+	{
+		FlyPhoto(FromKeys(), DeltaTime);
+		// An empty wish, or the body would go on as last told.
+		Act(FFFWish(), DeltaTime);
+		if (UFFLinkSubsystem* Still = Link())
+		{
+			Still->Advance(DeltaTime);
+		}
+		return;
+	}
 	FFFWish Wish;
 	if (!bWalking && !bWatching)
 	{

@@ -210,6 +210,14 @@ bool AFFMenus::IsOpen() const
 	return Widget && Widget->IsOpen();
 }
 
+void AFFMenus::SetHidden(bool bHidden)
+{
+	if (Widget)
+	{
+		Widget->SetVisibility(bHidden ? EVisibility::Hidden : EVisibility::Visible);
+	}
+}
+
 void AFFMenus::Refuse(const FString& Why)
 {
 	if (Widget)

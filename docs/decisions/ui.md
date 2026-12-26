@@ -67,3 +67,5 @@ Made by the UI area. None of these is a decision of the person.
 2026-12-26: The recipe book is a third tab of the planner, not a page of its own, so the bar beside every page gets no new entry. It lists every item, also those not unlocked yet, and marks their recipes.
 
 2026-12-26: Menus have one look: a rounded brass-rimmed plate with a gear quarter in each corner, arched slots, warm gradients. There is no bar leading from page to page; each page opens alone with its own key. The bag is two plates, what one carries and what one can make. The pictures of models are trimmed, warmed and given a shadow when loaded, so new renders match without being redrawn.
+
+2026-12-26: Achievements are counted from what never goes back down, so nothing is saved for them. Up-time and the force graph are kept by the menus while the game runs, of what is in sight. Photo mode flies at most 30 m from the body, so it is no way to spy.

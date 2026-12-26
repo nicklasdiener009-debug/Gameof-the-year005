@@ -84,5 +84,6 @@
 	"settings.colours.0": "Off",
 	"settings.colours.1": "Weak green",
 	"settings.colours.2": "Weak red",
-	"settings.colours.3": "Weak blue"
+	"settings.colours.3": "Weak blue",
+	"settings.key.photo": "Photo mode (click to take one)"
 }
