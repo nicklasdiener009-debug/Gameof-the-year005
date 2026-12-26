@@ -21,6 +21,7 @@ namespace
 			{TEXT("bag"), EKeys::Tab, TEXT("bag")},
 			{TEXT("map"), EKeys::M, TEXT("map")},
 			{TEXT("chat"), EKeys::Enter, TEXT("chat")},
+			{TEXT("talk"), EKeys::LeftAlt},
 			{TEXT("ping"), EKeys::Q, TEXT("ping")},
 			{TEXT("gestures"), EKeys::I, TEXT("gestures")},
 			{TEXT("planner"), EKeys::P, TEXT("planner")},

@@ -26,6 +26,7 @@ mod run;
 mod say;
 mod server;
 mod talk;
+mod voice;
 
 pub use game::{Entry, Game};
 pub use owner::{Owner, Person, Wish};

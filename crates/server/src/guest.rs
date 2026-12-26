@@ -176,6 +176,7 @@ pub struct Guest {
     party_told: Option<ServerMessage>,
     round_told: Option<ServerMessage>,
     pub moves: MoveInbox,
+    pub voice: crate::voice::Voice,
     /// Each with the step at which it came.
     waiting: VecDeque<(u64, Numbered)>,
     /// The number of the last command that came in.
@@ -464,6 +465,7 @@ impl Guest {
             party_told: None,
             round_told: None,
             moves: MoveInbox::default(),
+            voice: Default::default(),
             waiting: VecDeque::new(),
             allowance: 0,
             answers: vec![],

@@ -47,6 +47,7 @@ commands (`crates/api`), in fixed steps.
 | Factory simulation | `crates/factory/src/` (slow reference for tests: `tests/common/slow.rs`) |
 | Own world, invitations, joining from the menu | `crates/client-lib/src/lobby.rs`, `crates/screens/src/start.rs` (the invitation), `crates/client-core/src/online.rs` (`Address`) |
 | Friends while the world runs: who may come in, sending out, the router | `crates/server/src/owner.rs`, `crates/client-lib/src/host.rs`, `router.rs`, page `crates/menus/src/screens/friends.rs`; tests `crates/server/tests/owner.rs`, `crates/client-lib/tests/lobby.rs` |
+| Voices of players and gestures | `crates/voice` (sound to pieces and back), `crates/server/src/voice.rs` (who hears whom), `crates/client-lib/src/sound/voices.rs`, `crates/sound/src/lanes.rs`, `unreal/Source/FFSound/Private/FFMicrophone.cpp`, `crates/protocol/src/doing.rs` (gestures) |
 | Lobby: matching across worlds, `ff-lobby` program | `crates/lobby/src/` (messages `crates/protocol/src/lobby.rs`) |
 | Raids between two servers, the server's side | `crates/server/src/abroad.rs`, `matchmaking.rs`; test `crates/server/tests/other_worlds.rs` |
 | Messages and their version | `crates/protocol/src/` |

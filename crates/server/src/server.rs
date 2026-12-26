@@ -658,7 +658,9 @@ impl Server {
             Some(Client::Known { since, asked }) => Some((*since, *asked)),
             Some(Client::Waiting(_)) => {
                 return match ClientMessage::decode(channel, bytes) {
-                    Ok(ClientMessage::Moves { .. } | ClientMessage::Swings { .. }) => Ok(()),
+                    Ok(ClientMessage::Moves { .. } | ClientMessage::Swings { .. } | ClientMessage::Voice { .. }) => {
+                        Ok(())
+                    }
                     Ok(ClientMessage::Ping { id: ping }) => {
                         self.pong(id, ping);
                         Ok(())
@@ -684,7 +686,7 @@ impl Server {
                 }
                 ClientMessage::Hello { name, team, token, run, code } => self.hello(id, name, team, &token, run, &code),
                 // The lossy ones may overtake the first message.
-                ClientMessage::Moves { .. } | ClientMessage::Swings { .. } => Ok(()),
+                ClientMessage::Moves { .. } | ClientMessage::Swings { .. } | ClientMessage::Voice { .. } => Ok(()),
                 ClientMessage::Ping { id: ping } => {
                     self.pong(id, ping);
                     Ok(())
@@ -741,6 +743,8 @@ impl Server {
                     self.tell_team(team, Some(at), &pointed);
                 }
             }
+            ClientMessage::Voice { number, sound } => self.speaks(id, number, &sound, now),
+            ClientMessage::Hears { team, others } => guest.voice.hears(team, others),
             ClientMessage::Emote { kind } => {
                 let now = place.game.step();
                 let gesture = kind.checked_sub(1).and_then(|n| EMOTES.get(usize::from(n))).copied();

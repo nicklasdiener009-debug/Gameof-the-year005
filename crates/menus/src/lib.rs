@@ -277,7 +277,7 @@ const COMES_UP: f64 = 0.14;
 pub struct Menus {
     pub play: Play,
     /// What the player can set, with its value now: "view" (degrees from left to right), "mouse",
-    /// "camera", "sound", "machines", "people", "around", "interface", "music" (percent), "upside_down" and "fullscreen" (true or false), "quality" (-1 as delivered, 0 to 2), and "text": the size
+    /// "camera", "sound", "machines", "people", "around", "interface", "music", "voices" (percent), "voice_others", "upside_down" and "fullscreen" (true or false), "quality" (-1 as delivered, 0 to 2), and "text": the size
     /// of all menus in percent, which is carried out here. The page shows only what is here.
     pub settings: serde_json::Map<String, Value>,
     names: BTreeMap<String, String>,
@@ -307,6 +307,8 @@ pub struct Menus {
     notebook: Notebook,
     map: Map,
     chat: Chat,
+    /// Who spoke lately.
+    near: Value,
     /// The player pointed; told with the next frame.
     pointing: bool,
     planner: Planner,
@@ -381,6 +383,7 @@ impl Menus {
             notebook: Notebook::default(),
             map: Map::default(),
             chat: Chat::default(),
+            near: Value::Null,
             pointing: false,
             later: vec![],
             planner: Planner::default(),
@@ -602,6 +605,7 @@ impl Menus {
         // Every picture, or the signs would lag behind the look.
         if self.open.is_none() {
             self.hud.sights = door.ask(&json!({"ask": "sights"}));
+            self.hud.voices = door.ask(&json!({"ask": "voices"}));
         }
         let mut input = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(size[0] as f32, size[1] as f32) / pixels)),
@@ -663,7 +667,7 @@ impl Menus {
             Some(Screen::RaidReport) => self.report.refresh(door),
             Some(Screen::WallStore(_)) => self.wall_store.refresh(door),
             Some(Screen::Start) => self.start.refresh(door),
-            Some(Screen::Gestures) => {}
+            Some(Screen::Gestures) => self.near = door.ask(&json!({"ask": "talk"})),
             None => self.hud.refresh(door, &self.planner.followed, self.now),
         }
     }
@@ -696,7 +700,7 @@ impl Menus {
             Some(Screen::Notebook) => self.notebook.show(ui, &self.kit),
             Some(Screen::Map) => self.map.show(ui, &self.kit),
             Some(Screen::Chat) => self.chat.show(ui, &self.kit),
-            Some(Screen::Gestures) => screens::gestures::show(ui, &self.kit),
+            Some(Screen::Gestures) => screens::gestures::show(ui, &self.kit, &self.near),
             Some(Screen::Planner) => self.planner.show(ui, &self.kit),
             Some(Screen::Blueprints) => self.blueprints.show(ui, &self.kit, &self.play.keys),
             Some(Screen::Raid) => self.raid.show(ui, &self.kit),

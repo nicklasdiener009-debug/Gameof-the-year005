@@ -408,3 +408,67 @@ fn a_gesture_shows_to_all_around() {
         .collect();
     assert!(began.len() < 10, "{began:?}");
 }
+
+/// Says 40 ms, and gives back how many of the others' ears got it a moment later.
+fn says(s: &mut Stage, who: usize, number: u16) -> Vec<usize> {
+    s.players.iter_mut().for_each(|p| drop(p.client.voices()));
+    assert!(s.players[who].client.speak(number, vec![7; 80]));
+    s.run(30);
+    let me = s.players[who].client.player().unwrap();
+    let mut got = vec![];
+    for (n, p) in s.players.iter_mut().enumerate() {
+        for piece in p.client.voices() {
+            assert_eq!((piece.player, piece.here, piece.number, piece.sound.len()), (me, true, number, 80));
+            got.push(n);
+        }
+    }
+    got
+}
+
+/// The own team hears everybody, others only who is near, and only if both let others in.
+#[test]
+fn voices_reach_those_who_want_them() {
+    let mut s = Stage::with("voices", FAST, slow_content()).on_the_clock();
+    let (ada, bob, eve) = (s.join("Ada", 0), s.join("Bob", 0), s.join("Eve", 1));
+    s.run(60);
+    assert_eq!(says(&mut s, ada, 1), [bob]);
+    let heard = &s.players[bob].client.speakers()[0];
+    assert!((heard.name.as_str(), heard.mate, heard.here) == ("Ada", true, true));
+
+    // One side alone is not enough, whichever it is.
+    s.players[eve].client.hears(true, true);
+    s.run(30);
+    assert_eq!(says(&mut s, ada, 2), [bob]);
+    assert_eq!(says(&mut s, eve, 1), [0; 0]);
+    s.players[ada].client.hears(true, true);
+    s.run(30);
+    let near = |s: &Stage| {
+        sees(s, ada, eve).is_some_and(|e| {
+            let me = s.players[ada].client.me().feet;
+            (e.feet[0] - me[0]).hypot(e.feet[2] - me[2]) < 39_000.0
+        })
+    };
+    assert_eq!(says(&mut s, ada, 3), [bob], "too far away");
+    go(&mut s, ada, 95_000);
+    assert!(near(&s));
+    assert_eq!(says(&mut s, ada, 4), [bob, eve]);
+    assert_eq!(says(&mut s, eve, 2), [ada], "Bob lets nobody else in");
+    s.players[bob].client.hears(false, false);
+    s.run(30);
+    assert_eq!(says(&mut s, ada, 5), [eve]);
+    s.players[ada].client.mute("Eve", true);
+    assert_eq!(says(&mut s, eve, 3), [0; 0]);
+
+    s.players[bob].client.hears(true, false);
+    s.players[ada].client.hears(true, false);
+    s.run(30);
+    assert_eq!(says(&mut s, ada, 6), [bob]);
+
+    // Somebody whose program sends far too much says no more than others.
+    for n in 0..400 {
+        s.players[ada].client.speak(100 + n, vec![7; 160]);
+    }
+    s.run(60);
+    let got = s.players[bob].client.voices().len();
+    assert!((20..=60).contains(&got), "{got}");
+}

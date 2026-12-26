@@ -11,6 +11,8 @@ pub const LAST_MOVES: usize = 6;
 const LONGEST_TOKEN: usize = 512;
 /// No line of chat is longer.
 pub const MOST_SAID_BYTES: usize = 480;
+/// Nor is 40 ms of a voice larger.
+pub const MOST_VOICE_BYTES: usize = 160;
 
 /// In `Hello`: the team that the join code belongs to, or without a code one that nobody has founded.
 pub const ANY_TEAM: TeamId = TeamId(u16::MAX - 1);
@@ -57,6 +59,12 @@ messages! {
         /// A gesture for all who see this player: one of `EMOTES`, counted from 1. 0 ends it. It is no
         /// part of the world, as `Say`.
         12 Emote { kind: u8 } Reliable 8;
+        /// 40 ms of what this player says, as Opus. `number` goes up by one with each and starts again after
+        /// the largest. Empty: they stop talking for now. The server passes it on and never looks into it.
+        13 Voice { number: u16, sound: Vec<u8> } Lossy 192;
+        /// Whose voices the server shall send: of the own team, wherever they are, and of others nearby.
+        /// Whoever lets no others in isn't heard by them either. Until it comes: only the own team.
+        14 Hears { team: bool, others: bool } Reliable 8;
     }
 }
 
@@ -148,12 +156,14 @@ impl ClientMessage {
                     && list.iter().all(Swing::possible)
             }
             Self::Say { text } => !text.is_empty() && text.len() <= MOST_SAID_BYTES,
+            Self::Voice { sound, .. } => sound.len() <= crate::MOST_VOICE_BYTES,
             Self::Emote { kind } => usize::from(*kind) <= crate::EMOTES.len(),
             Self::RequestSite { .. }
             | Self::Ping { .. }
             | Self::Point { .. }
             | Self::Bye {}
             | Self::Ask {}
+            | Self::Hears { .. }
             | Self::Ready { .. } => true,
         }
     }

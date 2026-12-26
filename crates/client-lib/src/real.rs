@@ -12,8 +12,8 @@ use crate::village;
 use ff_api::{Barter, BuildKind, EntityId, Filter, PlayerCommand, PlayerId, Refusal, RouteStop, SiteId, Stack};
 use ff_client_core::carts::{yard_kind, YARDS};
 use ff_client_core::{
-    BuiltKind, Client, MachineState, MachineView, MarkSeen, Parting as End, Said, Shape, State, BUILT_SQUARE_M,
-    STRENGTHS,
+    BuiltKind, Client, MachineState, MachineView, MarkSeen, Parting as End, Said, Shape, Speaker, State,
+    BUILT_SQUARE_M, STRENGTHS,
 };
 use ff_content::{
     Condition, Content, Form, ItemId, Machine, MachineId, MachineKind, SlotPart, Source, StructureId, TransportKind,
@@ -72,6 +72,9 @@ impl Door for Real<'_> {
         }
         if question["ask"] == "talk" {
             return talk(self.client);
+        }
+        if question["ask"] == "voices" {
+            return speaks(self.client);
         }
         if question["ask"] == "sights" {
             return sights(self.client);
@@ -183,6 +186,10 @@ impl Door for Real<'_> {
             Some("emote") => {
                 let kind = wish["kind"].as_u64().and_then(|n| u8::try_from(n).ok());
                 Some(kind.is_some_and(|kind| self.client.emote(kind)))
+            }
+            Some("mute") => {
+                self.client.mute(wish["name"].as_str().unwrap_or_default(), wish["yes"] == true);
+                Some(true)
             }
             _ => None,
         };
@@ -392,13 +399,33 @@ fn as_host(client: &Client, wish: &Value) -> Option<Result<(), &'static str>> {
     Some(Ok(()))
 }
 
-/// The lines of chat of the team. Their words are data from other computers.
+/// The lines of chat of the team, and who spoke lately. Their words are data from other computers.
 fn talk(client: &Client) -> Value {
     let line = |l: &Said| {
         let (name, text) = (clean(&l.name, LONGEST_NAME), clean(&l.text, LONGEST_TEXT));
         json!({"name": name, "text": text, "age": l.age_us / 1_000_000})
     };
-    json!({"lines": client.said().iter().map(line).collect::<Vec<_>>()})
+    // `name` as it came, so that muting it finds them again.
+    let speaker = |s: &Speaker| {
+        let shown = clean(&s.name, LONGEST_NAME);
+        json!({"name": s.name, "shown": shown, "mate": s.mate, "muted": client.is_muted(&s.name)})
+    };
+    let speakers = client.speakers().iter().filter(|s| !s.name.is_empty()).map(speaker).collect::<Vec<_>>();
+    json!({"lines": client.said().iter().map(line).collect::<Vec<_>>(), "speakers": speakers})
+}
+
+/// Who speaks right now, the player first.
+fn speaks(client: &Client) -> Value {
+    let own = match () {
+        () if client.is_microphone_deaf() => json!("deaf"),
+        () if client.speaks() => json!("yes"),
+        () => Value::Null,
+    };
+    let mut who: Vec<_> = client.speakers().iter().filter(|s| s.speaks() && !s.name.is_empty()).collect();
+    // In the order of their names, or they would change places all the time.
+    who.sort_by_key(|s| (!s.mate, &s.name));
+    let who = who.iter().map(|s| json!({"name": clean(&s.name, LONGEST_NAME), "mate": s.mate}));
+    json!({"own": own, "who": who.collect::<Vec<_>>()})
 }
 
 /// The eye and the look in metres, and what of the team shows in the world: marks and

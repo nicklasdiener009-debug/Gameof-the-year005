@@ -284,10 +284,11 @@ fn main() {
     ]
     .map(|(a, k)| (a.to_owned(), k.to_owned()))
     .into();
-    for (what, to) in [("view", 94), ("mouse", 100), ("camera", 60), ("sound", 80), ("machines", 60)] {
+    for (what, to) in [("view", 94), ("mouse", 100), ("camera", 60), ("sound", 80), ("machines", 60), ("voices", 90)] {
         menus.settings.insert(what.into(), to.into());
     }
     menus.settings.insert("upside_down".into(), true.into());
+    menus.settings.insert("voice_others".into(), false.into());
     menus.settings.insert("quality".into(), (-1).into());
     menus.settings.insert("fullscreen".into(), true.into());
     menus.settings.insert("text".into(), option("text=").map_or(100.0, |n| n.parse().expect("a percentage")).into());

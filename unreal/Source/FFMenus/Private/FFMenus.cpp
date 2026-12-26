@@ -35,6 +35,8 @@ namespace
 		const TCHAR* Variable;
 		double Usual = 100.0;
 		double Scale = 0.01;
+		/// The page has a tick for it, not a number.
+		bool bTick = false;
 	};
 	constexpr FOwn Owns[] = {
 		{TEXT("sound"), 0.0, 100.0, TEXT("ff.Volume")},
@@ -43,6 +45,8 @@ namespace
 		{TEXT("around"), 0.0, 100.0, TEXT("ff.VolumeAround")},
 		{TEXT("interface"), 0.0, 100.0, TEXT("ff.VolumeInterface")},
 		{TEXT("music"), 0.0, 100.0, TEXT("ff.VolumeMusic")},
+		{TEXT("voices"), 0.0, 100.0, TEXT("ff.VolumeVoices")},
+		{TEXT("voice_others"), 0.0, 1.0, TEXT("ff.VoiceOthers"), 0.0, 1.0, true},
 		// The library draws all menus in this size.
 		{TEXT("text"), 80.0, 115.0, nullptr},
 		// -1 leaves the picture as the game came.
@@ -212,9 +216,17 @@ void AFFMenus::SetSettings(const FFFMenusSettings& New)
 	{
 		Values->SetBoolField(TEXT("upside_down"), *Settings.UpsideDown);
 	}
-	for (const TPair<FString, double>& One : Own)
+	for (const FOwn& One : Owns)
 	{
-		Values->SetNumberField(One.Key, One.Value);
+		const double* Value = Own.Find(One.Name);
+		if (Value && One.bTick)
+		{
+			Values->SetBoolField(One.Name, *Value != 0.0);
+		}
+		else if (Value)
+		{
+			Values->SetNumberField(One.Name, *Value);
+		}
 	}
 	// The editor's window is not the game's to change.
 	if (const UGameUserSettings* Screen = GIsEditor ? nullptr : UGameUserSettings::GetGameUserSettings())
@@ -314,6 +326,8 @@ void AFFMenus::Hear(const FString& News)
 	}
 	double Number = 0.0;
 	bool bYes = false;
+	// A tick comes as yes or no.
+	const bool bTick = Said->HasTypedField<EJson::Boolean>(TEXT("to")) && Said->TryGetBoolField(TEXT("to"), bYes);
 	if (What == TEXT("upside_down") && Said->TryGetBoolField(TEXT("to"), bYes))
 	{
 		Settings.UpsideDown = bYes;
@@ -328,8 +342,9 @@ void AFFMenus::Hear(const FString& News)
 		}
 		return;
 	}
-	else if (Said->TryGetNumberField(TEXT("to"), Number))
+	else if (bTick || Said->TryGetNumberField(TEXT("to"), Number))
 	{
+		Number = bTick ? double(bYes) : Number;
 		for (const FOwn& One : Owns)
 		{
 			if (What == One.Name)

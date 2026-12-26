@@ -384,6 +384,7 @@ pub struct View {
     pub mates: Vec<Mate>,
     pub team_map: TeamMap,
     pub talk: Talk,
+    pub voices: crate::voices::Voices,
     /// What the player heals a wound with now, on which part, and the step at which it works.
     pub treating: Option<(ItemId, u8, u64)>,
     /// Lets others into the team. Empty before the server has let us in, and without one.
@@ -456,6 +457,7 @@ impl View {
             mates: vec![],
             team_map: TeamMap::default(),
             talk: Talk::default(),
+            voices: Default::default(),
             treating: None,
             join_code: JoinCode::default(),
             places: vec![],
