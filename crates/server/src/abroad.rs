@@ -18,7 +18,7 @@ use ff_base::Wire;
 use ff_net::{Channel, Connection, ConnectionId, Event, Fingerprint, Limits};
 use ff_protocol::{
     End, LedgerAnswer, LedgerNo, LedgerRequest, LineState, LobbyAnswer, LobbyRequest, NamedGoods, ServerMessage, Token,
-    Visitor,
+    Visitor, LONGEST_ADDRESS, MOST_PLACES,
 };
 use ff_raids::{RaidId, Side};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -77,7 +77,7 @@ impl Asked {
 pub(crate) struct Abroad {
     key: [u8; 32],
     lobby: (SocketAddr, Fingerprint),
-    /// Of this server, as the lobby gives it to the other one.
+    /// Of this server, as it listens.
     address: String,
     line: Option<Connection>,
     retry: Instant,
@@ -109,6 +109,19 @@ fn key(folder: &Path) -> Result<[u8; 32], String> {
         }
         Err(e) => Err(wrong(e)),
     }
+}
+
+/// What the lobby gives to the other server: where players find this one, as many places as fit.
+fn found_at(places: &[String], own: &str) -> String {
+    let (listens, fingerprint) = own.split_once('#').unwrap_or((own, ""));
+    let mut all = String::new();
+    for place in places.iter().take(MOST_PLACES) {
+        if all.len() + place.len() + fingerprint.len() + 2 <= LONGEST_ADDRESS {
+            all += if all.is_empty() { "" } else { "," };
+            all += place;
+        }
+    }
+    format!("{}#{fingerprint}", if all.is_empty() { listens } else { &all })
 }
 
 impl Abroad {
@@ -214,7 +227,8 @@ impl Server {
         let now = (self.options.clock)().as_secs();
         if a.due((1, None), Duration::ZERO) {
             let bound = self.home.game.world.bound_for_raids();
-            if let Some(request) = a.matching.ask(now, bound, self.opening.content, &a.address) {
+            let address = found_at(&self.places, &a.address);
+            if let Some(request) = a.matching.ask(now, bound, self.opening.content, &address) {
                 a.ask(Asked::Match, &request);
             }
         }
@@ -555,6 +569,17 @@ mod tests {
     use super::*;
     use crate::server::Options;
     use ff_protocol::Line;
+
+    #[test]
+    fn raiders_are_sent_where_the_server_is_found() {
+        let own = format!("0.0.0.0:7000#{}", "a".repeat(64));
+        assert_eq!(found_at(&[], &own), own);
+        let two = ["play.example.org:7000".to_string(), "192.0.2.1:7000".into()];
+        assert_eq!(found_at(&two, &own), format!("play.example.org:7000,192.0.2.1:7000#{}", "a".repeat(64)));
+        let long = ["b".repeat(150) + ":1", "c".repeat(100) + ":1", "d:1".into()];
+        let all = found_at(&long, &own);
+        assert!(all.len() <= LONGEST_ADDRESS && all.contains(",d:1#") && !all.contains('c'));
+    }
 
     /// A visitor whose trip is over could come in with the same ticket and the same goods until the
     /// lobby sent its next list.

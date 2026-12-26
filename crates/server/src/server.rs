@@ -80,6 +80,9 @@ pub struct Options {
     /// `ADDRESS#FINGERPRINT` of the lobby, which finds raids with other worlds and keeps
     /// the ledger of the trips there. Without one, the teams here raid each other.
     pub lobby: Option<String>,
+    /// Each `host:port` where players find this server from outside: for raiders of other worlds, and
+    /// for the lists of its own players. Empty: only at `listen`.
+    pub found_at: Vec<String>,
     /// The time since 1970. Tests bring their own.
     pub clock: fn() -> Duration,
     pub limits: Limits,
@@ -105,6 +108,7 @@ impl Default for Options {
             shut: false,
             round_maps: vec![],
             lobby: None,
+            found_at: vec![],
             clock: hours::clock,
             limits: Limits::server(),
         }
@@ -249,8 +253,8 @@ impl Server {
             fingerprint: identity.fingerprint(),
             shut: options.shut,
             leaves_at: None,
-            places: vec![],
-            way: 0,
+            places: options.found_at.clone(),
+            way: options.found_at.len().min(1) as u64,
             options,
             breakdowns: (0, 0),
             bytes_out: 0,

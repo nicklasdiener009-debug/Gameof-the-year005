@@ -97,6 +97,5 @@ requests.
 
 Remove a line when it is fixed. These were seen in reviews and have not been rechecked since 2026-12-22.
 
-- Raids: if the computer's clock is set back just after a full hour, that hour may be told again.
 - Saves made before speed and sorters no longer load and are reported as damaged (there are no players' saves yet).
 - Factory: priority mergers are accepted by the content and work as plain mergers.

@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 const USE: &str = "\
 ff-server run --world DIR [--new SEED] [--listen ADDR] [--content DIR] [--map FILE]
-              [--round-map FILE]... [--lobby ADDR#FP] [--ticks N] [--speed real|max] [--metrics FILE] [--hash-every TICKS]
+              [--round-map FILE]... [--lobby ADDR#FP] [--found-at HOST:PORT[,HOST:PORT]...] [--ticks N] [--speed real|max] [--metrics FILE] [--hash-every TICKS]
               [--save-every TICKS] [--name NAME] [--open-teams] [--one-team] [--accept-difference]
               [--accept-other-build] [--recover-to STEP|damage]
 ff-server replay SAVE LOG [--until STEP] [--content DIR] [--map FILE]
@@ -30,7 +30,8 @@ Give --round-map FILE once per destination. Players need the same packs.
 The world folder holds the rounds and the ledger of the trips.
 With --lobby ADDRESS#FINGERPRINT (an ff-lobby) the raid hour matches teams of different
 worlds, and raiders cross to the other server. The second line this prints is the world's
-line for the `worlds` file of the lobby.
+line for the `worlds` file of the lobby. Raiders of other worlds come to --found-at: the address of
+this server as seen from outside, if it is not the one it listens on.
 With --one-team nobody can found a second one.
 With --open-teams everybody may join every team: for tests, bots and playing at home.
 
@@ -127,6 +128,7 @@ fn serve(words: &[String]) -> Done {
         "map",
         "round-map",
         "lobby",
+        "found-at",
         "ticks",
         "speed",
         "metrics",
@@ -148,6 +150,18 @@ fn serve(words: &[String]) -> Done {
     options.save_every_steps = ticks("save-every")?.unwrap_or(options.save_every_steps).max(1);
     options.name = words.get("name")?.unwrap_or_default();
     options.lobby = words.options.get("lobby").cloned();
+    if let Some(places) = words.options.get("found-at") {
+        options.found_at = places.split(',').map(str::to_owned).collect();
+        let good =
+            |p: &String| p.rsplit_once(':').is_some_and(|(host, port)| !host.is_empty() && port.parse::<u16>().is_ok());
+        if !options.found_at.iter().all(good) || options.found_at.len() > ff_protocol::MOST_PLACES || places.len() > 180
+        {
+            return Err(wrong_use("--found-at needs up to 8 HOST:PORT, together at most 180 letters"));
+        }
+    }
+    if options.lobby.is_some() && options.found_at.is_empty() && !is_reachable(options.listen.ip()) {
+        say("raiders of other worlds can't find this server: --found-at is missing");
+    }
     options.open_teams = words.options.contains_key("open-teams");
     options.one_team = words.options.contains_key("one-team");
     options.accept_difference = words.options.contains_key("accept-difference");
@@ -180,6 +194,11 @@ fn serve(words: &[String]) -> Done {
     }
     said();
     ran
+}
+
+/// Can other computers use this address as it is?
+fn is_reachable(ip: std::net::IpAddr) -> bool {
+    !ip.is_unspecified() && !ip.is_loopback()
 }
 
 /// The commit, if whoever built this program gave it in FF_BUILD.
