@@ -180,6 +180,10 @@ impl Door for Real<'_> {
         let talked = match wish["do"].as_str() {
             Some("say") => Some(self.client.say(wish["text"].as_str().unwrap_or_default())),
             Some("point") => Some(self.client.point()),
+            Some("emote") => {
+                let kind = wish["kind"].as_u64().and_then(|n| u8::try_from(n).ok());
+                Some(kind.is_some_and(|kind| self.client.emote(kind)))
+            }
             _ => None,
         };
         if let Some(told) = talked {

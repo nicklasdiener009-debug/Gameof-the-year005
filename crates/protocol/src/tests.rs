@@ -51,6 +51,7 @@ fn client_messages() -> Vec<(ClientMessage, Channel, Vec<u8>)> {
         (Ready { yes: true, map: StateHash([7; 16]) }, Reliable, [vec![9, 1], vec![7; 16]].concat()),
         (Say { text: "hi".into() }, Reliable, vec![10, 2, 104, 105]),
         (Point { pos: Pos::new(1, -1, 2) }, Reliable, vec![11, 2, 1, 4]),
+        (Emote { kind: 8 }, Reliable, vec![12, 8]),
     ]
 }
 

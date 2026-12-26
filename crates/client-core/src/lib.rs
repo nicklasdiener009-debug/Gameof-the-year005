@@ -794,6 +794,11 @@ impl Client {
         self.tell(&ClientMessage::Point { pos })
     }
 
+    /// Shows a gesture to all around: one of `EMOTES`, counted from 1, or 0 to end it.
+    pub fn emote(&mut self, kind: u8) -> bool {
+        self.tell(&ClientMessage::Emote { kind })
+    }
+
     fn tell(&mut self, message: &ClientMessage) -> bool {
         let Source::Online(online) = &mut self.source else { return false };
         let fits = message.encode().is_ok();

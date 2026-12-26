@@ -346,3 +346,65 @@ fn a_replay_gives_the_same_world() {
     drop(recovered);
     s.start(Options::default());
 }
+
+/// Everybody near sees a gesture, of the own team or not. Work goes first, walking ends a dance but no waving, and nobody
+/// can send them without end.
+#[test]
+fn a_gesture_shows_to_all_around() {
+    let mut s = Stage::with("gestures", FAST, slow_content()).on_the_clock();
+    let (ada, bob, eve) = (s.join("Ada", 0), s.join("Bob", 0), s.join("Eve", 1));
+    s.conjure(ada, &["plank"]);
+    s.run(60);
+    let choice = |g: Doing| 1 + ff_protocol::EMOTES.iter().position(|e| *e == g).unwrap() as u8;
+    let (waves, dances, rests) = (Doing::Waves {}, Doing::Dances {}, Doing::Idle {});
+
+    assert!(s.players[ada].client.emote(choice(waves)));
+    s.players[ada].client.send(walk(0, 127));
+    let seen = film(&mut s, bob, ada, 240);
+    assert_eq!(doings(&seen), [IDLE, (waves, None), IDLE]);
+    let frames: u32 = seen.iter().filter(|(n, _)| n.doing == waves).map(|n| n.1).sum();
+    assert!((140..175).contains(&frames), "{frames}");
+    s.players[ada].client.send(walk(0, -127));
+    s.run(200);
+
+    // Until she walks off. The same once more begins anew.
+    s.players[ada].client.send(walk(0, 0));
+    s.run(30);
+    assert!(s.players[ada].client.emote(choice(dances)));
+    s.until(5, "a dance", |s| sees(s, bob, ada).unwrap().does.doing == dances);
+    let first = sees(&s, bob, ada).unwrap().does.since;
+    s.run(300);
+    assert_eq!(sees(&s, bob, ada).unwrap().does.since, first);
+    assert!(s.players[ada].client.emote(choice(dances)));
+    s.until(5, "a new dance", |s| sees(s, bob, ada).unwrap().does.since > first);
+    if let Some(ada) = sees(&s, eve, ada) {
+        assert_eq!(ada.does.doing, dances, "another team sees it, too");
+    }
+    s.players[ada].client.send(walk(0, 127));
+    s.until(5, "walking", |s| sees(s, bob, ada).unwrap().does.doing == rests);
+    s.players[ada].client.send(walk(0, 0));
+    s.run(60);
+
+    // Hands that craft go first, and the gesture does not come back after them. 0 ends one at once.
+    assert!(s.players[ada].client.emote(choice(dances)));
+    s.run(60);
+    s.act(ada, slow(&s));
+    s.until(5, "work", |s| sees(s, bob, ada).unwrap().does.doing == Doing::Crafting {});
+    s.until(60, "rest", |s| sees(s, bob, ada).unwrap().does.doing != Doing::Crafting {});
+    assert_eq!(sees(&s, bob, ada).unwrap().does.doing, rests);
+    assert!(s.players[ada].client.emote(choice(dances)));
+    s.until(5, "a dance", |s| sees(s, bob, ada).unwrap().does.doing == dances);
+    assert!(s.players[ada].client.emote(0));
+    s.until(5, "the end", |s| sees(s, bob, ada).unwrap().does.doing == rests);
+
+    assert!(!s.players[ada].client.emote(9), "there is no such gesture");
+    s.run(600);
+    (0..50).for_each(|_| assert!(s.players[ada].client.emote(1)));
+    let began: std::collections::BTreeSet<u64> = (0..120)
+        .map(|_| {
+            s.frame();
+            sees(&s, bob, ada).unwrap().does.since
+        })
+        .collect();
+    assert!(began.len() < 10, "{began:?}");
+}

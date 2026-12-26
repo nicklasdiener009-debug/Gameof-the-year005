@@ -78,6 +78,7 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 | server | RaidSight (56) | reliable | the raid of the own team while it goes on, for one player: when it ends, whom it raids and where their nearest land is, whether one is inside, fell or has to wait, the sack, the pull at a key part, what was stolen, where a part lies, damaged walls within 30 m. `None` when it is over. Never where raiders are or what guards a base; when it changes |
 | client | RequestSite | reliable | "my copy differs"; at most once per 10 s per site |
 | client | Say (10), Point (11) | reliable | a line of chat for the own team (at most 480 bytes), or a place to show them (at most 500 m away). Five at once, then one a second, else dropped. No command: in no log and no save |
+| client | Emote (12) | reliable | a gesture, counted from 1 as in `EMOTES`, 0 ends it. It counts with the lines of chat. Whoever sees the body learns of it as `Doing` 16 and on, with the tick it began; work of the hands goes first, and pointing (11) shows as one, too |
 | server | Answers | reliable | command number, step at which it was carried out, done, refusal, or "forgotten" for a number too old to be known |
 | server | SiteSnapshot | reliable, in parts | full state of one site at a tick |
 | server | SiteChanges | reliable | what was really changed in a mirrored site from outside, each with its tick |

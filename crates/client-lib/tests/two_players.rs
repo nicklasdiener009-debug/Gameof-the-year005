@@ -1481,6 +1481,26 @@ fn each_of_two_players_takes_up_trades_and_eats_for_themselves() {
     assert!(gone[1] * 100 > gone[0] * 108, "{gone:?}");
 }
 
+/// Chosen with the number of its card. The page is gone at once, and everybody sees it, she too.
+#[test]
+fn a_gesture_is_chosen_with_its_number() {
+    let mut g = Game::new("menus-gesture");
+    g.run(30);
+    g.open(0, Screen::Gestures);
+    let four = |pressed| Event::Key {
+        key: egui::Key::Num4,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: Default::default(),
+    };
+    g.draw(0, vec![four(true), four(false)]);
+    g.run(30);
+    let claps = |does: ff_client_core::BodyNews| does.doing == ff_client_core::Doing::Claps {};
+    assert!(claps(g.stage.players[0].client.me().does));
+    assert!(g.stage.players[1].client.others().iter().any(|o| claps(o.does)));
+}
+
 #[test]
 fn what_one_says_and_points_at_reaches_the_team_and_no_strangers() {
     let mut g = Game::new("menus-chat");

@@ -205,7 +205,17 @@ enum {
     FF_WORKING = 3,   /* used a machine, chest, door or horse */
     FF_CARRYING = 4,  /* something large, with both hands. Not before there are raids */
     FF_GATHERING = 5, /* by hand, at an ore place */
-    FF_CRAFTING = 6   /* by hand */
+    FF_CRAFTING = 6,  /* by hand */
+    /* From here on gestures. Each lasts as long as it lasts, dancing until they walk off. */
+    FF_WAVES = 16,
+    FF_BECKONS = 17,
+    FF_CHEERS = 18,
+    FF_CLAPS = 19,
+    FF_NODS = 20,
+    FF_SHAKES_HEAD = 21,
+    FF_BOWS = 22,
+    FF_DANCES = 23,
+    FF_POINTS = 24    /* ahead of them, and up or down with `look_up` */
 };
 
 typedef struct FfMe {

@@ -24,6 +24,9 @@ namespace FFPerson
 	/// The hands on the grip, so far below the guard along the blade, in metres: the right one, and the left of the longer weapons.
 	constexpr float RightGrip = 0.052f, LeftGrip = 0.2f;
 
+	/// Gestures, as somebody chose them: the numbers of the library from `FF_WAVES` on.
+	enum class Shows : uint32_t { Nothing, Waves = 16, Beckons, Cheers, Claps, Nods, ShakesHead, Bows, Dances, Points, End };
+
 	/// What is known about a person in this picture. The world here: metres, y up, a turn of 0 looks along z.
 	struct Seen
 	{
@@ -44,6 +47,8 @@ namespace FFPerson
 		double EyesX = 0, EyesY = 0, EyesZ = 0;
 		int Talks = 0;                // 1 listens to others, 2 speaks to them
 		Fighting Fight;
+		Shows Gesture = Shows::Nothing;
+		double GestureFor = 0;        // seconds since it began
 	};
 
 	class PersonPose
@@ -105,6 +110,9 @@ namespace FFPerson
 		void BendArm(int Side, Vec To);
 		void ReachOut(float Time);
 		void Gesture(float Time);
+		Shows Showing() const;
+		void Gestured(float Time);
+		bool HandShows(Shows What, int Side, Vec& To, Vec& Beat) const;
 		void Climb();
 		void Wield();
 		void HoldHand(int Side, Vec At, Vec Along);
@@ -132,8 +140,9 @@ namespace FFPerson
 		Vec HipRest, HipRestSpeed;
 		float Settle = 14;
 		Follow<Vec> Leaning, Lead, Told[2];
+		Vec Beats[2]; // what a gesture adds to each hand
 		float Waves = -60, Raised[2] = {}, Waving = 0, Met = 0, Nods = 0; // seconds since they last waved; how far each hand has left the clip
-		Follow<float> Base, YawLag, Dip, Gaze, GazeUp;
+		Follow<float> Base, YawLag, Dip, Gaze, GazeUp, Bowed, Danced, Shaken;
 		float HipsWay = 0, Level = 1, Short = 0, Life = 0, Sway = 0;
 		std::array<Quat, Keys> Extra;
 		std::array<std::array<Place, 2>, 2> ClipFeet;  // left, right: foot and ball

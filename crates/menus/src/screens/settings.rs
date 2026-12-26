@@ -130,6 +130,7 @@ const KEYS: [(&str, &[&str]); 3] = [
             "map",
             "chat",
             "ping",
+            "gestures",
             "planner",
             "blueprints",
             "contract",

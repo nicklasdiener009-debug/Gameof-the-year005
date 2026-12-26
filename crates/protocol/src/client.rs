@@ -54,6 +54,9 @@ messages! {
         10 Say { text: String } Reliable 1024;
         /// "Look here": shows the own team a place for a few seconds.
         11 Point { pos: Pos } Reliable 16;
+        /// A gesture for all who see this player: one of `EMOTES`, counted from 1. 0 ends it. It is no
+        /// part of the world, as `Say`.
+        12 Emote { kind: u8 } Reliable 8;
     }
 }
 
@@ -145,6 +148,7 @@ impl ClientMessage {
                     && list.iter().all(Swing::possible)
             }
             Self::Say { text } => !text.is_empty() && text.len() <= MOST_SAID_BYTES,
+            Self::Emote { kind } => usize::from(*kind) <= crate::EMOTES.len(),
             Self::RequestSite { .. }
             | Self::Ping { .. }
             | Self::Point { .. }

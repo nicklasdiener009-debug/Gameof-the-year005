@@ -22,7 +22,7 @@ use ff_base::{StateHash, STEPS_PER_SECOND, STEPS_PER_TICK};
 use ff_content::Content;
 use ff_net::{Channel, ConnectionId, Event, Fingerprint, Limits, Listener};
 use ff_protocol::{
-    Answer, ClientMessage, End, JoinCode, Opening, ServerMessage, Stride, TeamCount, Token, ANY_TEAM,
+    Answer, ClientMessage, Doing, End, JoinCode, Opening, ServerMessage, Stride, TeamCount, Token, ANY_TEAM, EMOTES,
     LONGEST_WORLD_NAME, MOST_TEAMS_TOLD,
 };
 use ff_save::{Head, Recovery, State, Store};
@@ -736,8 +736,16 @@ impl Server {
                 let pointed = talk.pointed(now, &place.game, guest.player, &guest.name, pos);
                 let (team, at) = (guest.team, guest.at);
                 if let Some(pointed) = pointed {
+                    place.news.doings.gestures(guest.player, Some(Doing::Points {}), now);
                     // A place means something only to those on the same map.
                     self.tell_team(team, Some(at), &pointed);
+                }
+            }
+            ClientMessage::Emote { kind } => {
+                let now = place.game.step();
+                let gesture = kind.checked_sub(1).and_then(|n| EMOTES.get(usize::from(n))).copied();
+                if gesture.is_none() || self.talk.entry(guest.name.clone()).or_default().may(now) {
+                    place.news.doings.gestures(guest.player, gesture, now);
                 }
             }
         }

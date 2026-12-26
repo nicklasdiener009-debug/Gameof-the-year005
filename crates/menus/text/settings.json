@@ -74,6 +74,7 @@
 	"settings.key.contract": "Trade contract",
 	"settings.key.chat": "Team chat",
 	"settings.key.ping": "Point for the team",
+	"settings.key.gestures": "Wave, cheer and other gestures",
 	"settings.key.help": "Notebook",
 	"settings.key.menu": "Close, or settings"
 }

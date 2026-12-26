@@ -22,6 +22,7 @@ namespace
 			{TEXT("map"), EKeys::M, TEXT("map")},
 			{TEXT("chat"), EKeys::Enter, TEXT("chat")},
 			{TEXT("ping"), EKeys::Q, TEXT("ping")},
+			{TEXT("gestures"), EKeys::I, TEXT("gestures")},
 			{TEXT("planner"), EKeys::P, TEXT("planner")},
 			{TEXT("blueprints"), EKeys::L, TEXT("blueprints")},
 			{TEXT("stage"), EKeys::J, TEXT("stage")},

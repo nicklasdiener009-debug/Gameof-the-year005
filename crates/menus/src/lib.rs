@@ -119,6 +119,8 @@ pub enum Next {
     Wishes(Vec<Value>),
     /// A wish that, when it is carried out, closes the screen and says these words.
     Then(Value, String),
+    /// The same without words.
+    Done(Value),
     /// A line that stays for a moment, by the key of its text.
     Say(&'static str),
     /// The screen needs another answer at once.
@@ -185,6 +187,8 @@ pub enum Screen {
     Team,
     /// The chat of the team.
     Chat,
+    /// What one can show with the body.
+    Gestures,
     /// The main menu, before any world.
     Start,
 }
@@ -216,6 +220,7 @@ impl Screen {
             Self::Clocks => "Screen.Clocks",
             Self::WallStore(_) => "Screen.WallStore",
             Self::Chat => "Screen.Chat",
+            Self::Gestures => "Screen.Gestures",
             Self::Start => "Screen.Start",
         }
     }
@@ -236,6 +241,7 @@ impl Screen {
             "notebook" => Some(Self::Notebook),
             "map" => Some(Self::Map),
             "chat" => Some(Self::Chat),
+            "gestures" => Some(Self::Gestures),
             "planner" => Some(Self::Planner),
             "blueprints" => Some(Self::Blueprints),
             "settings" => Some(Self::Settings),
@@ -425,7 +431,7 @@ impl Menus {
             Screen::Chat => self.chat = Chat::default(),
             Screen::Planner => self.planner.opened(),
             Screen::Blueprints => self.blueprints.opened(),
-            Screen::Settings => {}
+            Screen::Settings | Screen::Gestures => {}
             Screen::Friends => self.friends = Friends::default(),
             Screen::Raid => self.raid = Raid::default(),
             Screen::Clocks => self.clocks = Clocks::default(),
@@ -657,6 +663,7 @@ impl Menus {
             Some(Screen::RaidReport) => self.report.refresh(door),
             Some(Screen::WallStore(_)) => self.wall_store.refresh(door),
             Some(Screen::Start) => self.start.refresh(door),
+            Some(Screen::Gestures) => {}
             None => self.hud.refresh(door, &self.planner.followed, self.now),
         }
     }
@@ -689,6 +696,7 @@ impl Menus {
             Some(Screen::Notebook) => self.notebook.show(ui, &self.kit),
             Some(Screen::Map) => self.map.show(ui, &self.kit),
             Some(Screen::Chat) => self.chat.show(ui, &self.kit),
+            Some(Screen::Gestures) => screens::gestures::show(ui, &self.kit),
             Some(Screen::Planner) => self.planner.show(ui, &self.kit),
             Some(Screen::Blueprints) => self.blueprints.show(ui, &self.kit, &self.play.keys),
             Some(Screen::Raid) => self.raid.show(ui, &self.kit),
@@ -767,6 +775,10 @@ impl Menus {
                     self.close();
                     self.notice = (words, self.now + NOTICE * 2.0);
                 }
+            },
+            Next::Done(wish) => match door.send(&wish)["refused"].as_str() {
+                Some(why) => self.refuse(why),
+                None => self.close(),
             },
             Next::Wishes(wishes) => {
                 for wish in wishes {
