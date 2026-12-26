@@ -32,17 +32,26 @@ float4 far = lerp(float4(0, 0, 1, 1), float4(More, Warm), Full);
 float mask[5] = {Mask.r, Mask.g, Mask.b, far.x, far.y};
 float3 colour[6] = {C0, C1, C2, C3, C4, C5}, relief[6] = {B0, B1, B2, B3, B4, B5};
 float dull[6] = {ROUGH};
+// Bands in the rock, which rise and fall a little along the slope.
+float2 r = P.xy / 100;
+float tier = P.z / 100 + 4 * sin(r.x * .013 + 1.3 * sin(r.y * .017)) + 1.5 * sin(r.y * .051 + r.x * .023) + 9 * Rise.y;
+// And streaks down it, where water runs.
+float band = 1 + BANDS + .10 * sin(r.x * .19 + 2.1 * sin(r.y * .083)) * sin(r.y * .23 + 1.7 * sin(r.x * .061));
+colour[ROCKY] *= band;
 float3 c = colour[0], now = relief[0];
 Rough = dull[0];
 float green = 1;
+float tall = 0;
 for (int i = 0; i < 5; i++)
 {
 	float s = saturate((mask[i] + (relief[i + 1].z - now.z) * .45 - .38) * 4.5 + (mask[i] - .5));
 	c = lerp(c, colour[i + 1], s);
 	now = lerp(now, relief[i + 1], s);
 	Rough = lerp(Rough, dull[i + 1], s);
+	tall = lerp(tall, i + 1 == ROCKY ? Rise.x : 0, s);
 	green *= 1 - s;
 }
+Tall = tall;
 float damp = Mask.a;
 Rough = saturate(Rough - damp * .30);
 // Dry earth hardly mirrors: with more, a low sun turns the whole plain white. Only mud and wet stones shine.
@@ -146,15 +155,20 @@ def snowed(g, colour, kind, low=.45, high=.85):
                   {"C": colour, "Snow": year(g)["Snow"], "N": g.node("VertexNormalWS")}, name="snow")
 
 
+def kept(picture_):
+    """Keeps thin leaves from vanishing at a distance."""
+    picture_.set_editor_property("do_scale_mips_for_alpha_coverage", True)
+    picture_.set_editor_property("alpha_coverage_thresholds", unreal.Vector4(0, 0, 0, .4))
+    return picture_
+
+
 def pictures(name, cut=False):
     at, to = os.path.join(FROM, "pictures"), TO + "/Pictures"
     colour = next(os.path.join(at, f"{name}_colour.{end}") for end in ("png", "jpg") if os.path.exists(os.path.join(at, f"{name}_colour.{end}")))
     got = {"colour": picture(colour, to), "normal": picture(os.path.join(at, f"{name}_normal.jpg"), to, "normal"),
            "arm": picture(os.path.join(at, f"{name}_arm.jpg"), to, "data")}
     if cut:
-        # Keeps thin leaves from vanishing at a distance.
-        got["colour"].set_editor_property("do_scale_mips_for_alpha_coverage", True)
-        got["colour"].set_editor_property("alpha_coverage_thresholds", unreal.Vector4(0, 0, 0, .4))
+        kept(got["colour"])
     return got
 
 
@@ -233,9 +247,10 @@ def leafy(g, colour, much):
     g.end(g.of("Multiply", colour, g.node("Constant3Vector", constant=unreal.LinearColor(1.6 * much, 1.7 * much, .8 * much, 1))), "SUBSURFACE_COLOR")
 
 
-def tones(name, part, leaf):
+def tones(name, part, leaf, cut=False):
     """Leaves of our own: each corner has a tone between the colours of `part`, each copy a tint. Those of trees tremble,
-    herbs bend; how far away that ends says land_numbers.SWAY."""
+    herbs bend; how far away that ends says land_numbers.SWAY. `cut`: `leaf` is a picture of leafy branches
+    (sprays.py), its colour how light they are."""
     stops, pictured, much = numbers.TONES[part]
     g = Graph(name, TO)
     g.owner.set_editor_property("used_with_instanced_static_meshes", True)
@@ -244,16 +259,26 @@ def tones(name, part, leaf):
     for (a, _), (b, colour) in zip(stops, stops[1:]):
         text += f"c = lerp(c, float3{colour}, smoothstep({a}, {b}, Paint.r));\n"
     sources = {"Paint": paint(g), "Own": g.node("PerInstanceCustomData3Vector", data_index=0, const_default_value=unreal.LinearColor(1, 1, 1, 1))}
-    if pictured:
+    if cut:
+        g.owner.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+        g.owner.set_editor_property("opacity_mask_clip_value", .4)
+        shown = sample(g, "leaf", leaf, KINDS.SAMPLERTYPE_COLOR)
+        g.end((shown, "A"), "OPACITY_MASK")
+        sources["Leaf"] = (shown, "RGB")
+        text += f"c *= Leaf * {numbers.SPRAY_LIGHT};\n"
+    elif pictured:
         sources["Leaf"] = (sample(g, "leaf", leaf, KINDS.SAMPLERTYPE_COLOR), "RGB")
         text += "c *= Leaf + .35;\n"
-    low = numbers.LOW.get(part, .75)
+    low = numbers.SPRAY_LOW if cut else numbers.LOW.get(part, .75)
     c = g.code(text + f"return c * Own * lerp({low}, 1, Paint.g);", sources, name=name)
     c = turning(g, c, part)
     g.end(snowed(g, c, part, -.5, .8), "BASE_COLOR")
     g.end(g.node("Constant", r=.55), "ROUGHNESS")
     g.end(g.node("Constant", r=.25), "SPECULAR")
     leafy(g, c, much)
+    if cut:
+        # A strip is lit as the round crown it is part of, from both its sides; the engine would turn its back the other way.
+        g.end(g.code("return float3(0, 0, Side);", {"Side": g.node("TwoSidedSign")}, name="both sides"), "NORMAL")
     if part != "Dead":
         windy(g, breeze.bend(numbers.STIFF[name]) if part == "Herb" else breeze.LEAF, 40 if part == "Herb" else 9)
     return g.done()
@@ -386,6 +411,22 @@ def soil(names):
         colour, relief = picture(at + "_a.jpg", TO + "/Pictures"), picture(at + "_b.jpg", TO + "/Pictures", "data")
         relief.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
         # Laid flat from above, each layer turned another way. The relief turns back with it.
+        if k == numbers.ROCK:
+            # From above, a picture on a steep face is drawn out into long stripes. Rock takes it from the side it faces.
+            tint = g.node("Constant3Vector", constant=unreal.LinearColor(*tint, 1))
+            faces = g.code("float2 a = pow(abs(N.xy) + .001, 4); return float3(a.x / (a.x + a.y), 0, 0);", {"N": g.node("VertexNormalWS")}, name="faces")
+            sides = [g.mask(g.code(f"return float3(P.{axis} / {size * 100}, -P.z / {size * 100}, 0);", {"P": place}, name="side"), "rg") for axis in "yx"]
+            seen = [(sample(g, f"colour{k}", colour, KINDS.SAMPLERTYPE_COLOR, side), "RGB") for side in sides]
+            bumps = [(sample(g, f"relief{k}", relief, KINDS.SAMPLERTYPE_LINEAR_COLOR, side), "RGB") for side in sides]
+            wide = [(sample(g, f"relief{k}", relief, KINDS.SAMPLERTYPE_LINEAR_COLOR, g.of("Multiply", side, g.node("Constant", r=1 / numbers.ROCK_WIDE))), "RGB") for side in sides]
+            far = "float far = smoothstep({}, {}, Far); ".format(*(100 * one for one in numbers.ROCK_FAR))
+            felt = {"A": bumps[0], "B": bumps[1], "G": wide[0], "H": wide[1], "W": faces, "Far": sources["Far"]}
+            sources[f"C{k}"] = g.code(far + f"return lerp(lerp(B, A, W.x), float3{numbers.ROCK_MEAN} * (.35 + 1.3 * lerp(H.z, G.z, W.x)), far) * T;",
+                                      {"A": seen[0], "B": seen[1], "G": wide[0], "H": wide[1], "W": faces, "T": tint, "Far": sources["Far"]}, name="rock")
+            both = far + "float3 a = lerp(A, G, far), b = lerp(B, H, far); float much = 2 + 2 * far; "
+            sources[f"B{k}"] = g.code(both + "return float3((b.x - .5) * much * (1 - W.x), (a.x - .5) * much * W.x, lerp(b.z, a.z, W.x));", felt, name="relief")
+            sources["Rise"] = g.code(both + "return float3((.5 - lerp(b.y, a.y, W.x)) * much, lerp(H.z, G.z, W.x) - .5, 0);", felt, name="rise")
+            continue
         at = g.code(f"float2 q = P.xy / {size * 100}; float s, c; sincos({turn}, s, c); return float3(c * q.x - s * q.y, s * q.x + c * q.y, 0);", {"P": place}, name="place")
         at = g.mask(at, "rg")
         sources[f"C{k}"] = g.of("Multiply", (sample(g, f"colour{k}", colour, KINDS.SAMPLERTYPE_COLOR, at), "RGB"), g.node("Constant3Vector", constant=unreal.LinearColor(*tint, 1)))
@@ -393,14 +434,17 @@ def soil(names):
                                   {"N": (sample(g, f"relief{k}", relief, KINDS.SAMPLERTYPE_LINEAR_COLOR, at), "RGB")}, name="relief")
     text = BLEND.replace("ROUGH", ", ".join(str(one[3]) for one in numbers.SOIL)).replace("DAMP", ", ".join(map(str, numbers.DAMP))).replace("MEADOW", ", ".join(map(str, numbers.MEADOW)))
     text = text.replace("GUST", breeze.GUST).replace("SHEEN", str(breeze.SHEEN))
+    bands = " + ".join(f"{much} * sin(tier * {round(6.2832 / long, 4)} + {k} * sin(tier * .11))" for k, (long, much) in enumerate(numbers.BANDS))
+    for word, value in (("BANDS", bands), ("ROCKY", numbers.ROCK)):
+        text = text.replace(word, str(value))
     for word, value in (("TURNED", numbers.TURNED), ("SNOW", numbers.SNOW), ("DRY", numbers.DRY)):
         text = text.replace(f"float3({word})", f"float3{value}")
-    look = g.code(text, sources, outs=("Rough", "Side", "Up", "Gloss"), name="soil")
+    look = g.code(text, sources, outs=("Rough", "Side", "Up", "Tall", "Gloss"), name="soil")
     g.end(look, "BASE_COLOR")
     g.end((look, "Rough"), "ROUGHNESS")
     g.end((look, "Gloss"), "SPECULAR")
     g.owner.set_editor_property("tangent_space_normal", False)
-    g.end(g.code("return normalize(N + float3(S, U, 0) * .8);", {"N": g.node("VertexNormalWS"), "S": (look, "Side"), "U": (look, "Up")}, name="relief on the slope"), "NORMAL")
+    g.end(g.code("return normalize(N + float3(S, U, T) * .8);", {"N": g.node("VertexNormalWS"), "S": (look, "Side"), "U": (look, "Up"), "T": (look, "Tall")}, name="relief on the slope"), "NORMAL")
     return g.done()
 
 
@@ -552,6 +596,8 @@ def make():
     leaf = picture(FROM + "/pictures/leaf.png", TO + "/Pictures")
     for part, name in {"Leaf": "M_OakLeaf", "Gold": "M_BirchLeaf", "Needle": "M_Needle", "Beard": "M_Beard", "Dead": "M_DeadLeaf", "Herb": "M_Herb"}.items():
         looks[part] = tones(name, part, leaf)
+    for part, (base, kind) in numbers.SPRAYS.items():
+        looks[part] = tones("M_" + part, base, kept(picture(f"{FROM}/pictures/spray_{kind}.png", TO + "/Pictures")), True)
     for kind in numbers.FLIES.values():
         looks[kind] = flyer(kind)
     looks["Guild"] = stone(taken.setdefault(about["stone"], pictures(about["stone"])), picture(f"{FROM}/pictures/{about['stone']}_height.png", TO + "/Pictures", "data"))
@@ -566,7 +612,7 @@ def make():
     def dressed(name, mesh):
         for i, slot in enumerate(mesh.get_editor_property("static_materials")):
             called = f"{slot.get_editor_property('material_slot_name')} {slot.get_editor_property('imported_material_slot_name')}"
-            part = next((p for p in ("Card", "Scan", "Bark", "Pine", "Birch", "Gold", "Tar", "Well", "Ore", "Leaf", "Needle", "Beard", "Herb", "Guild", "Dead", "Soil", "Water", *numbers.FLIES.values()) if p in called), None) or fail(f"{name}: unknown part {called}")
+            part = next((p for p in ("Card", "Scan", *numbers.SPRAYS, "Bark", "Pine", "Birch", "Gold", "Tar", "Well", "Ore", "Leaf", "Needle", "Beard", "Herb", "Guild", "Dead", "Soil", "Water", *numbers.FLIES.values()) if p in called), None) or fail(f"{name}: unknown part {called}")
             tree = name.rsplit("_far", 1)[0]
             mesh.set_material(i, cards[tree] if part == "Card" else looks[about["scans"][name] if part == "Scan" else part])
         return mesh
@@ -583,7 +629,7 @@ def make():
     for name, many in about["steps"].items():
         steps(shapes[name], [shapes[f"{name}_far{k}"] for k in range(1, len(many))], about["from"][:len(many)], name in about["cards"])
     # Nobody sees how a shadow is simplified, and shadows of shapes without Nanite are the dearest.
-    shades = {shapes[name]: dressed(name, shape(f"{name}_far2", True, "Shades")) for name in about["steps"]}
+    shades = {shapes[name]: dressed(name, shape(f"{name}_shade", True, "Shades")) for name in about["steps"]}
     plain = plain_water(numbers.POOL)
     land_looks(shapes, about["growth"], ground, looks["Water"], plain, shades,
                box_look("M_BoxStone", taken[about["stone"]], 2.4), box_look("M_BoxTimber", taken[about["bark"]["Bark"]], 1.6))

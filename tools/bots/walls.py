@@ -47,7 +47,8 @@ class Waller(Partner):
 
     def begin_walls(self):
         """From here on the recipes and the land of the second stage count."""
-        ok = lambda r: not r["id"].startswith(("alt_", "empty_", "fill_")) and r["id"] not in NOT_ASKED
+        # What the Tunnel Oven bakes is made in the kiln first: the oven opens later.
+        ok = lambda r: not r["id"].startswith(("alt_", "empty_", "fill_", "oven_")) and r["id"] not in NOT_ASKED
         both = [r for stage in ("walls", "settlement") for r in self.d["recipes"].values() if r["stage"] == stage and ok(r)]
         self.recipes = {o["item"]: r for main in (False, True) for r in both for k, o in enumerate(r["outputs"]) if main == (k == 0)}
         self.raw, self.rows_z = {**RAW, **MORE_RAW, "water": "water_intake"}, ROWS + SOUTH
@@ -187,7 +188,7 @@ class Waller(Partner):
             deep = 5 * self.d["machines"][kind]["size_cm"][2]
             chests = len(solids) + 2
             self.afford([kind, *["horse_mill"] * (step is not None), *["chest"] * chests],
-                        {"plank": 4 * chests + 12, "peg": 6, "rope": 2 * chests, "copper_foil": 20 * (last is not None)})
+                        {"plank": 4 * chests + 12, "peg": 6, "rope": 2 * chests, "copper_foil": 30 * (last is not None)})   # a pipe uphill is longer
             if last:
                 z += deep + GAP
                 x = last[1] - self.spot_of(kind, "pipe_in_1")[0]

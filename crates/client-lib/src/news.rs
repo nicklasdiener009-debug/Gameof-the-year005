@@ -69,6 +69,25 @@ pub fn news(client: &Client, event: &Event) -> Option<Value> {
         Event::WasReal { .. } => json!({"what": "was_real"}),
         Event::CartRobbed { .. } => json!({"what": "cart_robbed"}),
         Event::TripOver { out } => json!({"what": if *out { "trip_home" } else { "trip_lost" }}),
+        Event::BroughtHome { goods, learnt, places } => {
+            let goods: Vec<Value> = goods.iter().map(|(id, n)| json!({"item": item(id), "amount": n})).collect();
+            let learnt: Vec<&str> = learnt.iter().filter_map(|u| content.unlock(*u)).map(|u| &*u.id).collect();
+            json!({"what": "brought_home", "goods": goods, "learnt": learnt, "places": places})
+        }
+        Event::WagonsSetOut {} => json!({"what": "wagons"}),
+        Event::FloodRises { part, seconds } => json!({"what": match (*part, *seconds) {
+            (0, 0) => "flood",
+            (0, _) => "flood_soon",
+            (_, 0) => "flood_higher",
+            (_, _) => "flood_higher_soon",
+        }}),
+        Event::Ranked { branch, rank } => {
+            json!({"what": format!("ranked_{}", ff_content::BRANCHES.get(usize::from(*branch))?), "n": rank})
+        }
+        Event::SkillUsed { by, skill, .. } => {
+            let id = &content.skill(*skill)?.id;
+            json!({"what": "skill", "skill": id, "player": by.0, "me": Some(*by) == client.player()})
+        }
         Event::Vein { sign, .. } => match sign {
             VeinSign::Lit {} => json!({"what": "vein_lit"}),
             VeinSign::Glows {} => json!({"what": "vein_glows"}),
@@ -80,6 +99,10 @@ pub fn news(client: &Client, event: &Event) -> Option<Value> {
         },
         Event::Danger { hunted: true, .. } => json!({"what": "hunted"}),
         Event::Danger { level, .. } => json!({"what": if *level > 1 { "danger_high" } else { "danger" }}),
+        // The water, which takes the breath and strikes no leg.
+        Event::Struck { by: PlayerId(0), who, part: 1, .. } if Some(*who) == client.player() => {
+            json!({"what": "drowning"})
+        }
         // Nobody's blow is a trap: a spike bed hurts, and a snare only holds.
         Event::Struck { by: PlayerId(0), who, damage, .. } if Some(*who) == client.player() => {
             json!({"what": if *damage > 0 { "spiked" } else { "snared" }})

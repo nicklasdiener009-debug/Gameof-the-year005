@@ -48,9 +48,12 @@ fn client_messages() -> Vec<(ClientMessage, Channel, Vec<u8>)> {
         (Bye {}, Reliable, vec![6]),
         (Ask {}, Reliable, vec![7]),
         (Swings { list: vec![swing(9)] }, Lossy, vec![8, 1, 9, 172, 2, 1, 2, 172, 2, 1, 5, 1, 254, 1]),
-        (Ready { yes: true, map: StateHash([7; 16]) }, Reliable, [vec![9, 1], vec![7; 16]].concat()),
+        (Ready { yes: true, map: StateHash([7; 16]), wants: 3 }, Reliable, [vec![9, 1], vec![7; 16], vec![3]].concat()),
         (Say { text: "hi".into() }, Reliable, vec![10, 2, 104, 105]),
         (Point { pos: Pos::new(1, -1, 2) }, Reliable, vec![11, 2, 1, 4]),
+        (Emote { kind: 8 }, Reliable, vec![12, 8]),
+        (Voice { number: 300, sound: vec![9, 8] }, Lossy, vec![13, 172, 2, 2, 9, 8]),
+        (Hears { team: true, others: false }, Reliable, vec![14, 1, 0]),
     ]
 }
 
@@ -70,7 +73,7 @@ fn blade() -> Blade {
         doing: SwordDoing::WindsUp { stab: true, steps: 30 },
         since: 9,
         side: -90,
-        gear: [1, 2, 3, 0],
+        gear: GearCode([1, 2, 3, 0, 0]),
     }
 }
 
@@ -192,6 +195,8 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
                         trades: vec![Trade::Porter {}],
                         meal: Some((ItemId(5), 30)),
                         drink: None,
+                        skills: vec![1, 12],
+                        ranks: vec![(1, 4)],
                     }],
                     stage: StageId(2),
                     finished: false,
@@ -240,7 +245,7 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             vec![
                 14, 2, 0, 172, 2, 1, 4, 200, 1, 5, 1, 6, 1, 7, 8, 1, 9, 10, 11, 5, 6, 1, 7, 110, 8, 1, 3, 2, 2, 5, 0,
                 3, 200, 1, 1, 1, 4, 2, 1, 0, 1, 0, 0, 1, 2, 1, 1, 1, 4, 5, 1, 6, 1, 2, 9, 3, 1, 2, 60, 1, 4, 1, 1, 1,
-                5, 30, 0, 1, 4, 4, 1, 8, 6, 5, 9, 1, 7,
+                5, 30, 0, 2, 1, 12, 1, 1, 4, 1, 4, 4, 1, 8, 6, 5, 9, 1, 7,
             ],
         ),
         (Doors { list: vec![(EntityId(200), true), (EntityId(3), false)] }, Reliable, vec![15, 2, 200, 1, 1, 3, 0]),
@@ -313,7 +318,7 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             Reliable,
             vec![32, 1, 7, 2, 1, 4, 1, 3, 50, 1, 6],
         ),
-        (Gear { gear: [1, 2, 3, 0] }, Reliable, vec![33, 1, 2, 3, 0]),
+        (Gear { gear: GearCode([1, 2, 3, 0, 0]) }, Reliable, vec![33, 1, 2, 3, 0]),
         (
             Pieces { list: vec![Piece { item: ItemId(3), maker: TeamId(2), left: 30, parts: 9 }] },
             Reliable,
@@ -354,9 +359,16 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             [vec![38, 1, 4, 1, 6, 1], vec![7; 16]].concat(),
         ),
         (
-            Round { exits_open: 300, ends: 400, leaves: Some(9), danger: 2, chests: vec![(EntityId(1), ItemId(3), 5)] },
+            Round {
+                exits_open: 300,
+                ends: 400,
+                leaves: Some(9),
+                danger: 2,
+                chests: vec![(EntityId(1), ItemId(3), 5)],
+                pocket: vec![(ItemId(4), 6)],
+            },
             Reliable,
-            vec![39, 172, 2, 144, 3, 1, 9, 2, 1, 1, 3, 5],
+            vec![39, 172, 2, 144, 3, 1, 9, 2, 1, 1, 3, 5, 1, 4, 6],
         ),
         (
             Finds {
@@ -477,6 +489,11 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
                 56, 1, 172, 2, 1, 1, 97, 1, 1, 2, 1, 4, 1, 0, 0, 5, 6, 7, 1, 172, 2, 1, 3, 1, 1, 4, 1, 2, 1, 4, 9, 1,
                 7, 80,
             ],
+        ),
+        (
+            Voice { player: PlayerId(4), here: true, mate: false, number: 2, name: "a".into(), sound: vec![9] },
+            Lossy,
+            vec![60, 4, 1, 0, 2, 1, 97, 1, 9],
         ),
     ]
 }
@@ -1078,7 +1095,7 @@ fn a_crowd_with_swords_is_split() {
         doing: SwordDoing::WindsUp { stab: true, steps: 255 },
         since: u16::MAX,
         side: i16::MIN,
-        gear: [u8::MAX; 4],
+        gear: GearCode([191, 511, 511, 511, (1 << 17) - 1]),
     };
     // a fighter for whom every number is as large as it can be
     let mut bytes: Vec<u8> = vec![];

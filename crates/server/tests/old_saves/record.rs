@@ -24,7 +24,7 @@ fn record() {
     everything_is_there(&s, &things);
     // Allocate the next numbers in sequence, even with parallel tests.
     save(s, &files);
-    save(crate::play::expedition(keep::today()), &files);
+    save(crate::play::wagons(keep::today()), &files);
     let open = keep::with_open_raids(files);
     save(crate::play::guests(Content::from_files(&open).unwrap()), &open);
 }
@@ -159,6 +159,8 @@ fn everything_is_there(s: &Script, t: &Things) {
     assert!(!fights.arrows().is_empty(), "an arrow in the air");
     assert!(players.iter().any(|(id, _)| !w.pieces(*id).is_empty()), "somebody owns a piece of gear");
     assert!(!w.wild().is_quiet(), "game on the run");
+    let skilled = |p: PlayerId| w.learner(p).is_some_and(|l| !l.skills.is_empty());
+    assert!(players.iter().any(|(id, _)| skilled(*id)), "somebody has learned a skill");
 
     // Teams.
     let teams = [0, 1].map(|t| w.progress().team(TeamId(t)).unwrap());

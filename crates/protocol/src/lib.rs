@@ -21,9 +21,11 @@ mod packed;
 mod server;
 mod snapshot;
 
-pub use client::{ClientMessage, Move, Numbered, Token, ANY_TEAM, LAST_MOVES, MOST_COMMANDS, MOST_SAID_BYTES};
+pub use client::{
+    ClientMessage, Move, Numbered, Token, ANY_TEAM, LAST_MOVES, MOST_COMMANDS, MOST_SAID_BYTES, MOST_VOICE_BYTES,
+};
 pub use code::JoinCode;
-pub use doing::{BodyNews, Doing, Worn, LOOK_UP_DEGREES, MOST_LOOK_UP, ONE_ACT_TICKS};
+pub use doing::{BodyNews, Doing, Worn, EMOTES, LOOK_UP_DEGREES, MOST_LOOK_UP, ONE_ACT_TICKS};
 pub use fight::{Blade, OwnFighter, Swing, SwordDoing, PARTS};
 pub use inbox::{MoveInbox, Stride};
 pub use kinds::{Channel, Kind, Unfit, LARGEST_LOSSY};
@@ -39,8 +41,8 @@ pub use server::{
     GameSeen, LessonNews, MarkSeen, MarketGood, MarketNews, Mate, Mount, MountPlace, Moving, Offer, OfferSeen,
     OrderNews, OwnBody, ParcelSeen, Placed, RaidAttack, RaidLoot, RaidNews, RaidReport, RaidSight, Ride, RouteSeen,
     ServerMessage, Shape, TeamCount, TeamNews, TeamShare, VillageGood, VillageNews, WallStoreSeen, BUILT_SQUARE_M,
-    LONGEST_WORLD_NAME, MOST_BUILT_SQUARES, MOST_CHESTS, MOST_GAME, MOST_PARTY, MOST_PLACES, MOST_SLOTS, MOST_STORES,
-    MOST_TEAMS_TOLD, MOST_WALLS,
+    LONGEST_WORLD_NAME, MOST_BUILT_SQUARES, MOST_CHESTS, MOST_GAME, MOST_IN_POCKET, MOST_PARTY, MOST_PLACES,
+    MOST_SLOTS, MOST_STORES, MOST_TEAMS_TOLD, MOST_WALLS,
 };
 pub use snapshot::{SnapshotError, SnapshotParts, LARGEST_SNAPSHOT, MOST_PARTS, PART_BYTES};
 
@@ -48,7 +50,7 @@ pub use snapshot::{SnapshotError, SnapshotParts, LARGEST_SNAPSHOT, MOST_PARTS, P
 pub use ff_api::TripId;
 
 /// Goes up with every change to a message. Both sides must have the same.
-pub const PROTOCOL: u16 = 123;
+pub const PROTOCOL: u16 = 146;
 
 /// No name of a player is longer, in bytes.
 pub const LONGEST_NAME_BYTES: usize = 4 * ff_api::LONGEST_NAME;
