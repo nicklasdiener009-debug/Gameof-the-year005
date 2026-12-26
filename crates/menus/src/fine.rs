@@ -194,25 +194,6 @@ fn fan(p: &Painter, middle: Pos2, rim: Vec<Pos2>, colour: Color32) {
     p.add(Shape::line(rim, Stroke::new(hair(p), colour)));
 }
 
-/// A dark field under one great arch, for the thing that is looked at.
-pub fn hero(p: &Painter, on: Rect) {
-    let (w, h) = (on.width(), 70.0);
-    let r = 14.0;
-    let top = |i: usize| {
-        let t = i as f32 / 24.0;
-        let lift = (1.0 - (2.0 * t - 1.0).powi(2)).max(0.0).powf(0.4);
-        pos2(on.left() + w * t, on.top() + h * (1.0 - lift))
-    };
-    let inner = on.shrink(r);
-    let way: Vec<Pos2> = (0..=24)
-        .map(top)
-        .chain(quarter(pos2(inner.right(), inner.bottom()), r, 0.0))
-        .chain(quarter(pos2(inner.left(), inner.bottom()), r, 0.5 * PI))
-        .collect();
-    filled(p, way, on, rgb(0x1D1610), rgb(0x130F0B), line(p, 0.35));
-    glow(p, pos2(on.center().x, on.top() + 130.0), vec2(w * 0.46, 120.0), rgb(0xFFA046).gamma_multiply(0.16));
-}
-
 /// The guild's sign: a gear wheel with a hole in the colour of what lies under it.
 pub fn gear(p: &Painter, middle: Pos2, radius: f32, colour: Color32, under: Color32) {
     fan(p, middle, teeth(middle, radius, 10, 0.0, 1.0), colour);

@@ -227,6 +227,13 @@ impl Report {
                 kit.heading(ui, &kit.say("raid.dropped"));
                 loot(ui, kit, &r["dropped"], "");
             }
+            let words = match num(&r["walls_there"]) {
+                0.0 => return,
+                1.0 => kit.say("raid.walls_there_one"),
+                n => kit.words.with("raid.walls_there", &[("n", &kit.words.number(n, 0))]),
+            };
+            ui.add_space(6.0);
+            kit.text(ui, words, BODY, SOFT, Weight::Regular);
         });
         next
     }
