@@ -1,5 +1,5 @@
 step 28803
-state hash b7889db009392b070dd2dd7dcc9d9357
+state hash 69c5046b3056e2aba98ce844452d9fcc
 sections core 1, names 1, players 1, progress 1, building 1, site 1, animals 2, carts 3, raids 3, fights 1, finds 1, marks 1, blueprints 1, wild 2, guests 1, calls 1, villages 1, reports 1, skills 1, people 1
 
 # True with every content
