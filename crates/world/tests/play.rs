@@ -32,6 +32,7 @@ impl Robot {
         let inputs: Vec<(&str, u32)> =
             r.inputs.iter().map(|(i, n)| (c.item(*i).unwrap().id.as_str(), n * times)).collect();
         self.get_all(&inputs);
+        let bench = r.hand_at.map(|_| self.put_up_a_bench(&inputs));
         for part in (0..times).step_by(100) {
             let times = (times - part).min(100) as u16;
             self.0.act(PlayerCommand::CraftByHand { recipe, times });
@@ -39,6 +40,27 @@ impl Robot {
         while self.0.has(id) < n {
             self.0.run(60);
         }
+        if let Some(entity) = bench {
+            self.0.act(PlayerCommand::Remove { entity });
+        }
+    }
+
+    /// Some things are made only at their bench: puts one up where it stands, to be taken down again, with what the
+    /// recipe takes still in the bag beside it.
+    fn put_up_a_bench(&mut self, inputs: &[(&str, u32)]) -> EntityId {
+        let c = self.0.w.content().clone();
+        let bench = c.machines.iter().find(|m| m.id == "shaping_bench").unwrap();
+        let mut wanted: Vec<(&str, u32)> = inputs.to_vec();
+        for (item, n) in &bench.build_cost {
+            let id = c.item(*item).unwrap().id.as_str();
+            match wanted.iter_mut().find(|(i, _)| *i == id) {
+                Some(w) => w.1 += n,
+                None => wanted.push((id, *n)),
+            }
+        }
+        self.get_all(&wanted);
+        let at = self.0.pos();
+        self.0.place("shaping_bench", at.x + 5000, at.z, 0)
     }
 
     /// Making one thing can use up another, so it goes round until all are there.

@@ -21,6 +21,8 @@ use std::sync::Arc;
 
 /// The content with one more recipe for each item that can be carried.
 fn with_free_hands(mut c: Content) -> Content {
+    // These are about saves; benches have their own test.
+    c.balance.insert("craft_at_bench".into(), 0);
     let first = c.recipes.len();
     let solid = c.items.iter().enumerate().filter(|(_, i)| i.form == Form::Solid);
     let free = solid.map(|(n, i)| Recipe {
@@ -31,6 +33,7 @@ fn with_free_hands(mut c: Content) -> Content {
         outputs: vec![(ItemId(n as u16), 1)],
         ticks: 0,
         by_hand: true,
+        hand_at: None,
         power_w: None,
     });
     let free: Vec<Recipe> = free.collect();
@@ -86,7 +89,8 @@ impl Script {
     }
 
     /// From here on nobody makes anything out of nothing.
-    fn go_on_with(&mut self, content: Content) {
+    fn go_on_with(&mut self, mut content: Content) {
+        content.balance.insert("craft_at_bench".into(), 0);
         self.content = Arc::new(at_once(content));
         self.map = Arc::new(land(&self.content));
         self.game = Game::from_sections(self.content.clone(), self.map.clone(), self.game.sections()).unwrap();

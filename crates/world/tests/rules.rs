@@ -518,7 +518,9 @@ fn files() -> BTreeMap<String, Vec<u8>> {
 }
 
 /// Mines, builds, carries and delivers a little, with the real content.
-fn busy_world(c: Content) -> Game {
+fn busy_world(mut c: Content) -> Game {
+    // Benches have their own test.
+    c.balance.insert("craft_at_bench".into(), 0);
     let mut g = Game::new(c);
     for id in ["oak_log", "iron_ore"] {
         let (deposit, at) = g.deposit(g.item(id)).unwrap();
@@ -929,4 +931,31 @@ fn a_splitter_goes_onto_a_running_belt() {
     assert_eq!(kept + (g.has("peg") - had) as usize, goods);
     g.run(900);
     g.assert_balanced();
+}
+
+#[test]
+fn some_things_are_made_only_at_their_bench() {
+    let mut c = easy_content(true);
+    c.balance.insert("craft_at_bench".into(), 1);
+    let mut g = Game::new(c);
+    g.conjure(&["plank", "iron_bar"]);
+    let peg = PlayerCommand::CraftByHand { recipe: g.recipe("peg"), times: 1 };
+    assert_eq!(g.attempt(peg.clone()), Err(Refusal::TooFar {}));
+    let (x, z) = (g.pos().x, g.pos().z);
+    g.place("shaping_bench", x + 5000, z, 0);
+    g.act(peg.clone());
+    g.run(60 * 8);
+    let made = g.has("peg");
+    assert!(made > 0);
+    // Orders wait while their maker is away, and go on beside the bench.
+    g.act(PlayerCommand::CraftByHand { recipe: g.recipe("peg"), times: 2 });
+    g.walk(x - 20_000, z);
+    let away = g.has("peg");
+    g.run(60 * 30);
+    assert_eq!(g.has("peg"), away);
+    g.walk(x, z);
+    g.run(60 * 20);
+    assert!(g.has("peg") > away);
+    g.walk(x - 20_000, z);
+    assert_eq!(g.attempt(peg), Err(Refusal::TooFar {}));
 }

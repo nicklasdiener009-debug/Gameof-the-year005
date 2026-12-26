@@ -32,6 +32,8 @@ pub fn easy_content() -> Content {
     c.balance.insert("raise_by_hand".into(), 0);
     // Making weapons has tests of its own.
     c.balance.insert("fight_weapons_are_made".into(), 0);
+    // Benches have their own test.
+    c.balance.insert("craft_at_bench".into(), 0);
     let first = c.recipes.len();
     let solid = c.items.iter().enumerate().filter(|(_, i)| i.form == Form::Solid);
     let free = solid.map(|(n, i)| Recipe {
@@ -42,6 +44,7 @@ pub fn easy_content() -> Content {
         outputs: vec![(ItemId(n as u16), i.stack)],
         ticks: 1,
         by_hand: true,
+        hand_at: None,
         power_w: None,
     });
     let free: Vec<Recipe> = free.collect();

@@ -6,6 +6,7 @@
 	"book.raw": "Nothing makes it: it comes from the land.",
 	"book.unused": "No recipe takes it.",
 	"book.hand": "By hand",
+	"book.hand_at": "By hand at a {bench}",
 	"book.locked": "Not unlocked yet",
 	"planner.title": "Factory planner",
 	"planner.new": "Plan a new line",
