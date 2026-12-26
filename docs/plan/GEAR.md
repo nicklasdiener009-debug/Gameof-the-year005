@@ -235,4 +235,4 @@ for `Event::Gear` that calls a function in your own file).
 All start at once. A gives B to E nothing they wait for: `happens` and `sum` work now. Until A's `do_act` is in, deeds do nothing.
 B's `gear.rs` changes and C's weapon 10 are the only ones that touch old fight code: they rebase on each other, B first. The last one merged keeps a
 save (63) with a fitted coat that lacks a plate, a wound gauntlet, a vat with a recipe, a cloud and a hound with goods, and a test
-that two players come back into it.
+that two players come back into it. It names sections 64 to 67 in `crates/server/tests/old_saves/keep.rs`; until then no test holds their bytes still.
