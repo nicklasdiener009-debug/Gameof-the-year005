@@ -34,6 +34,7 @@ commands (`crates/api`), in fixed steps.
 | Setting off from the game | `crates/menus/src/screens/gate.rs`, the use key in `crates/client-core/src/hands.rs`, two teams in `crates/server/tests/expedition.rs` and `crates/server/tests/destinations.rs` |
 
 | What stands at the places of the big map, and their chests | `world/places_blocks.py`, `crates/world/src/caches.rs`, `content/source/caches.json`; drawn, lids too, by `unreal/Source/FFWorld/Private/FFBlocks.cpp` |
+| The caves of the big map: plans of their passages, their rock and what is inside | `world/caves.py`; two players walk them in `crates/world/tests/caves.rs` |
 | Smaller places, things beside the roads, small finds ("forage") | `world/small_places.py`, goods in `content/source/caches.json`, taken in `crates/world/src/caches.rs`, drawn by `FFBlocks.cpp` |
 | Villagers by the hour, animals of the villages, birds | `unreal/Source/FFPeople/Private/`: `FFVillagers.h`, `FFAnimals.cpp` (`Settle`), `FFFlocks.h`; tests `unreal/Make/test_people.py` |
 | Chests on expeditions, what guards leave, old drawings | `crates/world/src/spoils.rs`, tables `crates/content/src/loot.rs`, numbers `content/source/loot.json`; spots `world/build_abbey.py` |

@@ -15,6 +15,7 @@ COVER, FENCE = 1.2, 1.1
 
 class Place:
     """One building with its yard; its middle is 0, 0."""
+    kinds = KINDS
 
     def __init__(self, plan, floor, aside=0):
         self.name = plan["name"].lower().replace("'", "").replace(" ", "_")
@@ -26,7 +27,7 @@ class Place:
     def box(self, kind, x0, z0, x1, z1, y0, y1):
         if min(x1 - x0, z1 - z0, y1 - y0) > .01:
             low, high = (x0 + self.x, y0 + self.floor, z0 + self.z), (x1 + self.x, y1 + self.floor, z1 + self.z)
-            self.blocks.append((KINDS.index(kind), [round(v * 1000) for v in (*low, *high)]))
+            self.blocks.append((self.kinds.index(kind), [round(v * 1000) for v in (*low, *high)]))
 
     def spot(self, kind, x, z, y=0.0):
         self.spots.append((kind, self.name, self.tier, [round(v * 1000) for v in (self.x + x, self.floor + y, self.z + z)]))
