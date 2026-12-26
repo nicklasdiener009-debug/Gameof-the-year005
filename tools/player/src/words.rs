@@ -99,6 +99,7 @@ pub fn command(content: &Content, what: &str, from: &Value) -> Read<PlayerComman
         "SignUp" => PlayerCommand::SignUp { hour: number(from, "hour")? },
         "Damage" => PlayerCommand::Damage { structure: entity()? },
         "Draw" => PlayerCommand::Draw {},
+        "Forge" => PlayerCommand::Forge { what: number(from, "make")?, parts: number(from, "parts")?, work: [0; 6] },
         "Sheathe" => PlayerCommand::Sheathe {},
         "GiveForUnlock" => PlayerCommand::GiveForUnlock {
             unlock: id!(find_unlock "unlock"),

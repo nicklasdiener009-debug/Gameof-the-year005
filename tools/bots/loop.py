@@ -19,6 +19,7 @@ from real import ROOT, Broken, build
 from standin import amounts, tables
 
 HIT = {"yaw": -70_000, "pitch": 30_000, "strike": True, "steps": 20}
+SWORD = {"oak_log": 4, "plank": 2}
 BALANCE = {"raid_first_stage": 1, "raid_first_played_hours": 0, "raid_sign_up_closes_seconds": 75,
            "raid_length_seconds": 900, "raid_present_seconds": 30, "raid_ram_health_1": 400, "raise_by_hand": 0}
 
@@ -63,6 +64,15 @@ def run(world, data, say):
     anna.do("SetDoor", entity=door, shut=True)
     anna.kept.clear()
     check("anna has unlocked, built a wall and a shut door", say, {str(wall), str(door)} <= set(anna.look()["things"]))
+
+    # In a new world everybody has bare hands. An oak blade is all the wood around the house gives.
+    for item, n in SWORD.items():
+        bert.obtain(item, n)
+        bert.kept[item] += n
+    had = Counter(bert.look()["bag"])
+    bert.do("Forge", make=0, parts=1)
+    bert.kept.clear()
+    check("bert smithed a sword of oak", say, had - Counter(bert.look()["bag"]) == SWORD)
 
     # raid
     hour = world.ask(hour_in=120)["hour"]
