@@ -420,7 +420,7 @@ impl Lobby {
         let last = folders.filter_map(|f| f.file_name().to_str()?.parse().ok()).max();
         start.book.used(last.unwrap_or(0));
         let screens = crate::real::screens("en")?;
-        Ok(Self {
+        let mut lobby = Self {
             folder,
             content,
             land,
@@ -437,7 +437,43 @@ impl Lobby {
             inside: false,
             ended: None,
             _only: only,
-        })
+        };
+        lobby.start.count_the_day();
+        lobby.sweep();
+        if lobby.start.book.worlds.iter().any(|w| w.deleted.is_some()) {
+            // A day that can't be noted is counted again.
+            let _ = lobby.keep();
+        }
+        Ok(lobby)
+    }
+
+    /// Removes the worlds that nobody can bring back any more. One that can't be removed now stays
+    /// in the book, out of sight, for the next time.
+    fn sweep(&mut self) {
+        let busy = |id: u64| self.home.iter().chain(&self.old).any(|h| h.world == id);
+        let gone = self.start.book.worlds.iter().filter(|w| w.mine && w.deleted == Some(0) && !busy(w.id));
+        let gone: Vec<u64> = gone.map(|w| w.id).collect();
+        if gone.is_empty() {
+            return;
+        }
+        // Half a folder must not come back at the next start.
+        if self.keep().is_err() {
+            return;
+        }
+        let mut removed = vec![];
+        for id in gone {
+            let place = self.place(id);
+            // The world itself goes last: until then all of it is known.
+            let mut all = ["new", "before"].map(|part| place.with_extension(part)).into_iter().chain([place]);
+            match all.try_for_each(|folder| remove_folder(&folder)) {
+                Ok(()) => removed.push(id),
+                Err(e) => eprintln!("world {id} can't be removed yet: {e}"),
+            }
+        }
+        if !removed.is_empty() {
+            self.start.book.worlds.retain(|w| !removed.contains(&w.id));
+            let _ = self.keep();
+        }
     }
 
     /// Without this nobody can set off on an expedition.
@@ -489,7 +525,14 @@ impl Lobby {
 
     /// Straight into our own world that was played last, or a new one. False: it can't be kept.
     pub fn first(&mut self) -> bool {
-        let last = self.start.book.worlds.iter().filter(|w| w.mine).max_by_key(|w| w.played).map(|w| w.id);
+        let last = self
+            .start
+            .book
+            .worlds
+            .iter()
+            .filter(|w| w.mine && w.deleted.is_none())
+            .max_by_key(|w| w.played)
+            .map(|w| w.id);
         if self.start.book.name.is_empty() {
             self.send(&json!({"do": "rename_player", "name": "Player"}));
         }
@@ -600,6 +643,7 @@ impl Lobby {
     fn look_after_old_ones(&mut self) {
         while let Some(n) = self.old.iter().position(Home::is_over) {
             let mut home = self.old.remove(n);
+            self.sweep();
             let Err(why) = home.end() else { continue };
             eprintln!("world {} didn't stop in good order: {why}", home.world);
             if home.played && self.world.is_none() {
@@ -692,14 +736,19 @@ impl Door for Lobby {
             self.leave();
             return json!({"ok": true});
         }
+        self.start.now = now();
+        let before = self.start.book.clone();
         let done = self.start.send(wish, &mut secret).unwrap_or(Err("not_possible_here"));
         let done = done.and_then(|enter| {
             // A world that isn't in the book would be lost, and so would who we are in it.
-            self.keep()?;
+            // What can't be kept has not happened.
+            self.keep().inspect_err(|_| self.start.book = before)?;
             if let Some(enter) = enter {
                 self.mending = wish["mend"] == true;
                 self.back = wish["back_to"].as_u64();
                 self.enter(&enter);
+            } else if wish["do"] == "delete_world" {
+                self.sweep();
             }
             Ok(())
         });

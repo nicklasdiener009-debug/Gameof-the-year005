@@ -161,7 +161,7 @@ impl Screens {
             })
             .collect();
         pages.sort_by_key(|u| (self.all.stage_order(&u.stage), u.how == "found", u.order, &u.id));
-        json!({"stage": self.game.stage,
+        json!({"stage": self.game.stage, "awards": self.awards(),
             "pages": pages.iter().map(|u| json!({"unlock": u.id, "stage": u.stage})).collect::<Vec<_>>()})
     }
 }
