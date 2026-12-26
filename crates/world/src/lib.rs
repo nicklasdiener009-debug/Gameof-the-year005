@@ -15,6 +15,7 @@ mod abilities;
 mod aid;
 mod arrows;
 mod blueprints;
+mod breeding;
 mod caches;
 mod calls;
 mod carried;
@@ -336,6 +337,7 @@ impl World {
         }
         self.hunt_blueprints();
         self.tick_wild();
+        self.breed();
     }
 
     pub fn step(&self) -> u64 {

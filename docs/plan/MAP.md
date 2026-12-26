@@ -49,6 +49,7 @@ commands (`crates/api`), in fixed steps.
 | Bedded fields, Stock Pen produce and Copper Kitchen | `content/source/recipes.txt`, `trades.json`, ground, neighbours and seed in `crates/factory/src/fields.rs`, who stands beside whom in `crates/world/src/aid.rs`, shown in `crates/menus/src/screens/machine.rs`, tracks in `crates/world/src/wild.rs`, two-player tests in `crates/server/tests/workshops.rs` |
 | How animals look and move | `unreal/Source/FFPeople/Private/`: `FFBeast.cpp` (bones, gaits, feet), `FFAnimals.cpp` (which does what; horses come through `FFLink/Public/FFHorses.h`); tests `unreal/Make/people_test/beasts.cpp` |
 | Game to hunt | `crates/animals/src/wild.rs`, `crates/world/src/wild.rs` (numbers: `wild_...` in `content/source/animals.json`) |
+| Horse breeding | rules `crates/world/src/breeding.rs`, what is inherited `crates/animals/src/blood.rs`, numbers `breed_...` in `content/source/animals.json`, two-player tests `crates/world/tests/breeding.rs` |
 | Seasons (what they are and change) | `crates/content/src/season.rs`, numbers `season_*` in `content/source/factory.json`; the look of the land: `unreal/Make/brook.py` (colours in `land_numbers.py`), set by `FFLand` |
 | The great clock: what stands, its picture, its model | `crates/progress` `great_clock`, `crates/client-lib/src/clock.rs`, `unreal/Make/factory_parts/clock.py` (foundations: `crates/terrain`) |
 | Guilds: rules, numbers, screen | `crates/world/src/guilds.rs`, `content/source/guilds.json`, `crates/menus/src/screens/guild.rs` |
@@ -75,6 +76,7 @@ commands (`crates/api`), in fixed steps.
 | Up-time, force graph; achievements | `crates/menus/src/record.rs`, `crates/screens/src/awards.rs`, both shown in the notebook |
 | Photo mode | `SetPhoto` in `unreal/Source/FFPlayer/Private/FFPlayerController.cpp` |
 | Pictures in the menus, and the player's figure | `assets/source/models/fine/menu_pictures.py` and `figure_pictures.py`, shown by `crates/menus/src/look.rs` and `figure.rs` |
+| How a player chose to look | `Look` in `crates/api/src/command.rs`; chosen in `crates/menus/src/screens/character.rs`; on the body `unreal/Source/FFPeople/Private/FFLook.h` and `AFFPeople::Dress` |
 | News during play: raids, alarms, comings and goings | picked in `crates/client-lib/src/news.rs`, shown by `crates/menus/src/screens/news.rs`, words in `text/news.json`. Also rare finds, great events and traps |
 | Team page | `crates/menus/src/screens/team.rs`, told by `team_here` in `crates/client-lib/src/real.rs` |
 | Copy, undo, blueprints | `crates/hands` (`section.rs`, `blueprint.rs`), `crates/client-core/src/work.rs`, kept by `crates/client-lib/src/shelf.rs`, screen in `crates/menus` |

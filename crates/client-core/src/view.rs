@@ -156,6 +156,9 @@ pub struct Vehicle {
     pub health_pct: u8,
     /// It lies there. Everybody may open it, nobody can ride it.
     pub down: bool,
+    /// What a horse was bred to, and whether it is still a foal.
+    pub traits: ff_animals::Traits,
+    pub young: bool,
     /// `None` when it isn't ours to look into.
     pub luggage: Option<Vec<Stack>>,
 }
@@ -875,7 +878,10 @@ impl View {
             Err(Refusal::NotYours {})
         } else if far {
             Err(Refusal::TooFar {})
+        } else if matches!(command, PlayerCommand::Put { .. }) && v.young {
+            Err(Refusal::NotPossibleHere {})
         } else if !hands && (v.down || v.rider.is_some() && !(mount && v.rider_away))
+            || mount && v.young
             || mount && self.walker.riding.is_some()
             || matches!(command, PlayerCommand::Remove { .. }) && v.health_pct < 100
         {
@@ -935,7 +941,11 @@ impl View {
             return Err(Refusal::Busy {});
         }
         let horse = |v: &&Vehicle| self.content.transport(v.kind).is_some_and(|t| t.kind == TransportKind::Mount);
-        let own = self.vehicles.iter().filter(horse).filter(|v| v.team == self.team && v.rider.is_none() && !v.down);
+        let own = self
+            .vehicles
+            .iter()
+            .filter(horse)
+            .filter(|v| v.team == self.team && v.rider.is_none() && !v.down && !v.young);
         let near = own.map(|v| v.pos.distance(self.walker.pos)).min().ok_or(Refusal::NoSuchThing {})?;
         let more = if self.able(Ability::LongWhistle) { self.far("skill_whistle_mm", 0) } else { 0 };
         let reach = self.far("horse_call_mm", ff_animals::CALL_MM).max(more);

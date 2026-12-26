@@ -35,7 +35,7 @@ mod walker;
 mod why;
 mod work;
 
-pub use ff_animals::DECK_MM;
+pub use ff_animals::{Traits, DECK_MM};
 pub use ff_api::Guild;
 pub use ff_building::{Building, Built, Kind as BuiltKind, Shape};
 pub use ff_combat::{Shown, FINE};

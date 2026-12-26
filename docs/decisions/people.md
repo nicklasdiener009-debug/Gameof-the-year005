@@ -125,3 +125,10 @@ ground they are hidden, because the view has no hands for reins and oars. The fr
 **2026-12-26, rings on the water.** One ring for each stroke, a large one where somebody comes in, 64 at most, 60 m far. The
 effect is one flat square with waves worked out in the material, so the game only says where and when. The rings lie flat
 on the resting height of the water: small waves of the water's own material may cross them.
+
+**2026-12-26, making a character.** Skin, face (5), build (3), hair (5), its colour, beard (3 or none), cap and the dye of the
+clothes. All of it fits in the three bytes that a look always had, so old saves and logs keep their bytes and their meaning.
+The server refuses what no choice gives. The page shows head and shoulders large, and each face, hair and beard as the own
+head with it. Beards are for the three male faces; hair is free for all. The build changes only the width, by 5 or 6 %, and
+goes back to the usual one in a fight, because the rules say where a weapon is. A braid becomes a knot under body armour, and
+an iron helmet hides hair and beard. Dyes are now laid over grey instead of beige: blue was far brighter than its button.

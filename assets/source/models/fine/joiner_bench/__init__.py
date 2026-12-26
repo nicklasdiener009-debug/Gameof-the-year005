@@ -11,8 +11,10 @@ Changed against ../workshops/DESIGN.md, and why:
   them; closed, they stand .26 m above it as a crown. With level jaws the ways in and out would be shut for ever.
 - The scroll plate swings to and fro through 36 degrees instead of going round. Its twelve slots have a round piece at
   each end, so the ring rests open for the goods and rests shut for the blows, while the eccentric runs on evenly.
-- Eight slim posts, not six: the middle pair would stand in the way of the shaft at y 0.
 - The press never comes below z 1.65; its brass wheel is swung by a second eccentric.
+
+The house (December 2026): no hall roof any more, it hid everything. A tower with a steep gable over the hinder half of the
+bench, a great wheel before the gable with the key part in its middle, and two small roofs over the tool racks.
 
     motion.py   all the sizes that several areas share, and where everything is at a turn of the shaft
 """
