@@ -431,8 +431,8 @@ impl Menus {
             Screen::Clocks => self.clocks = Clocks::default(),
             Screen::RaidReport => self.report = Report::default(),
             Screen::WallStore(entity) => self.wall_store = WallStore::about(entity),
-            Screen::Bag => self.bag = Bag::about(None),
-            Screen::Chest(entity) => self.bag = Bag::about(Some(entity)),
+            Screen::Bag => self.bag.turn_to(None),
+            Screen::Chest(entity) => self.bag.turn_to(Some(entity)),
         }
     }
 
