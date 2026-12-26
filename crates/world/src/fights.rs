@@ -15,7 +15,7 @@ use ff_api::{Audience, Axis, Event, PlayerId, Refusal};
 use ff_base::{wire_struct, Bad, Pos, Reader, Wire, STEPS_PER_SECOND};
 use ff_combat::maths::{self, MM};
 use ff_combat::{wound, Field, Fight, Fighter, Gear, Input, Rules, What, FISTS, MOST_FIGHTERS, PARTS_OF_BODY};
-use ff_content::{Content, ItemId, Treatment};
+use ff_content::{Ability, Content, ItemId, Treatment};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Whoever is further from a drawn sword than this is in no fight with it. Nobody reaches half as far, and nobody gets
@@ -61,7 +61,7 @@ wire_struct! {
 
 impl Wish {
     /// The world counts to the right, a fight to the left.
-    fn input(&self, began: u64) -> Input {
+    pub(crate) fn input(&self, began: u64) -> Input {
         let axis = |a: Axis| (i32::from(a.get()) * 100 / 127) as i8;
         Input {
             seen: u32::try_from(self.seen.saturating_sub(began)).unwrap_or(u32::MAX),
@@ -111,7 +111,7 @@ pub struct Fights {
     /// The step of the world at which the clock of all fights stood at 0.
     began: u64,
     pub(crate) groups: Vec<Group>,
-    wishes: BTreeMap<PlayerId, Wish>,
+    pub(crate) wishes: BTreeMap<PlayerId, Wish>,
     hurt: BTreeMap<PlayerId, Hurt>,
     /// Who lies on the ground, and the step at which they get up.
     fallen: BTreeMap<PlayerId, u64>,
@@ -685,6 +685,9 @@ impl World {
             }
         }
         self.fights.groups = fights;
+        for (by, who, _) in &blows.wounds {
+            self.practise_blow(*by, *who);
+        }
         for (by, who, part) in blows.wounds {
             let weapon = self.fights.gear(by).weapon;
             self.worn(by, who, part, Some(weapon));
@@ -752,8 +755,8 @@ impl World {
             }
         }
         for (i, id) in g.who.iter().enumerate() {
-            let k = self.knack(*id);
-            g.fight.set_knack(i, i64::from(k.breath_pct) - 100, i64::from(k.knock_pct) - 100);
+            let (k, spare) = (self.knack(*id), self.ready(*id, Ability::LastChance));
+            g.fight.set_knack(i, i64::from(k.breath_pct) - 100, i64::from(k.knock_pct) - 100, spare);
         }
         let wishes = &self.fights.wishes;
         let input: Vec<Input> = g
@@ -781,6 +784,12 @@ impl World {
         for ((id, f), fall) in g.who.iter().zip(&g.fight.fighters).zip(falls).filter(|((_, f), _)| !f.bare) {
             if f.alive && fall > 0 && f.fall == 0 && !ff_players::swims(g.field.stands(f).0, &*self.map) {
                 blows.landed.push((*id, u32::try_from(fall / MM).unwrap_or(0)));
+            }
+        }
+        for (id, f) in g.who.iter().zip(&g.fight.fighters) {
+            // it was there before the step
+            if !f.spare && self.ready(*id, Ability::LastChance) {
+                self.spared(*id, f.alive);
             }
         }
         for (id, f) in g.who.iter().zip(&g.fight.fighters).filter(|(_, f)| !f.bare) {
@@ -815,8 +824,20 @@ impl World {
                     }
                     Event::Struck { by, who, part: e.part.unwrap_or(1) as u8, damage, pos }
                 }
-                (What::Block, Some(who)) => Event::Blocked { by, who, parry: false, pos },
-                (What::Parry, Some(who)) => Event::Blocked { by, who, parry: true, pos },
+                (What::Block, Some(who)) => {
+                    // Against a harmless guard only a parry in time is practice, not a shield that is held up.
+                    if self.takes_life(by, who) {
+                        self.practise(who, crate::skills::FIGHTING, "skill_for_block");
+                    }
+                    Event::Blocked { by, who, parry: false, pos }
+                }
+                (What::Parry, Some(who)) => {
+                    self.practise(who, crate::skills::FIGHTING, "skill_for_block");
+                    if let Some(i) = e.who.filter(|_| self.able(who, Ability::Answer)) {
+                        g.fight.breathe_in(i, self.number("skill_answer_breath", 0) as i64);
+                    }
+                    Event::Blocked { by, who, parry: true, pos }
+                }
                 (What::Clash | What::Wall, _) => Event::Clashed { by, pos },
                 (What::Death, Some(who)) => {
                     if self.expedition.is_none() {
@@ -897,7 +918,10 @@ impl World {
     /// Somebody has no life left. Everything that follows from it begins here.
     pub(crate) fn fall(&mut self, who: PlayerId) {
         let lies = self.number("fight_lie_s", 8) * STEPS_PER_SECOND;
-        let until = self.back_after_raid(who).max(self.step + lies);
+        let mut until = self.back_after_raid(who).max(self.step + lies);
+        if self.able(who, Ability::UpAgain) {
+            until = self.step + (until - self.step) * self.number("skill_lie_pct", 100).min(100) / 100;
+        }
         self.fights.fallen.insert(who, until);
         self.players.stop_mining(who);
         let turn = self.players.get(who).map_or(0, |p| p.input.turn);

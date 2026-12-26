@@ -921,6 +921,7 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         30 => PlayerCommand::Mount { entity },
         31 => PlayerCommand::Dismount {},
         77 => PlayerCommand::CallHorse {},
+        86 => PlayerCommand::UseSkill {},
         32 => {
             if w.stop_count > carts::MOST_STOPS || (w.stops.is_null() && w.stop_count > 0) {
                 return None;
@@ -1403,6 +1404,10 @@ impl FfClient {
                 // It is heard.
                 Event::Noticed { .. } => return,
                 Event::Danger { level, hunted } => (new.what, new.amount, new.item) = (87, level.into(), hunted.into()),
+                Event::Ranked { branch, rank } => (new.what, new.amount, new.item) = (101, rank.into(), branch.into()),
+                Event::SkillUsed { by, skill, rest, .. } => {
+                    (new.what, new.player, new.item, new.amount) = (107, by.0, skill.into(), rest.into())
+                }
                 Event::TripOver { out } => (new.what, new.amount) = (70, out.into()),
                 // Raid news, numbered as the events are.
                 Event::SignedUp { hour, agreed, needed } => {

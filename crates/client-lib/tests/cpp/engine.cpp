@@ -43,6 +43,7 @@ int main(int argc, char **argv) {
     FETCH(ff_sound_open);
     FETCH(ff_sound_hear);
     FETCH(ff_sound_play);
+    FETCH(ff_sound_speak);
     FETCH(ff_speaker_fill);
     FETCH(ff_sound_close);
     FETCH(ff_speaker_close);
@@ -160,6 +161,8 @@ int main(int argc, char **argv) {
     hears.wind = 0.5f;
     hears.rain = 0.2f;
     hears.music = 1.0f;
+    hears.voices = 1.0f;
+    std::vector<float> hum(1600, 0.1f);
     hears.all = hears.people = hears.factory = hears.around = hears.menus = 1.0f;
     int wrong = ff_sound_play(sound, "menu_press", nullptr, 1.0f) != FF_OK;
     wrong += ff_sound_play(sound, "nothing", nullptr, 1.0f) != FF_NO_SUCH_THING;
@@ -168,6 +171,7 @@ int main(int argc, char **argv) {
         ff_draw(game);
         hears.eye = ff_frame(game)->me.feet;
         wrong += ff_sound_hear(sound, game, &hears) != FF_OK;
+        wrong += ff_sound_speak(sound, game, hum.data(), hum.size(), 2, 48000, i < 90) != FF_OK;
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     on = false;

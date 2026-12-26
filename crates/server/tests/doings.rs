@@ -346,3 +346,129 @@ fn a_replay_gives_the_same_world() {
     drop(recovered);
     s.start(Options::default());
 }
+
+/// Everybody near sees a gesture, of the own team or not. Work goes first, walking ends a dance but no waving, and nobody
+/// can send them without end.
+#[test]
+fn a_gesture_shows_to_all_around() {
+    let mut s = Stage::with("gestures", FAST, slow_content()).on_the_clock();
+    let (ada, bob, eve) = (s.join("Ada", 0), s.join("Bob", 0), s.join("Eve", 1));
+    s.conjure(ada, &["plank"]);
+    s.run(60);
+    let choice = |g: Doing| 1 + ff_protocol::EMOTES.iter().position(|e| *e == g).unwrap() as u8;
+    let (waves, dances, rests) = (Doing::Waves {}, Doing::Dances {}, Doing::Idle {});
+
+    assert!(s.players[ada].client.emote(choice(waves)));
+    s.players[ada].client.send(walk(0, 127));
+    let seen = film(&mut s, bob, ada, 240);
+    assert_eq!(doings(&seen), [IDLE, (waves, None), IDLE]);
+    let frames: u32 = seen.iter().filter(|(n, _)| n.doing == waves).map(|n| n.1).sum();
+    assert!((140..175).contains(&frames), "{frames}");
+    s.players[ada].client.send(walk(0, -127));
+    s.run(200);
+
+    // Until she walks off. The same once more begins anew.
+    s.players[ada].client.send(walk(0, 0));
+    s.run(30);
+    assert!(s.players[ada].client.emote(choice(dances)));
+    s.until(5, "a dance", |s| sees(s, bob, ada).unwrap().does.doing == dances);
+    let first = sees(&s, bob, ada).unwrap().does.since;
+    s.run(300);
+    assert_eq!(sees(&s, bob, ada).unwrap().does.since, first);
+    assert!(s.players[ada].client.emote(choice(dances)));
+    s.until(5, "a new dance", |s| sees(s, bob, ada).unwrap().does.since > first);
+    if let Some(ada) = sees(&s, eve, ada) {
+        assert_eq!(ada.does.doing, dances, "another team sees it, too");
+    }
+    s.players[ada].client.send(walk(0, 127));
+    s.until(5, "walking", |s| sees(s, bob, ada).unwrap().does.doing == rests);
+    s.players[ada].client.send(walk(0, 0));
+    s.run(60);
+
+    // Hands that craft go first, and the gesture does not come back after them. 0 ends one at once.
+    assert!(s.players[ada].client.emote(choice(dances)));
+    s.run(60);
+    s.act(ada, slow(&s));
+    s.until(5, "work", |s| sees(s, bob, ada).unwrap().does.doing == Doing::Crafting {});
+    s.until(60, "rest", |s| sees(s, bob, ada).unwrap().does.doing != Doing::Crafting {});
+    assert_eq!(sees(&s, bob, ada).unwrap().does.doing, rests);
+    assert!(s.players[ada].client.emote(choice(dances)));
+    s.until(5, "a dance", |s| sees(s, bob, ada).unwrap().does.doing == dances);
+    assert!(s.players[ada].client.emote(0));
+    s.until(5, "the end", |s| sees(s, bob, ada).unwrap().does.doing == rests);
+
+    assert!(!s.players[ada].client.emote(9), "there is no such gesture");
+    s.run(600);
+    (0..50).for_each(|_| assert!(s.players[ada].client.emote(1)));
+    let began: std::collections::BTreeSet<u64> = (0..120)
+        .map(|_| {
+            s.frame();
+            sees(&s, bob, ada).unwrap().does.since
+        })
+        .collect();
+    assert!(began.len() < 10, "{began:?}");
+}
+
+/// Says 40 ms, and gives back how many of the others' ears got it a moment later.
+fn says(s: &mut Stage, who: usize, number: u16) -> Vec<usize> {
+    s.players.iter_mut().for_each(|p| drop(p.client.voices()));
+    assert!(s.players[who].client.speak(number, vec![7; 80]));
+    s.run(30);
+    let me = s.players[who].client.player().unwrap();
+    let mut got = vec![];
+    for (n, p) in s.players.iter_mut().enumerate() {
+        for piece in p.client.voices() {
+            assert_eq!((piece.player, piece.here, piece.number, piece.sound.len()), (me, true, number, 80));
+            got.push(n);
+        }
+    }
+    got
+}
+
+/// The own team hears everybody, others only who is near, and only if both let others in.
+#[test]
+fn voices_reach_those_who_want_them() {
+    let mut s = Stage::with("voices", FAST, slow_content()).on_the_clock();
+    let (ada, bob, eve) = (s.join("Ada", 0), s.join("Bob", 0), s.join("Eve", 1));
+    s.run(60);
+    assert_eq!(says(&mut s, ada, 1), [bob]);
+    let heard = &s.players[bob].client.speakers()[0];
+    assert!((heard.name.as_str(), heard.mate, heard.here) == ("Ada", true, true));
+
+    // One side alone is not enough, whichever it is.
+    s.players[eve].client.hears(true, true);
+    s.run(30);
+    assert_eq!(says(&mut s, ada, 2), [bob]);
+    assert_eq!(says(&mut s, eve, 1), [0; 0]);
+    s.players[ada].client.hears(true, true);
+    s.run(30);
+    let near = |s: &Stage| {
+        sees(s, ada, eve).is_some_and(|e| {
+            let me = s.players[ada].client.me().feet;
+            (e.feet[0] - me[0]).hypot(e.feet[2] - me[2]) < 39_000.0
+        })
+    };
+    assert_eq!(says(&mut s, ada, 3), [bob], "too far away");
+    go(&mut s, ada, 95_000);
+    assert!(near(&s));
+    assert_eq!(says(&mut s, ada, 4), [bob, eve]);
+    assert_eq!(says(&mut s, eve, 2), [ada], "Bob lets nobody else in");
+    s.players[bob].client.hears(false, false);
+    s.run(30);
+    assert_eq!(says(&mut s, ada, 5), [eve]);
+    s.players[ada].client.mute("Eve", true);
+    assert_eq!(says(&mut s, eve, 3), [0; 0]);
+
+    s.players[bob].client.hears(true, false);
+    s.players[ada].client.hears(true, false);
+    s.run(30);
+    assert_eq!(says(&mut s, ada, 6), [bob]);
+
+    // Somebody whose program sends far too much says no more than others.
+    for n in 0..400 {
+        s.players[ada].client.speak(100 + n, vec![7; 160]);
+    }
+    s.run(60);
+    let got = s.players[bob].client.voices().len();
+    assert!((20..=60).contains(&got), "{got}");
+}

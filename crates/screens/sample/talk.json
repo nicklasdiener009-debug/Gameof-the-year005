@@ -2,7 +2,11 @@
   "talk": {"lines": [
     {"name": "Ash", "text": "found iron north of the river", "age": 8},
     {"name": "Linden", "text": "bring planks, the bridge is out", "age": 3}
+  ], "speakers": [
+    {"name": "Ash", "shown": "Ash", "mate": true, "muted": false},
+    {"name": "Rowan", "shown": "Rowan", "mate": false, "muted": true}
   ]},
+  "voices": {"own": "yes", "who": [{"name": "Ash", "mate": true}, {"name": "Rowan", "mate": false}]},
   "sights": {"eye": [0, 90, 0], "way": [0, -0.1, 0.995], "items": [
     {"kind": "meet", "at": [-18, 84, 60]},
     {"kind": "danger", "at": [120, 90, -40]},

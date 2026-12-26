@@ -121,6 +121,7 @@ def ports(size, si, li, so, lo, shaft):
 TIERS = [("Geared",2,130,140,"workshop_heart","2 steel_frame, 20 iron_strap, 10 brick_panel"),("Pumped",3,170,200,"pumped_heart","4 steel_frame, 4 vault_rib, 10 bronze_valve"),("Striking",4,220,290,"striking_heart","20 crucible_steel, 4 gear_train, 4 gilded_panel, 2 stained_panel"),("Star",5,300,440,"star_heart","20 damask_steel, 10 jewel_bearing, 10 enamel, 2 planet_arm")]
 # Engines: name, stage, force %, fuel and water %, cost.
 ENGINE_TIERS = [("Pumped",3,170,150,"20 steel_frame, 20 piston_pump, 20 bronze_valve"),("Striking",4,240,200,"30 steel_frame, 60 crucible_steel, 10 clock_movement"),("Star",5,340,270,"40 steel_frame, 80 damask_steel, 40 jewel_bearing, 20 brass_mirror")]
+FARMS = "farmstead foresters_lodge pasture seed_field stock_pen kitchen glasshouse".split()   # placing them, and gathering what they bring, is practice in farming
 machines = []
 for i,(name,st,kind,size,w,si,li,so,lo,cost,x) in MACH.items():
     x = dict(x); shaft = x.pop("shaft", "out" if kind == "generator" else "in" if w else None)
@@ -128,6 +129,7 @@ for i,(name,st,kind,size,w,si,li,so,lo,cost,x) in MACH.items():
     if w or kind == "crafter": e["power_w"] = w
     if "fuels" in x: x["fuels"] = [{"item":a,"duration_ms":b, **({"leaves":[{"item":"clinker","amount":1,"per_fuel":4}]} if a == "blackfire_cake" else {})} for a,b in x["fuels"]]
     e.update(x)
+    if i in FARMS: e["farm"] = True
     if kind in ("crafter","extractor") and w: e["speed_curve"] = CURVE
     if kind in ("crafter","extractor"):  # better tiers, each run by a key part
         e["tiers"] = [{"name":f"{t} {name}","stage":SID[n-1],"speed_pct":sp,"power_pct":pw,"build_cost":parts(c),"key_part":k} for t,n,sp,pw,k,c in TIERS if n > st]
@@ -436,6 +438,9 @@ if strangers: raise SystemExit(f"data/balance has {sorted(strangers)}, but no so
 # trades, and the meals and drinks that the factory makes
 TF=json.loads((H/"trades.json").read_text())
 balance.append({"id":"fare_minutes","value":TF["fare_minutes"],"unit":"count","min":1,"max":600,"note":"Minutes for which one meal or drink lasts."})
+# what players learn by doing
+SK=json.loads((H/"skills.json").read_text()); balance+=SK["balance"]
+for s in SK["skills"]: s["stage"]=SID[s["stage"]-1]
 # what heals wounds
 TR=json.loads((H/"treatments.json").read_text())["treatments"]
 if sorted(t["id"] for t in TR)!=sorted(TREAT): raise SystemExit("treatments.json and TREAT differ")
@@ -464,5 +469,5 @@ for n,(i,nm,col,dealt,taken) in enumerate((("worn","Worn","#8a8a86",100,100),("f
               {"id":f"weapon_taken_pct_{i}","value":taken,"unit":"percent","min":60,"max":100,"note":"Damage that its owner takes."}]
 for one in ("animals","expeditions","factory","fights","orders","players","raids"): put("balance",one,json.loads((H/f"{one}.json").read_text()))
 WF=json.loads((H/"world_finds.json").read_text()); finds=WF["finds"]; calls=WF["calls"]; balance+=WF["balance"]
-for k,l in (("resources",resources),("regions",regions),("stages",stages),("clocks",clocks),("finds",finds),("calls",calls),("rarities",rarities),("guilds",guilds),("trades",TF["trades"]),("fare",TF["fare"]),("treatments",TR),("balance",balance)): put(k,"all" if k!="balance" else "content",l)
+for k,l in (("resources",resources),("regions",regions),("stages",stages),("clocks",clocks),("finds",finds),("calls",calls),("rarities",rarities),("guilds",guilds),("trades",TF["trades"]),("fare",TF["fare"]),("skills",SK["skills"]),("treatments",TR),("balance",balance)): put(k,"all" if k!="balance" else "content",l)
 print({k:len(v) for k,v in dict(items=items,recipes=recipes,machines=machines,transports=T,unlocks=unlocks).items()})

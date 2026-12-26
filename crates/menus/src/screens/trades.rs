@@ -129,7 +129,7 @@ impl Trades {
 }
 
 /// One change in words, and whether it is a gain.
-fn said(kit: &Kit, change: &Value) -> (String, bool) {
+pub(super) fn said(kit: &Kit, change: &Value) -> (String, bool) {
     let of = text_of(&change["of"]);
     let n = num(&change["n"]);
     let sign = if n > 0.0 { "+" } else { "-" };

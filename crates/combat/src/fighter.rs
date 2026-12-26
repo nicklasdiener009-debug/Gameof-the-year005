@@ -117,6 +117,8 @@ macro_rules! fighter {
             /// the usual. Like the gear it is not in the bytes.
             pub breath_more: i64,
             pub knock_more: i64,
+            /// The next deadly blow leaves them a little life instead, and takes this away. Not in the bytes either.
+            pub spare: bool,
         }
         impl Fighter {
             /// The bytes of one whose numbers are all as long as they can be, for the limits of messages.

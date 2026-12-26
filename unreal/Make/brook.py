@@ -146,15 +146,20 @@ def snowed(g, colour, kind, low=.45, high=.85):
                   {"C": colour, "Snow": year(g)["Snow"], "N": g.node("VertexNormalWS")}, name="snow")
 
 
+def kept(picture_):
+    """Keeps thin leaves from vanishing at a distance."""
+    picture_.set_editor_property("do_scale_mips_for_alpha_coverage", True)
+    picture_.set_editor_property("alpha_coverage_thresholds", unreal.Vector4(0, 0, 0, .4))
+    return picture_
+
+
 def pictures(name, cut=False):
     at, to = os.path.join(FROM, "pictures"), TO + "/Pictures"
     colour = next(os.path.join(at, f"{name}_colour.{end}") for end in ("png", "jpg") if os.path.exists(os.path.join(at, f"{name}_colour.{end}")))
     got = {"colour": picture(colour, to), "normal": picture(os.path.join(at, f"{name}_normal.jpg"), to, "normal"),
            "arm": picture(os.path.join(at, f"{name}_arm.jpg"), to, "data")}
     if cut:
-        # Keeps thin leaves from vanishing at a distance.
-        got["colour"].set_editor_property("do_scale_mips_for_alpha_coverage", True)
-        got["colour"].set_editor_property("alpha_coverage_thresholds", unreal.Vector4(0, 0, 0, .4))
+        kept(got["colour"])
     return got
 
 
@@ -233,9 +238,10 @@ def leafy(g, colour, much):
     g.end(g.of("Multiply", colour, g.node("Constant3Vector", constant=unreal.LinearColor(1.6 * much, 1.7 * much, .8 * much, 1))), "SUBSURFACE_COLOR")
 
 
-def tones(name, part, leaf):
+def tones(name, part, leaf, cut=False):
     """Leaves of our own: each corner has a tone between the colours of `part`, each copy a tint. Those of trees tremble,
-    herbs bend; how far away that ends says land_numbers.SWAY."""
+    herbs bend; how far away that ends says land_numbers.SWAY. `cut`: `leaf` is a picture of leafy branches
+    (sprays.py), its colour how light they are."""
     stops, pictured, much = numbers.TONES[part]
     g = Graph(name, TO)
     g.owner.set_editor_property("used_with_instanced_static_meshes", True)
@@ -244,16 +250,26 @@ def tones(name, part, leaf):
     for (a, _), (b, colour) in zip(stops, stops[1:]):
         text += f"c = lerp(c, float3{colour}, smoothstep({a}, {b}, Paint.r));\n"
     sources = {"Paint": paint(g), "Own": g.node("PerInstanceCustomData3Vector", data_index=0, const_default_value=unreal.LinearColor(1, 1, 1, 1))}
-    if pictured:
+    if cut:
+        g.owner.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+        g.owner.set_editor_property("opacity_mask_clip_value", .4)
+        shown = sample(g, "leaf", leaf, KINDS.SAMPLERTYPE_COLOR)
+        g.end((shown, "A"), "OPACITY_MASK")
+        sources["Leaf"] = (shown, "RGB")
+        text += f"c *= Leaf * {numbers.SPRAY_LIGHT};\n"
+    elif pictured:
         sources["Leaf"] = (sample(g, "leaf", leaf, KINDS.SAMPLERTYPE_COLOR), "RGB")
         text += "c *= Leaf + .35;\n"
-    low = numbers.LOW.get(part, .75)
+    low = numbers.SPRAY_LOW if cut else numbers.LOW.get(part, .75)
     c = g.code(text + f"return c * Own * lerp({low}, 1, Paint.g);", sources, name=name)
     c = turning(g, c, part)
     g.end(snowed(g, c, part, -.5, .8), "BASE_COLOR")
     g.end(g.node("Constant", r=.55), "ROUGHNESS")
     g.end(g.node("Constant", r=.25), "SPECULAR")
     leafy(g, c, much)
+    if cut:
+        # A strip is lit as the round crown it is part of, from both its sides; the engine would turn its back the other way.
+        g.end(g.code("return float3(0, 0, Side);", {"Side": g.node("TwoSidedSign")}, name="both sides"), "NORMAL")
     if part != "Dead":
         windy(g, breeze.bend(numbers.STIFF[name]) if part == "Herb" else breeze.LEAF, 40 if part == "Herb" else 9)
     return g.done()
@@ -552,6 +568,8 @@ def make():
     leaf = picture(FROM + "/pictures/leaf.png", TO + "/Pictures")
     for part, name in {"Leaf": "M_OakLeaf", "Gold": "M_BirchLeaf", "Needle": "M_Needle", "Beard": "M_Beard", "Dead": "M_DeadLeaf", "Herb": "M_Herb"}.items():
         looks[part] = tones(name, part, leaf)
+    for part, (base, kind) in numbers.SPRAYS.items():
+        looks[part] = tones("M_" + part, base, kept(picture(f"{FROM}/pictures/spray_{kind}.png", TO + "/Pictures")), True)
     for kind in numbers.FLIES.values():
         looks[kind] = flyer(kind)
     looks["Guild"] = stone(taken.setdefault(about["stone"], pictures(about["stone"])), picture(f"{FROM}/pictures/{about['stone']}_height.png", TO + "/Pictures", "data"))
@@ -566,7 +584,7 @@ def make():
     def dressed(name, mesh):
         for i, slot in enumerate(mesh.get_editor_property("static_materials")):
             called = f"{slot.get_editor_property('material_slot_name')} {slot.get_editor_property('imported_material_slot_name')}"
-            part = next((p for p in ("Card", "Scan", "Bark", "Pine", "Birch", "Gold", "Tar", "Well", "Ore", "Leaf", "Needle", "Beard", "Herb", "Guild", "Dead", "Soil", "Water", *numbers.FLIES.values()) if p in called), None) or fail(f"{name}: unknown part {called}")
+            part = next((p for p in ("Card", "Scan", *numbers.SPRAYS, "Bark", "Pine", "Birch", "Gold", "Tar", "Well", "Ore", "Leaf", "Needle", "Beard", "Herb", "Guild", "Dead", "Soil", "Water", *numbers.FLIES.values()) if p in called), None) or fail(f"{name}: unknown part {called}")
             tree = name.rsplit("_far", 1)[0]
             mesh.set_material(i, cards[tree] if part == "Card" else looks[about["scans"][name] if part == "Scan" else part])
         return mesh
@@ -583,7 +601,7 @@ def make():
     for name, many in about["steps"].items():
         steps(shapes[name], [shapes[f"{name}_far{k}"] for k in range(1, len(many))], about["from"][:len(many)], name in about["cards"])
     # Nobody sees how a shadow is simplified, and shadows of shapes without Nanite are the dearest.
-    shades = {shapes[name]: dressed(name, shape(f"{name}_far2", True, "Shades")) for name in about["steps"]}
+    shades = {shapes[name]: dressed(name, shape(f"{name}_shade", True, "Shades")) for name in about["steps"]}
     plain = plain_water(numbers.POOL)
     land_looks(shapes, about["growth"], ground, looks["Water"], plain, shades,
                box_look("M_BoxStone", taken[about["stone"]], 2.4), box_look("M_BoxTimber", taken[about["bark"]["Bark"]], 1.6))

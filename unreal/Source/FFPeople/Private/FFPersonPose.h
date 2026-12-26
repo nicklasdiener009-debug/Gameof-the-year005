@@ -29,6 +29,9 @@ namespace FFPerson
 	/// From the grip of a bow to its string, and how much further that is drawn, in metres.
 	constexpr float StringAt = 0.16f, Pull = 0.36f;
 
+	/// Gestures, as somebody chose them: the numbers of the library from `FF_WAVES` on.
+	enum class Shows : uint32_t { Nothing, Waves = 16, Beckons, Cheers, Claps, Nods, ShakesHead, Bows, Dances, Points, End };
+
 	/// What is known about a person in this picture. The world here: metres, y up, a turn of 0 looks along z.
 	struct Seen
 	{
@@ -50,6 +53,8 @@ namespace FFPerson
 		double EyesX = 0, EyesY = 0, EyesZ = 0;
 		int Talks = 0;                // 1 listens to others, 2 speaks to them
 		Fighting Fight;
+		Shows Gesture = Shows::Nothing;
+		double GestureFor = 0;        // seconds since it began
 	};
 
 	class PersonPose
@@ -111,6 +116,9 @@ namespace FFPerson
 		void BendArm(int Side, Vec To);
 		void ReachOut(float Time);
 		void Gesture(float Time);
+		Shows Showing() const;
+		void Gestured(float Time);
+		bool HandShows(Shows What, int Side, Vec& To, Vec& Beat) const;
 		void Climb();
 		void Wield();
 		void HoldHand(int Side, Vec At, Vec Along);
@@ -141,8 +149,9 @@ namespace FFPerson
 		Vec HipRest, HipRestSpeed;
 		float Settle = 14;
 		Follow<Vec> Leaning, Lead, Told[2];
+		Vec Beats[2]; // what a gesture adds to each hand
 		float Waves = -60, Raised[2] = {}, Waving = 0, Met = 0, Nods = 0; // seconds since they last waved; how far each hand has left the clip
-		Follow<float> Base, YawLag, Dip, Gaze, GazeUp;
+		Follow<float> Base, YawLag, Dip, Gaze, GazeUp, Bowed, Danced, Shaken;
 		float Afloat = 0, Prone = 0, Stroke = 0, Tipped = 0; // how far the strokes have taken over, how flat the body lies, where the stroke is
 		Vec Lies, Held[2];                           // where lying in the water has the hips, beside where standing has them; the wrists
 		bool bLands = false;                         // out of the water in this very picture

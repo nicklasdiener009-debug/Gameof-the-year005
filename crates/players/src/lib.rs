@@ -86,7 +86,7 @@ struct Who {
     /// bag for it. Its recipe may ask for something else by now.
     /// How fast they walk and make things, in percent. It comes from their trades and their
     /// meal, and whoever holds the players sets it before each step: it is not saved.
-    pace: (u32, u32),
+    pace: Pace,
     working: Option<(u32, Vec<Stack>)>,
 }
 
@@ -95,6 +95,20 @@ pub struct Players {
     all: BTreeMap<PlayerId, Who>,
     /// Never 0: that number stands for the server.
     next: u32,
+}
+
+/// How fast a player does things, in percent of the usual.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Pace {
+    pub walk: u32,
+    pub hand: u32,
+    pub gather: u32,
+}
+
+impl Default for Pace {
+    fn default() -> Self {
+        Self { walk: 100, hand: 100, gather: 100 }
+    }
 }
 
 /// What a player can be called. So nobody looks like somebody else by a space at the end or
@@ -115,9 +129,9 @@ fn is_unseen(c: char) -> bool {
 }
 
 /// Hands can make it, and all of it fits into a bag.
-fn by_hand(content: &Content, recipe: &Recipe) -> bool {
+fn by_hand(content: &Content, recipe: &Recipe, skilled: bool) -> bool {
     let mut parts = recipe.inputs.iter().chain(&recipe.outputs);
-    recipe.by_hand && parts.all(|(i, _)| content.item(*i).is_some_and(|i| i.form == Form::Solid))
+    (recipe.by_hand || skilled) && parts.all(|(i, _)| content.item(*i).is_some_and(|i| i.form == Form::Solid))
 }
 
 impl Input {
@@ -144,7 +158,7 @@ impl Who {
             mining: None,
             queue: VecDeque::new(),
             working: None,
-            pace: (100, 100),
+            pace: Pace::default(),
         }
     }
 
@@ -154,7 +168,7 @@ impl Who {
             self.mining = None;
             return None;
         }
-        if spent + 1 < MINE_STEPS {
+        if (u64::from(spent) + 1) * u64::from(self.pace.gather) < u64::from(MINE_STEPS) * 100 {
             self.mining = Some((item, spent + 1));
             return None;
         }
@@ -177,7 +191,7 @@ impl Who {
         if self.working.is_none() {
             self.player.bag.take(&recipe.inputs).ok()?;
             // `pace` is how fast this player makes it, in percent of the usual.
-            let by_trade = u64::from(self.pace.1.max(1));
+            let by_trade = u64::from(self.pace.hand.max(1));
             let by_guild = u64::from(pace(recipe).max(100));
             let steps = u64::from(recipe.ticks) * STEPS_PER_TICK * 100 * 100 / (by_trade * by_guild);
             let steps_left = u32::try_from(steps.max(1)).unwrap_or(u32::MAX);
@@ -221,7 +235,7 @@ impl Who {
             mining: Wire::get(r)?,
             queue: Wire::get(r)?,
             working: Wire::get(r)?,
-            pace: (100, 100),
+            pace: Pace::default(),
         };
         let mining = new.mining.is_none_or(|(i, n)| content.item(i).is_some() && n < MINE_STEPS);
         let away = if here { !put_away } else { input == Input::default() && new.mining.is_none() };
@@ -317,10 +331,9 @@ impl Players {
         self.all.get_mut(&player).map(|w| &mut w.player.bag)
     }
 
-    /// How fast this player walks and makes things, in percent.
-    pub fn set_pace(&mut self, player: PlayerId, walk: u32, hand: u32) {
+    pub fn set_pace(&mut self, player: PlayerId, pace: Pace) {
         if let Some(who) = self.all.get_mut(&player) {
-            who.pace = (walk, hand);
+            who.pace = pace;
         }
     }
 
@@ -353,12 +366,20 @@ impl Players {
     /// Queues a recipe to make by hand. Inputs leave the bag when each one starts;
     /// outputs come in when it ends, and wait if the bag is full. Ends gathering, which
     /// may start again while the queue goes on.
-    pub fn craft(&mut self, content: &Content, player: PlayerId, recipe: RecipeId, times: u16) -> Result<(), Refusal> {
+    /// `skilled`: these hands can make it although others need a machine for it.
+    pub fn craft(
+        &mut self,
+        content: &Content,
+        player: PlayerId,
+        recipe: RecipeId,
+        times: u16,
+        skilled: bool,
+    ) -> Result<(), Refusal> {
         let who = self.here(player)?;
         if !(1..=MOST_TIMES).contains(&times) {
             return Err(Refusal::Invalid {});
         }
-        if !by_hand(content, content.recipe(recipe).ok_or(Refusal::NoSuchThing {})?) {
+        if !by_hand(content, content.recipe(recipe).ok_or(Refusal::NoSuchThing {})?, skilled) {
             return Err(Refusal::NotPossibleHere {});
         }
         if who.queue.len() >= MOST_QUEUED {
@@ -414,7 +435,7 @@ impl Players {
         let mut done = Vec::new();
         for (&player, who) in self.all.iter_mut().filter(|(_, w)| !w.player.put_away) {
             if !carried.contains_key(&player) {
-                let (pace, input) = (who.pace.0, &who.player.input);
+                let (pace, input) = (who.pace.walk, &who.player.input);
                 let speed = walk::step(&mut who.player.pos, &mut who.motion, input, pace, ground, solids);
                 if speed > HARD_MM_S {
                     done.push(Done::Landed { player, speed });

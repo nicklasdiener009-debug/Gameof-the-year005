@@ -1,0 +1,12 @@
+[package]
+name = "ff-voice"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+# Opus, the format of voices, as Rust alone.
+unsafe-libopus = "0.1.3"

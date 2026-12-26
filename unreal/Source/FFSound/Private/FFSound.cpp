@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "FFLinkSubsystem.h"
+#include "FFMicrophone.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
@@ -22,6 +23,11 @@ static TAutoConsoleVariable<float> VolumePeople(TEXT("ff.VolumePeople"), 1.f, TE
 static TAutoConsoleVariable<float> VolumeAround(TEXT("ff.VolumeAround"), 1.f, TEXT("How loud weather and surroundings are, 0 to 1."));
 static TAutoConsoleVariable<float> VolumeInterface(TEXT("ff.VolumeInterface"), 1.f, TEXT("How loud menus and signals are, 0 to 1."));
 static TAutoConsoleVariable<float> VolumeMusic(TEXT("ff.VolumeMusic"), 1.f, TEXT("How loud the music is, 0 to 1."));
+static TAutoConsoleVariable<float> VolumeVoices(TEXT("ff.VolumeVoices"), 1.f, TEXT("How loud other players' voices are, 0 to 1. At 0 none are sent here."));
+static TAutoConsoleVariable<int32> VoiceOthers(TEXT("ff.VoiceOthers"), 0, TEXT("1: people of other teams nearby are heard, and hear you."));
+
+/// The microphone is always a moment behind the key.
+static constexpr double LastWord = 0.2;
 
 void FFFSpeaker::Open(FfSpeaker* New)
 {
@@ -119,6 +125,7 @@ void AFFSound::EndPlay(const EEndPlayReason::Type Why)
 	{
 		Link->OnFrame.Remove(Listening);
 	}
+	Microphone.Reset();
 	Card->Stop();
 	if (Speaker)
 	{
@@ -186,7 +193,47 @@ void AFFSound::OnFrame(const FfFrame&)
 	Hears.menus = Menus * VolumeInterface.GetValueOnGameThread();
 	const UFFLinkSubsystem* Link = GetGameInstance()->GetSubsystem<UFFLinkSubsystem>();
 	Hears.scene = Link->IsMenu() ? 1u : 0u;
+	Hears.voices = VolumeVoices.GetValueOnGameThread();
+	Hears.others = VoiceOthers.GetValueOnGameThread() != 0 ? 1u : 0u;
+	Speak(Link->Client());
 	Library->sound_hear(Sound, Link->Client(), &Hears);
+}
+
+void AFFSound::Talk(bool bNow)
+{
+	if (bTalks && !bNow)
+	{
+		TalksUntil = FPlatformTime::Seconds() + LastWord;
+	}
+	bTalks = bNow;
+}
+
+void AFFSound::Speak(FfClient* Client)
+{
+	const bool bNow = (bTalks || FPlatformTime::Seconds() < TalksUntil) && FApp::HasFocus();
+	if (bNow && !Microphone)
+	{
+		Microphone = MakeShared<FFFMicrophone>();
+	}
+	if (!Microphone)
+	{
+		return;
+	}
+	Microphone->Want(bNow);
+	uint32 Channels = 0, Rate = 0;
+	// Also when nobody talks: what was heard then is thrown away here.
+	Microphone->Take(Said, Channels, Rate);
+	if (!bNow && !bSpoke)
+	{
+		return;
+	}
+	const int32 Heard = Library->sound_speak(Sound, Client, Said.GetData(), size_t(Said.Num()), Channels, Rate, bNow ? 1u : 0u);
+	bSpoke = bNow;
+	if (!bWarned && (Heard == FF_NO_SUCH_THING || Microphone->IsMissing()))
+	{
+		bWarned = true;
+		UE_LOG(LogFFSound, Warning, TEXT("The microphone gives nothing: none is there, or the system doesn't let the game use it."));
+	}
 }
 
 void AFFSound::Play(const ANSICHAR* Name, float Strength)

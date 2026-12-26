@@ -1,4 +1,5 @@
-//! The command line. Exit codes: 0 good, 1 the check failed, 2 wrong use, 3 unreadable file.
+//! The command line. Exit codes: 0 good, 1 the check failed, 2 wrong use, 3 unreadable file, 4 a kept server
+//! that needs its owner.
 
 use crate::game::Game;
 use crate::run::{run, Speed, Stop};
@@ -18,9 +19,12 @@ ff-server run --world DIR [--new SEED] [--listen ADDR] [--content DIR] [--map FI
               [--round-map FILE]... [--lobby ADDR#FP] [--found-at HOST:PORT[,HOST:PORT]...] [--ticks N] [--speed real|max] [--metrics FILE] [--hash-every TICKS]
               [--save-every TICKS] [--name NAME] [--open-teams] [--one-team] [--accept-difference]
               [--accept-other-build] [--recover-to STEP|damage]
+ff-server keep FOLDER [--mend] [--stay]
 ff-server replay SAVE LOG [--until STEP] [--content DIR] [--map FILE]
 ff-server hash SAVE
 ff-server check SAVE [--content DIR] [--map FILE]
+
+`keep` runs a server that stays on by itself, as FOLDER/settings.txt says: see tools/server/README.txt.
 
 `run` listens on 127.0.0.1 unless --listen names another address. Its first line on the
 standard output is `ready ADDRESS#FINGERPRINT`, which is what a client needs.
@@ -111,6 +115,14 @@ pub fn main(words: &[String]) -> Done {
     let Some((command, words)) = words.split_first() else { return Err(wrong_use("nothing to do")) };
     match command.as_str() {
         "run" => serve(words),
+        "keep" => {
+            let words = Words::read(words, &[], &["mend", "stay"], 1)?;
+            crate::keep::keep(
+                Path::new(&words.rest[0]),
+                words.options.contains_key("mend"),
+                words.options.contains_key("stay"),
+            )
+        }
         "replay" => check_log(words),
         "hash" => print_hash(words),
         "check" => check_save(words),
@@ -202,7 +214,7 @@ fn is_reachable(place: &str) -> bool {
 }
 
 /// The commit, if whoever built this program gave it in FF_BUILD.
-fn build() -> [u8; 20] {
+pub(crate) fn build() -> [u8; 20] {
     let mut bytes = [0; 20];
     let text = option_env!("FF_BUILD").unwrap_or("").as_bytes();
     for (byte, two) in bytes.iter_mut().zip(text.chunks_exact(2)) {

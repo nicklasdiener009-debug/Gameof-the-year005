@@ -88,6 +88,9 @@ public:
 	/// What the own hands do. FFPlayer writes it, after OnFrame.
 	FFFDoing Doing;
 
+	/// How thick the leaves stand above the eyes, 0 to 1. FFLand writes it, FFSky lets the eyes get used to it.
+	float Leaves = 0.f;
+
 	/// The horses near the eyes, see FFHorses.h.
 	FFFHorses Horses;
 
