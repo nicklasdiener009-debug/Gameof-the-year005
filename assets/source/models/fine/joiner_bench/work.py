@@ -4,7 +4,8 @@ The drum is built like that of a barrel organ: brass pegs carry iron bridges. Wh
 horn, it holds the mallet up; where the bridge ends, the mallet falls. The sheave in the west lifts and lowers a long rod,
 its bell crank pushes the link, the link swings the plate."""
 import kit
-from hearth.drive import YZ, bent, box, hull, lathe, nail, nut, plate, rivet, tube
+from joiner_bench.house import VX
+from hearth.drive import YZ, bevel, bent, box, hull, lathe, nail, nut, plate, rivet, tube
 from joiner_bench import motion as m
 from joiner_bench.slim import slim
 from workshops.portal import lifted_shaft
@@ -100,7 +101,7 @@ def sheave(x, throw, phase):
             arch = [(-.036, 0)] + pointed(.072, .035, 6) + [(.036, 0)] if r > .26 else [(-.026, 0)] + pointed(.052, .025, 6) + [(.026, 0)]
             holes.append([tuple(c * (r * .36 + q) + n * p) for p, q in arch])
         shaft = [(-throw * math.cos(phase) + .045 * math.cos(t), -throw * math.sin(phase) + .045 * math.sin(t)) for t in (2 * pi * i / 24 for i in range(24))]
-        plate("iron_cast", circle(r, 72), .044, turn=YZ, holes=holes + [shaft], edge=.002)
+        plate("iron_cast", circle(r, 64), .044, turn=YZ, holes=holes + [shaft], edge=.002)
         for s in (-1, 1):
             tube("iron_cast", (s * .022, 0, 0), (s * .027, 0, 0), r + .008, r - .030, 64, .0012)
             with placed((s * .039, -throw * math.cos(phase), -throw * math.sin(phase))):
@@ -114,6 +115,8 @@ def carried():
             collar(s * q, 0, 0, (1, 0, 0), .046, .030, .015)
     sheave(-m.ECC_X, m.ECC, pi / 2)
     sheave(m.ECC_X, m.PRESS_ECC, m.PRESS_AT)
+    # the bevel wheel that drives the great wheel in the gable, see house.py
+    bevel("bronze", 18, 18, .012, (VX, 0, 0), (-1, 0, 0), (0, 0, 1), bore=.0465)
 
 
 # ------------------------------------------------------------------------------------------------ the two frames

@@ -12,6 +12,9 @@ HIGH = 3.0                          # upper shaft, y 0
 PORTAL = 3.72
 CHEEK = .80                         # the two frames that carry shaft, mallets and buffers
 RING = 1.2                          # outer radius of the bench
+WHEEL_AXIS = 4.42                   # middle of the great wheel in the tower's gable
+HEART_Y = -.76                      # face of the board the key part hangs on
+LAMP_X, LAMP_TOP = 2.02, 3.30       # the two work lanterns
 
 # ---- jaws: closed at rest pose; open they stand SLIDE further out and SINK lower
 JAWS = [pi / 12 + pi / 6 * k for k in range(12)]

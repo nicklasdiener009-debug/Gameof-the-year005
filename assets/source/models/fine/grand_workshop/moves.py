@@ -1,4 +1,4 @@
-"""Grand Workshop: shafts, wheel window, saw, lathe and drill are plain spins and one crank; here the two trip hammers."""
+"""Grand Workshop: shafts, gear window, belts, heart, saw, lathe and drill are plain spins and one crank; here the two trip hammers."""
 from moves import Row, moved
 from workshops.moves import shared
 
