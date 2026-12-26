@@ -11,17 +11,17 @@
 use crate::files;
 use crate::game::{token_hash, visitor_key, Entry};
 use crate::matchmaking::Matchmaking;
-use crate::rounds::{add_pieces, coming_home, named, numbered};
+use crate::rounds::{add_pieces, coming_home, named, numbered, Fact};
 use crate::server::{say, Client, Server, Waiting};
 use ff_api::{PlayerId, ServerCommand, TripId};
 use ff_base::Wire;
 use ff_net::{Channel, Connection, ConnectionId, Event, Fingerprint, Limits};
 use ff_protocol::{
     End, LedgerAnswer, LedgerNo, LedgerRequest, LineState, LobbyAnswer, LobbyRequest, NamedGoods, ServerMessage, Token,
-    Visitor,
+    Visitor, LONGEST_ADDRESS, MOST_PLACES,
 };
 use ff_raids::{RaidId, Side};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs;
 use std::net::{SocketAddr, ToSocketAddrs};
 use std::path::Path;
@@ -77,7 +77,7 @@ impl Asked {
 pub(crate) struct Abroad {
     key: [u8; 32],
     lobby: (SocketAddr, Fingerprint),
-    /// Of this server, as the lobby gives it to the other one.
+    /// Of this server, as it listens.
     address: String,
     line: Option<Connection>,
     retry: Instant,
@@ -87,6 +87,8 @@ pub(crate) struct Abroad {
     /// By raid: the other world and where its server is.
     against: BTreeMap<u64, (u64, String)>,
     visitors: Vec<Visitor>,
+    /// The ledger was asked to cancel these, so they must not come in any more.
+    cancelled: BTreeSet<TripId>,
     /// Visitors who play here, until the ledger has taken their trip back.
     guests: BTreeMap<ConnectionId, TripId>,
     /// Visitors at the door, and since when.
@@ -109,6 +111,19 @@ fn key(folder: &Path) -> Result<[u8; 32], String> {
     }
 }
 
+/// What the lobby gives to the other server: where players find this one, as many places as fit.
+fn found_at(places: &[String], own: &str) -> String {
+    let (listens, fingerprint) = own.split_once('#').unwrap_or((own, ""));
+    let mut all = String::new();
+    for place in places.iter().take(MOST_PLACES) {
+        if all.len() + place.len() + fingerprint.len() + 2 <= LONGEST_ADDRESS {
+            all += if all.is_empty() { "" } else { "," };
+            all += place;
+        }
+    }
+    format!("{}#{fingerprint}", if all.is_empty() { listens } else { &all })
+}
+
 impl Abroad {
     pub fn open(folder: &Path, lobby: &str, address: String) -> Result<Self, String> {
         let wrong = || format!("--lobby: `{lobby}` is not ADDRESS#FINGERPRINT");
@@ -126,6 +141,7 @@ impl Abroad {
             matching: Matchmaking::default(),
             against: BTreeMap::new(),
             visitors: Vec::new(),
+            cancelled: BTreeSet::new(),
             guests: BTreeMap::new(),
             door: BTreeMap::new(),
         })
@@ -211,7 +227,8 @@ impl Server {
         let now = (self.options.clock)().as_secs();
         if a.due((1, None), Duration::ZERO) {
             let bound = self.home.game.world.bound_for_raids();
-            if let Some(request) = a.matching.ask(now, bound, self.opening.content, &a.address) {
+            let address = found_at(&self.places, &a.address);
+            if let Some(request) = a.matching.ask(now, bound, self.opening.content, &address) {
                 a.ask(Asked::Match, &request);
             }
         }
@@ -231,8 +248,7 @@ impl Server {
             world.guests().leaving.iter().map(|(t, g)| (*t, goods(*t, g))).collect()
         };
         for (trip, home) in leaving {
-            if a.due((6, Some(trip)), PAUSE) {
-                self.home.flush()?;
+            if a.due((6, Some(trip)), PAUSE) && self.on_disk(Fact::Ended, trip) {
                 a.ledger(Asked::Close(trip), LedgerRequest::Close { trip, home });
             }
         }
@@ -291,8 +307,7 @@ impl Server {
             .collect();
         for (player, trip, host, departing, goods) in abroad {
             if departing {
-                if a.due((2, Some(trip)), PAUSE) {
-                    self.home.flush()?;
+                if a.due((2, Some(trip)), PAUSE) && self.on_disk(Fact::Left, trip) {
                     if let Some(raid) = self.raid_against(a, host) {
                         let request = LobbyRequest::Cross { trip, raid, name: player.clone(), ticket: [0; 32] };
                         a.ask(Asked::Announce(trip), &request);
@@ -368,6 +383,7 @@ impl Server {
             }
             (Asked::Visitors, LobbyAnswer::Visitors { list }) => {
                 a.visitors = list;
+                a.cancelled.retain(|t| a.visitors.iter().any(|v| v.trip == *t));
                 let world = &self.home.game.world;
                 let here = |t| world.guests().here.values().any(|g| g.trip == t);
                 let over = |raid: u64| {
@@ -397,14 +413,16 @@ impl Server {
                     }
                 };
                 if done {
+                    // What they brought is home. The old list would let them in with it again.
+                    a.visitors.retain(|v| v.trip != trip);
                     self.at_home(ServerCommand::VisitSettled { trip })?;
-                    self.home.flush()?;
-                    self.send_back(a, trip);
+                    self.home.hurry = true;
+                    self.send_back(a, trip, Some(self.home.game.world.step() + 1));
                 }
             }
             (Asked::Cancel(trip), LobbyAnswer::Ledger { answer: LedgerAnswer::Now { .. } }) => {
                 a.visitors.retain(|v| v.trip != trip);
-                self.send_back(a, trip);
+                self.send_back(a, trip, None);
             }
             (asked, other) => say(&format!("the lobby to {asked:?}: {other:?}")),
         }
@@ -415,18 +433,19 @@ impl Server {
     fn cancel(&mut self, a: &mut Abroad, trip: TripId) -> Result<(), String> {
         let guests = self.home.game.world.guests();
         let came = guests.leaving.contains_key(&trip) || guests.here.values().any(|g| g.trip == trip);
-        if !came && a.due((7, Some(trip)), PAUSE) {
-            self.home.flush()?;
+        if !came && a.due((7, Some(trip)), PAUSE) && self.on_disk(Fact::NeverCame, trip) {
+            a.cancelled.insert(trip);
             a.ledger(Asked::Cancel(trip), LedgerRequest::Cancel { trip });
         }
         Ok(())
     }
 
-    fn send_back(&mut self, a: &mut Abroad, trip: TripId) {
+    /// `after`: the step of this world that has to be on disk before.
+    fn send_back(&mut self, a: &mut Abroad, trip: TripId, after: Option<u64>) {
         let theirs: Vec<ConnectionId> = a.guests.iter().filter(|(_, t)| **t == trip).map(|(c, _)| *c).collect();
         for client in theirs {
             a.guests.remove(&client);
-            self.part(client, "You go home.", true, End::Crossing {});
+            self.part_after(client, "You go home.", true, End::Crossing {}, after);
         }
     }
 
@@ -499,8 +518,11 @@ impl Server {
             return Ok(());
         }
         let raids = self.home.game.world.raids();
+        let cancelled = &a.cancelled;
         let running = |v: &&Visitor| {
-            raids.raid_of(RaidId(v.raid)).is_some_and(|r| r.1 == Side::Raided {}) && v.content == self.opening.content
+            raids.raid_of(RaidId(v.raid)).is_some_and(|r| r.1 == Side::Raided {})
+                && v.content == self.opening.content
+                && !cancelled.contains(&v.trip)
         };
         if let (Some(v), Some(key)) = (listed.as_ref().filter(running), key) {
             let (goods, pieces) = numbered(self.home.game.world.content(), &v.goods).unwrap_or_default();
@@ -539,5 +561,61 @@ impl Server {
             self.clients.insert(id, Client::Waiting(Box::new(who)));
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::server::Options;
+    use ff_protocol::Line;
+
+    #[test]
+    fn raiders_are_sent_where_the_server_is_found() {
+        let own = format!("0.0.0.0:7000#{}", "a".repeat(64));
+        assert_eq!(found_at(&[], &own), own);
+        let two = ["play.example.org:7000".to_string(), "192.0.2.1:7000".into()];
+        assert_eq!(found_at(&two, &own), format!("play.example.org:7000,192.0.2.1:7000#{}", "a".repeat(64)));
+        let long = ["b".repeat(150) + ":1", "c".repeat(100) + ":1", "d:1".into()];
+        let all = found_at(&long, &own);
+        assert!(all.len() <= LONGEST_ADDRESS && all.contains(",d:1#") && !all.contains('c'));
+    }
+
+    /// A visitor whose trip is over could come in with the same ticket and the same goods until the
+    /// lobby sent its next list.
+    #[test]
+    fn a_ticket_is_worth_nothing_once_the_trip_is_over() {
+        let folder = std::env::temp_dir().join(format!("ff-server-ticket-{}", std::process::id()));
+        let content = std::sync::Arc::new(ff_client_core::content().unwrap());
+        let map = std::sync::Arc::new(ff_terrain::Map::test_map(&content));
+        let lobby = Some(format!("127.0.0.1:9#{}", ff_net::Identity::new().unwrap().fingerprint()));
+        let options = Options { new: Some(1), lobby, ..Options::default() };
+        let mut server = Server::open(&folder, content, map, options).unwrap();
+        let mut a = server.abroad.take().unwrap();
+        let visitor = |counter| Visitor {
+            trip: TripId { home: 7, epoch: 1, counter },
+            raid: 1,
+            name: "Ada".into(),
+            ticket: [1; 32],
+            content: server.opening.content,
+            goods: NamedGoods::default(),
+        };
+        let (over, other) = (visitor(1), visitor(2));
+        a.visitors = vec![over.clone(), other.clone()];
+        let line = Line {
+            trip: over.trip,
+            player: "Ada".into(),
+            host: server.home.world,
+            content: over.content,
+            brought: NamedGoods::default(),
+            owns: NamedGoods::default(),
+            state: LineState::Closed { home: NamedGoods::default() },
+            changed: 1,
+        };
+        let answer = LobbyAnswer::Ledger { answer: LedgerAnswer::Now { line } };
+        server.answered(&mut a, Asked::Close(over.trip), answer).unwrap();
+        assert_eq!(a.visitors.iter().map(|v| v.trip).collect::<Vec<_>>(), [other.trip]);
+        server.stop().unwrap();
+        let _ = std::fs::remove_dir_all(&folder);
     }
 }

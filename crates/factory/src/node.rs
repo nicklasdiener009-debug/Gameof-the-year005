@@ -2,6 +2,7 @@
 
 use crate::belt::Belt;
 use crate::clock::{Clock, NEVER};
+use crate::fields::{self, Bed};
 use crate::power::Pin;
 use crate::share::Share;
 use crate::slab::Slab;
@@ -200,6 +201,9 @@ pub struct Node {
     /// tuned it.
     pub guild: Option<Guild>,
     pub aid: Aid,
+    /// The ground of a bed, and the beds and pens beside a bed or pen, in rising order. See `fields.rs`.
+    pub bed: Option<Box<Bed>>,
+    pub beside: Vec<EntityId>,
     pub team: TeamId,
     /// Index of the power network, or `NONE`.
     pub net: u32,
@@ -482,11 +486,14 @@ fn power_at(curve: &[(u32, u32)], watts: u32, speed: u8) -> u32 {
 pub fn fastest(content: &Content, kind: Kind, boosts: u32) -> Option<u8> {
     let Kind::Machine(id) = kind else { return None };
     let machine = content.machine(id)?;
+    if !matches!(machine.kind, MachineKind::Crafter | MachineKind::Extractor) {
+        return None;
+    }
     let number = |name, without: u32| balance(content, name).unwrap_or(without);
     let most = number("speed_pct_most", 100).min(machine.speed_curve.last()?.0).min(MOST_SPEED);
     let with_parts = number("speed_pct_per_part", 0).saturating_mul(boosts);
     let speed = number("speed_pct_without_parts", 100).saturating_add(with_parts).min(most);
-    matches!(machine.kind, MachineKind::Crafter | MachineKind::Extractor).then_some(speed.max(1) as u8)
+    Some(speed.max(1) as u8)
 }
 
 /// A number of the balance files. A rule whose number is missing doesn't exist.
@@ -736,7 +743,7 @@ impl Node {
         let Some(m) = content.machine(id) else { return };
         match &mut self.what {
             What::Works(w) => {
-                w.fit(content, id, m, self.grade, &self.parts, self.guild, self.aid, now);
+                w.fit(content, id, m, self.grade, &self.parts, self.guild, self.aid, self.bed.as_deref(), now);
                 if w.deposit.is_some_and(|d| content.grows(d.item)) {
                     w.gain = percent(w.gain, content.season_pct(season, Yield::Field));
                 }
@@ -812,6 +819,7 @@ impl Works {
         parts: &Slots,
         guild: Option<Guild>,
         aid: Aid,
+        bed: Option<&Bed>,
         now: u64,
     ) {
         let Effects { speed, power, free_every, extra_every, most_setting, by_product, buffer, feeds } =
@@ -823,17 +831,12 @@ impl Works {
         self.free_every = free_every;
         self.runs = if free_every == 0 { 0 } else { self.runs.min(free_every - 1) };
         // A pattern draws what the machine draws, whichever recipe is on.
-        let recipe = self.recipe.filter(|_| self.turns.is_empty()).and_then(|r| content.recipe(r));
+        let id = self.recipe.filter(|_| self.turns.is_empty());
+        let recipe = id.and_then(|r| content.recipe(r));
         self.gain = speed;
-        // A bed keeps its work across a change of season. Both ways of tending a
-        // crop follow the same calendar, keyed by the harvest, not the recipe.
-        if m.id == "seed_field" {
-            if let Some(crop) = recipe.and_then(|r| r.outputs.first()).and_then(|(i, _)| content.item(*i)) {
-                let key = format!("grow_{}_{}_pct", crop.id, content.season(now).id());
-                if let Some(rate) = content.balance.get(&key) {
-                    self.gain = percent(speed, (*rate).clamp(1, 1000) as u32);
-                }
-            }
+        // A bed keeps its work across a change of season or of its ground.
+        if let (Some(bed), Some(recipe)) = (bed, id) {
+            self.gain = percent(speed, fields::pace(content, recipe, bed, now));
         }
         self.watts = percent(recipe.and_then(|r| r.power_w).unwrap_or(m.power_w), power);
         self.set_speed(&m.speed_curve, self.speed.min(most_setting));

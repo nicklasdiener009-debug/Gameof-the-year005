@@ -1581,3 +1581,101 @@ fn a_wounded_player_treats_themselves_on_the_health_screen() {
     assert_eq!(g.stage.players[1].has("herbal_salve"), had - 1);
     assert_eq!(g.send(0, json!({"do": "treat", "part": "head", "item": "herbal_salve"}))["ok"], Value::Null);
 }
+
+/// A world where something rare comes after a minute, close by.
+fn soon(warning: i64) -> ff_content::Content {
+    let mut c = easy_content();
+    for (id, value) in [
+        ("find_gap_min_minutes", 1),
+        ("find_gap_max_minutes", 1),
+        ("find_warning_minutes", warning),
+        ("find_open_seconds", 12),
+        ("call_gap_min_minutes", 1),
+        ("call_gap_max_minutes", 1),
+        ("call_warning_minutes", 0),
+        ("find_near_m", 15),
+        ("find_far_m", 30),
+    ] {
+        c.balance.insert(id.into(), value);
+    }
+    c
+}
+
+/// Walks one of the stage straight there.
+fn walk_to(s: &mut Stage, who: usize, x: f64, z: f64) {
+    let (x, z) = ((x * 1000.0) as i32, (z * 1000.0) as i32);
+    let mut last = None;
+    for _ in 0..60 * 60 {
+        let at = s.players[who].client.me().pos;
+        let toward = |far: i32| if far.abs() < 1500 { 0 } else { 127 * far.signum() as i8 };
+        let step = (toward(x - at.x), toward(z - at.z));
+        if last != Some(step) {
+            s.players[who].client.send(walk(step.0, step.1));
+            last = Some(step);
+        }
+        s.run(1);
+        if step == (0, 0) {
+            return;
+        }
+    }
+    panic!("never got there");
+}
+
+fn told(g: &Game, who: usize, what: &str) -> Option<Value> {
+    g.desks[who].told.iter().find(|t| t["what"] == what).cloned()
+}
+
+#[test]
+fn both_learn_of_a_find_see_its_sign_and_that_it_is_fought_over() {
+    let mut c = soon(0);
+    c.calls.clear();
+    let mut g = Game::on(Stage::with("menus-find", FAST, c));
+    let cy = g.stage.join("Cy", 1);
+    g.stage.until(90, "a find", |s| s.players.iter().all(|p| !p.client.finds().is_empty()));
+    let find = |g: &mut Game, who| g.ask(who, json!({"ask": "finds"}))["list"][0].clone();
+    let f = find(&mut g, 0);
+    g.until("news of it", |g| (0..2).all(|who| told(g, who, "find_fell").is_some()));
+    let news = told(&g, 1, "find_fell").unwrap();
+    assert!(news["find"] == f["id"] && news["at"]["m"].as_f64().is_some_and(|m| m > 1.0), "{news}");
+
+    // A sign stands over it for whoever looks round.
+    let feet = g.stage.players[0].client.me().feet;
+    g.stage.players[0].client.look([feet[0], feet[1] + 1600.0, feet[2]], [0.0, -0.2, 1.0]);
+    let signs = g.ask(0, json!({"ask": "sights"}))["items"].clone();
+    let sign = signs.as_array().unwrap().iter().find(|s| s["kind"] == "find").expect("a sign");
+    assert!(sign["id"] == f["id"] && sign["at"][0] == f["x"] && sign["at"][2] == f["z"], "{sign}");
+
+    let (x, z) = (f["x"].as_f64().unwrap(), f["z"].as_f64().unwrap());
+    walk_to(&mut g.stage, cy, x + 12.0, z);
+    walk_to(&mut g.stage, 0, x, z);
+    g.until("Ada opening it", |g| find(g, 0)["holder"] == "us" && find(g, 1)["holder"] == "us");
+    assert_eq!(find(&mut g, 0)["contested"], false);
+    walk_to(&mut g.stage, cy, x, z);
+    g.until("both at it", |g| find(g, 0)["contested"] == true);
+    // Bob is not there and only sees that it is not getting on.
+    assert_eq!(find(&mut g, 1)["contested"], false);
+    let held = find(&mut g, 0)["percent"].clone();
+    g.run(60);
+    assert_eq!(find(&mut g, 0)["percent"], held, "nobody gets on with it");
+
+    walk_to(&mut g.stage, cy, x + 12.0, z);
+    g.until("Ada has it", |g| (0..2).all(|who| told(g, who, "find_ours").is_some()));
+    assert!(told(&g, 0, "find_theirs").is_none());
+}
+
+#[test]
+fn both_learn_of_the_plague_and_that_nobody_raids() {
+    let mut c = soon(0);
+    c.finds.clear();
+    c.calls.retain(|k| k.pauses_raids);
+    let mut g = Game::on(Stage::with("menus-plague", FAST, c));
+    g.stage.until(90, "the plague", |s| s.players.iter().all(|p| !p.client.calls().is_empty()));
+    g.until("news of it", |g| (0..2).all(|who| told(g, who, "call_began").is_some()));
+    for who in 0..2 {
+        assert_eq!(told(&g, who, "call_began").unwrap()["call"], "plague");
+        assert_eq!(g.ask(who, json!({"ask": "finds"}))["calls"][0]["no_raids"], true);
+        let raid = g.ask(who, json!({"ask": "raid"}));
+        assert_eq!(raid["paused"], "plague", "{raid}");
+        g.open(who, Screen::Raid);
+    }
+}
