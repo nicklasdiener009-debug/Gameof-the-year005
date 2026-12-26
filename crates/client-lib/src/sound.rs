@@ -837,6 +837,7 @@ fn heard(client: &Client, h: &Happened) -> Option<(String, usize, Option<Place>)
                 // Heard from those at work, from the swords, from what the blows and walls tell,
                 // and from the menus.
                 PlayerCommand::Mine { .. }
+                | PlayerCommand::Chop { .. }
                 | PlayerCommand::CraftByHand { .. }
                 | PlayerCommand::Draw {}
                 | PlayerCommand::Sheathe {}

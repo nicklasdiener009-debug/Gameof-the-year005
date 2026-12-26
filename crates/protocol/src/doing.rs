@@ -75,7 +75,7 @@ impl Doing {
             | OfferTrade { yard: entity, .. }
             | RobCart { cart: entity }
             | RobStore { store: entity } => (Self::Working {}, Some(entity)),
-            Mine { .. } => (Self::Gathering {}, None),
+            Mine { .. } | Chop { .. } => (Self::Gathering {}, None),
             CraftByHand { .. } => (Self::Crafting {}, None),
             // Made with a word or on paper, or seen by itself, as walking and riding are.
             Move { .. }

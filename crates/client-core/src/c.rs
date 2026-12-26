@@ -1847,7 +1847,7 @@ pub unsafe extern "C" fn ff_hands(
             let eye = [eye.x, eye.y, eye.z].map(|v| v * 1000.0);
             let (sight, felt) = c.client.handle(eye, [d.x, d.y, d.z], fingers.read(), fingers.seconds);
             c.look = Look::new(c.client.content(), &sight);
-            c.hands.fill(&c.client, &felt, &c.look.face, sight.use_would)
+            c.hands.fill(&c.client, &felt, &c.look.face, &sight)
         })
     }
 }

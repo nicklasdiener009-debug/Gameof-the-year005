@@ -71,6 +71,11 @@ impl Map {
         StateHash::of(pack)
     }
 
+    /// For made-up maps: see `Land::plant`.
+    pub fn plant(&mut self, name: &str, x: i32, z: i32) {
+        self.pack.land.plant(name, 350, 6000, x, z);
+    }
+
     pub fn land(&self) -> &Land {
         &self.pack.land
     }
