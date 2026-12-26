@@ -7,7 +7,7 @@ use egui::{
     pos2, vec2, Color32, ColorImage, Context, FontFamily, FontId, Painter, Rect, TextureHandle, TextureOptions, Vec2,
 };
 use serde_json::Value;
-use std::cell::OnceCell;
+use std::cell::{Cell, OnceCell};
 use std::collections::BTreeMap;
 
 pub const fn rgb(hex: u32) -> Color32 {
@@ -40,6 +40,8 @@ pub enum Weight {
     Medium,
     Bold,
     Title,
+    /// The names of the measured line, see `measured.rs`.
+    Fell,
 }
 
 impl Weight {
@@ -50,6 +52,7 @@ impl Weight {
                 Self::Medium => "medium",
                 Self::Bold => "bold",
                 Self::Title => "title",
+                Self::Fell => "fell",
             }
             .into(),
         )
@@ -74,6 +77,13 @@ pub struct Look {
     pub figure: Figure,
     /// The same person from close by.
     pub bust: Figure,
+    /// The stroke of red chalk, and a round soft shade; see `measured.rs`.
+    pub chalk: TextureHandle,
+    pub soft: TextureHandle,
+    bench: OnceCell<TextureHandle>,
+    /// The page that is being drawn is in the look of `measured.rs`: the pieces of the old look
+    /// come out as lines. Cleared after every page.
+    pub lined: Cell<bool>,
 }
 
 /// Pictures of models on one sheet, read when the first of them is seen.
@@ -96,7 +106,18 @@ impl Look {
             models: MODELS.chunks(SHEET * SHEET).map(|files| Models { files, sheet: OnceCell::new() }).collect(),
             figure: Figure::default(),
             bust: Figure::bust(),
+            chalk: ctx.load_texture("chalk", read_png(include_bytes!("../art/chalk.png")), TextureOptions::LINEAR),
+            soft: ctx.load_texture("soft shade", soft(), TextureOptions::LINEAR),
+            bench: OnceCell::new(),
+            lined: Cell::new(false),
         }
+    }
+
+    /// The painted bench that hand work lies on, read when it is first seen.
+    pub fn bench(&self, ctx: &Context) -> &TextureHandle {
+        self.bench.get_or_init(|| {
+            ctx.load_texture("bench", read_png(include_bytes!("../art/bench.png")), TextureOptions::LINEAR)
+        })
     }
 
     pub fn has_icon(&self, key: &str) -> bool {
@@ -105,7 +126,11 @@ impl Look {
 
     /// A piece of the look, a little smaller than `on`.
     pub fn plate(&self, p: &Painter, name: &str, on: Rect) {
-        crate::fine::plate(p, name, on);
+        if self.lined.get() {
+            crate::measured::piece(p, name, on);
+        } else {
+            crate::fine::plate(p, name, on);
+        }
     }
 
     pub fn icon(&self, p: &Painter, key: &str, on: Rect, tint: Color32) {
@@ -271,8 +296,24 @@ fn fitted(of: &ColorImage) -> ColorImage {
     ColorImage::new([w, h], pixels)
 }
 
+/// White that fades to nothing at the rim of a circle, to be tinted and stretched.
+fn soft() -> ColorImage {
+    const SIDE: usize = 128;
+    let half = SIDE as f32 / 2.0;
+    let pixels = (0..SIDE * SIDE)
+        .map(|n| {
+            let (x, y) = ((n % SIDE) as f32 + 0.5 - half, (n / SIDE) as f32 + 0.5 - half);
+            let part = (1.0 - x.hypot(y) / half).max(0.0);
+            // Smooth at the middle and at the rim.
+            Color32::from_white_alpha((part * part * (3.0 - 2.0 * part) * 255.0) as u8)
+        })
+        .collect();
+    ColorImage::new([SIDE; 2], pixels)
+}
+
 fn letters(ctx: &Context) {
-    let fonts: [(&str, &'static [u8]); 4] = [
+    let fonts: [(&str, &'static [u8]); 5] = [
+        ("fell", include_bytes!("../art/fell.ttf")),
         ("regular", include_bytes!("../art/text-regular.ttf")),
         ("medium", include_bytes!("../art/text-medium.ttf")),
         ("bold", include_bytes!("../art/text-bold.ttf")),
@@ -283,6 +324,8 @@ fn letters(ctx: &Context) {
         all.font_data.insert(name.to_owned(), FontData::from_static(bytes).into());
         all.families.insert(FontFamily::Name(name.into()), vec![name.to_owned()]);
     }
+    // The old face has no letters beyond the western ones: those come from the game's own.
+    all.families.entry(FontFamily::Name("fell".into())).or_default().push("regular".to_owned());
     for family in [FontFamily::Proportional, FontFamily::Monospace] {
         all.families.insert(family, vec!["regular".to_owned()]);
     }

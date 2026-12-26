@@ -7,6 +7,7 @@ All screens and the quiet display during play, for any engine. They lay themselv
 | `src/screens/` | one file for each screen |
 | `src/kit.rs` | buttons, slots, cards, bars, windows: a screen is made of these |
 | `src/look.rs` | colours, icons, pictures of the models, and how the painted pieces stretch |
+| `src/measured.rs` | the measured line, the look the screens are changing to: colours, lines, red chalk, soft shades, letters, the pale button, the painted bench |
 | `src/fine.rs` | the look of the main menus: hairlines, arches, dials, signs |
 | `src/words.rs`, `text/` | every word a player reads, and how numbers are written |
 | `src/c.rs`, `include/ff_menus.h` | the C interface |
@@ -27,3 +28,4 @@ Questions and wishes go through `Door`, in the words of [crates/screens](../scre
 - No sentence in the code: it goes in `text/`.
 - `text/` and `art/icons.png` are copies of those in `client/ui`, until the Godot client goes.
 - Fonts: Alegreya Sans and Grenze Gotisch, SIL Open Font License, cut down to the letters we use by `art/make_fonts.py`.
+- The names of the measured line are IM Fell Double Pica with the figures of Alegreya, both SIL Open Font License, put together and renamed by `art/make_fell.py`. Its chalk is painted by `art/make_chalk.py`, the bench by `art/make_bench.py`.

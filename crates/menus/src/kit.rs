@@ -2,6 +2,7 @@
 
 use crate::fine;
 use crate::look::*;
+use crate::measured;
 use crate::screens::rail;
 use crate::words::Words;
 use egui::{
@@ -103,6 +104,18 @@ pub fn scrolled<R>(ui: &mut Ui, on: Rect, name: &str, add: impl FnOnce(&mut Ui) 
 }
 
 impl Kit {
+    /// A colour of the old look on a page in the new one.
+    fn tone(&self, colour: Color32) -> Color32 {
+        if !self.look.lined.get() {
+            return colour;
+        }
+        match colour {
+            HEAD | GOLD => measured::BONE,
+            SOFT => measured::FAINT,
+            other => other,
+        }
+    }
+
     pub fn say(&self, key: &str) -> String {
         self.words.say(key)
     }
@@ -111,12 +124,12 @@ impl Kit {
 
     /// Words that wrap at the edge.
     pub fn text(&self, ui: &mut Ui, words: impl Into<String>, size: f32, colour: Color32, weight: Weight) -> Response {
-        ui.add(egui::Label::new(rich(words, size, colour, weight)).wrap().selectable(false))
+        ui.add(egui::Label::new(rich(words, size, self.tone(colour), weight)).wrap().selectable(false))
     }
 
     /// One line that ends in dots when there is no room.
     pub fn line(&self, ui: &mut Ui, words: impl Into<String>, size: f32, colour: Color32, weight: Weight) -> Response {
-        ui.add(egui::Label::new(rich(words, size, colour, weight)).truncate().selectable(false))
+        ui.add(egui::Label::new(rich(words, size, self.tone(colour), weight)).truncate().selectable(false))
     }
 
     /// Painted at a place, without a part in the layout. Returns its width.
@@ -132,11 +145,12 @@ impl Kit {
     ) -> f32 {
         // The letters sit a little high in their line.
         let low = if side.y() == Align::Center && weight != Weight::Title { size * 0.09 } else { 0.0 };
-        p.text(at + vec2(0.0, low), side, words, weight.font(size), colour).width()
+        p.text(at + vec2(0.0, low), side, words, weight.font(size), self.tone(colour)).width()
     }
 
     /// One line painted at a place and cut off at `width`.
     pub fn write_in(&self, p: &Painter, at: Pos2, width: f32, words: &str, size: f32, colour: Color32, weight: Weight) {
+        let colour = self.tone(colour);
         let mut job = egui::text::LayoutJob::simple_singleline(words.to_owned(), weight.font(size), colour);
         job.wrap = egui::text::TextWrapping::truncate_at_width(width);
         let galley = p.layout_job(job);
@@ -145,9 +159,15 @@ impl Kit {
 
     pub fn heading(&self, ui: &mut Ui, words: &str) {
         ui.spacing_mut().item_spacing.y = 0.0;
-        self.text(ui, words, 18.0, HEAD, Weight::Bold);
+        let lined = self.look.lined.get();
+        let (size, weight) = if lined { (measured::ITEM, Weight::Fell) } else { (18.0, Weight::Bold) };
+        self.text(ui, words, size, HEAD, weight);
         let (place, _) = ui.allocate_exact_size(vec2(ui.available_width(), 11.0), Sense::hover());
-        fine::rod(ui.painter(), place.min + vec2(0.0, 2.0), place.width() - 8.0);
+        if lined {
+            measured::rule(ui.painter(), place.min + vec2(0.0, 5.0), place.width() - 8.0, 1, -4.0, 0.45, false);
+        } else {
+            fine::rod(ui.painter(), place.min + vec2(0.0, 2.0), place.width() - 8.0);
+        }
         ui.spacing_mut().item_spacing.y = GAP;
     }
 
@@ -423,7 +443,7 @@ impl Kit {
 
     pub fn arrow(&self, p: &Painter, middle: Pos2, size: f32) {
         let tip = middle + vec2(size / 2.0, 0.0);
-        let stroke = Stroke::new(size * 0.16, GOLD);
+        let stroke = Stroke::new(size * 0.16, self.tone(GOLD));
         p.line_segment([middle - vec2(size / 2.0, 0.0), tip - vec2(size * 0.1, 0.0)], stroke);
         for y in [-1.0, 1.0] {
             p.line_segment([tip, tip + vec2(-size * 0.38, y * size * 0.34)], stroke);
