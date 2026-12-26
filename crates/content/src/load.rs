@@ -1111,7 +1111,7 @@ impl Content {
             let (number, branch): (u8, String) = (e.need("number")?, e.need("branch")?);
             let stage: String = e.need("stage")?;
             let stage = n.all(&e.at, "stages", vec![stage], StageId)?[0];
-            let stage = u32::from(stages[usize::from(stage.0)].order);
+            let stage = stages[usize::from(stage.0)].order;
             let Some(branch) = BRANCHES.iter().position(|b| *b == branch) else {
                 return e.wrong("is of no branch");
             };
