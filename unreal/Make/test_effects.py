@@ -92,7 +92,7 @@ class Script(unittest.TestCase):
                     mock.patch.object(effects.common, "picture"), \
                     mock.patch.object(effects, "make_mesh", side_effect=lambda name, look: made.setdefault(name, look)) as mesh:
                 effects.make()
-                self.assertEqual(set(made), {*looks.PUFFS, *looks.FLAMES, *looks.SPARKS, *looks.AIR})
+                self.assertEqual(set(made), {*looks.PUFFS, *looks.FLAMES, *looks.SPARKS, *looks.AIR, *looks.WATER})
             self.assertTrue(mesh.called)
             with mock.patch.object(effects, "MODELS", folder), \
                     mock.patch.object(effects.common, "models", side_effect=lambda *_: {"a": mock.MagicMock()}) as read:

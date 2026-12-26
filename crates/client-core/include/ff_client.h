@@ -71,7 +71,7 @@ enum {
 
 /* What a player can wish. In brackets: the fields of FfWish that count. */
 enum {
-    FF_MOVE = 1,         /* right, forward, turn, jump, sprint; holds until the next one */
+    FF_MOVE = 1,         /* right, forward, turn, jump, sprint, on (1: crouched); holds until the next one */
     FF_PLACE = 2,        /* list (machine, transport or structure), id, pos, turn in quarters;
                           * a horse or hand cart is a transport and appears in FfFrame.vehicles */
     FF_PLACE_LINE = 3,   /* id (transport), from, to, via, via_count */
@@ -194,7 +194,7 @@ enum {
     FF_END_STRANGER = 22 /* another computer answers at this address */
 };
 /* FfBody.moving is a sum of these. */
-enum { FF_WALKS = 1, FF_SPRINTS = 2, FF_IN_AIR = 4 };
+enum { FF_WALKS = 1, FF_SPRINTS = 2, FF_IN_AIR = 4, FF_CROUCHES = 8, FF_SWIMS = 16 };
 
 /* FfBody.doing and FfMe.doing. A single act, such as building something, shows for a second,
  * and as long as the same is done again within that time. The others last as long as they last.
@@ -586,7 +586,7 @@ typedef struct FfFrame {
     const FfVehicle *vehicles; /* all in sight */
     size_t vehicle_count;
     uint32_t riding; /* the vehicle the player is on, or 0 */
-    uint32_t reserved2;
+    uint32_t moving; /* the player: a sum of FF_WALKS and so on, as in FfBody */
     const FfCart *carts; /* all of the own team, others in sight */
     size_t cart_count;
     const FfRoute *routes; /* of the own team */
@@ -1036,7 +1036,11 @@ enum { FF_USE_NOTHING = 0, FF_USE_OPEN = 1, FF_USE_GATHER = 2, FF_USE_GET_ON = 3
        FF_USE_LOOT = 14, FF_USE_TAKE = 15,
        FF_USE_FETCH = 16, /* with something in hand: take what it still needs out of this chest */
        FF_USE_CLIMB = 17, /* over another team's wall, with the hook in the bag */
-       FF_USE_QUENCH = 18 /* cold water on the hot rock behind a Fire Stack */ };
+       FF_USE_QUENCH = 18, /* cold water on the hot rock behind a Fire Stack */
+       FF_USE_FIT = 19, /* the next goods into the outline of something that is being raised */
+       FF_USE_HAMMER = 20, /* everything is in it: a blow of the hammer */
+       FF_USE_FLOOD = 21, /* opens a Flood Gate: the fuller it is, the more it washes out */
+       FF_USE_DRIVE = 22 /* lets the logs in the bag go down a Log Slide */ };
 
 typedef struct FfHands {
     uint32_t size;

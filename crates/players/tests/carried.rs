@@ -14,7 +14,7 @@ fn a_carried_player_is_where_it_says_and_walks_on_from_there() {
     let mut p = Players::new();
     let (ann, ben) =
         (p.join("Ann", TeamId(1), Pos::default(), 4).unwrap(), p.join("Ben", TeamId(1), Pos::default(), 4).unwrap());
-    let input = Input { right: 0, forward: 127, turn: 0, jump: true, sprint: false };
+    let input = Input { right: 0, forward: 127, turn: 0, jump: true, sprint: false, crouch: false };
     p.set_input(ann, input).unwrap();
     p.set_input(ben, input).unwrap();
     for z in 0..60 {

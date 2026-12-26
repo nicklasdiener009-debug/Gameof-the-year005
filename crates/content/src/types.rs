@@ -224,6 +224,8 @@ pub struct Machine {
     pub max_out_w: u32,
     /// Of a wall store: walls this near use up what is in it. 0 for everything else.
     pub upkeep_range_mm: u32,
+    /// Of a store: every minute the goods in it become this, for their worth.
+    pub gives_for_worth: Option<ItemId>,
     /// How many recipes it works through in turn; 0 or 1: one recipe. A machine that saves
     /// already hold must keep having it or not: the save says more for one that has it.
     pub pattern: u8,
@@ -323,6 +325,8 @@ pub struct Structure {
     pub boxes: Vec<(Pos, Pos)>,
     /// What fills the opening of a door or gate while it is shut, measured like `boxes`.
     pub leaf: Option<(Pos, Pos)>,
+    /// Set up by hand piece by piece, as walls, floors, stairs, roofs and doors are.
+    pub raised: bool,
     /// A ladder: who walks against it climbs it.
     pub climb: bool,
     /// A wall, gate, trap or alarm: placing one is practice in defending.

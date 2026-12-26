@@ -10,6 +10,7 @@ import math
 
 import abbey_blocks
 import yard_blocks
+import caves
 from yard_blocks import cart, cask, crate, sack
 
 # A wall reaches this far into the ground, so that no light shows under it on uneven land.
@@ -105,20 +106,6 @@ def ruin(t):
     rubble(t, 4.2, 3.4, 9, 1.2)
     rubble(t, -4.5, -3.6, 7, 1.0)
     t.cache(-4.6, 3.8)
-
-
-def cave(t):
-    """A mound of great stones over a hollow that opens to the south."""
-    for x0, z0, x1, z1, high in ((-5.5, -3, -2.6, 5, 3.0), (2.6, -3, 5.5, 5, 2.8), (-2.6, 3.4, 2.6, 5.6, 3.2),
-                                 (-7, -1, -5.5, 3.5, 1.6), (5.5, 0, 6.8, 4, 1.4), (-4, 5, 3, 6.8, 1.8)):
-        t.solid("stone", x0, z0, x1, z1, high)
-    t.solid("stone", -4.4, -2.4, 4.4, 4.4, 1.1, y=3.0)
-    t.solid("stone", -2.8, -1, 3.0, 3.4, .9, y=4.1)
-    for x, z, side in ((-4.3, -3.8, 1.3), (4.4, -3.6, 1.0), (-6.4, 4.6, 1.5), (6.0, -2.0, .9)):
-        t.at("stone", x, z, side, side * .8, 0, side * .7)
-    rubble(t, 0, -5, 6, 2.2)
-    t.cache(.9, 2.8)
-    t.lamp(0, 2.0, 2.6)
 
 
 def shrine(t):
@@ -324,11 +311,11 @@ def town(t):
     t.cache(12, 31)
 
 
-MAKERS = {"town": town, "village": village, "ruin": ruin, "cave": cave, "shrine": shrine, "wreck": wreck,
+MAKERS = {"town": town, "village": village, "ruin": ruin, "cave": caves.cave, "shrine": shrine, "wreck": wreck,
           "watchtower": watchtower, "old_workshop": old_workshop, "raid_camp": raid_camp,
           "visitor_gate": visitor_gate}
 # How far from its middle each reaches, in metres: trees keep off, and the land is level there.
-REACH = {"town": 40, "village": 22}
+REACH = {"town": 40, "village": 22, "cave": caves.REACH}
 
 
 def build(places, height):

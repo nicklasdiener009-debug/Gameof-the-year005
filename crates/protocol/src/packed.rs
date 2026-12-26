@@ -176,7 +176,7 @@ impl After for Body {
     }
     fn get_after(before: &Self, r: &mut Reader) -> Result<Self, Bad> {
         let flags = r.byte()?;
-        if flags >= 64 {
+        if flags >= 128 {
             return Err(Bad::Value);
         }
         Ok(Self {

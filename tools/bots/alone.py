@@ -83,6 +83,28 @@ class Player:
             why = self.wish(what, **body)
         if why:
             raise Broken(f"{what} {body} was refused: {why}, standing at {self.look()['pos']}")
+        if what == "Place":
+            size = (self.d["machines"].get(body.get("machine")) or self.d["structures"][body["structure"]])["size_cm"]
+            self.raise_outlines(5 * math.hypot(size[0], size[2]))
+
+    def raise_outlines(self, half):
+        """Walks to what was set out, fits the goods and hammers until it stands, and comes back."""
+        came, begin = self.look()["pos"], self.w.step
+        for outline, (x, _, z) in self.look().get("outlines", {}).items():
+            for near in (None, half + 5000, half + 3500, half + 2000):          # beside it, not in the way of it
+                if near:
+                    self.go(x, z, near)
+                while not (why := self.wish("Raise", outline=int(outline))):
+                    self.w.wait(SECOND // 2)
+                    if outline not in self.look()["outlines"]:
+                        break
+                if why not in ("TooFar", "Blocked"):
+                    break
+            if outline in self.look()["outlines"]:
+                raise Broken(f"what was set out at {x}, {z} can't be raised: {why}, standing at {self.look()['pos']}")
+            if self.look()["pos"] != came:
+                self.go(came[0], came[2], 500)
+            self.time["raising"] += self.w.step - begin
 
     def back_after_a_fall(self, lies=False):
         """Strays strike down who is outside at night, and that one wakes at home. Like a person it walks back

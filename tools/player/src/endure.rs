@@ -62,6 +62,8 @@ type Done<T = ()> = Result<T, String>;
 
 fn content() -> Done<Content> {
     let mut c = ff_client_core::content()?;
+    // It measures a large factory, not the players who raise it.
+    c.balance.insert("raise_by_hand".into(), 0);
     let first = c.recipes.len();
     let solid = |(_, i): &(usize, &ff_content::Item)| i.form == Form::Solid;
     let by_hand = |id: String, inputs, outputs, stage| Recipe {

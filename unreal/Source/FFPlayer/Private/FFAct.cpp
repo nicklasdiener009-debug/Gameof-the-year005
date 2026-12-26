@@ -59,6 +59,7 @@ bool FFFAct::Load()
 		From->TryGetNumberField(TEXT("up"), Deed.TurnUp);
 		From->TryGetBoolField(TEXT("jump"), Deed.bJump);
 		From->TryGetBoolField(TEXT("sprint"), Deed.bSprint);
+		From->TryGetBoolField(TEXT("crouch"), Deed.bCrouch);
 		From->TryGetStringField(TEXT("press"), Press);
 		From->TryGetStringField(TEXT("hold"), Hold);
 		From->TryGetStringField(TEXT("blow"), Blow);
@@ -105,6 +106,7 @@ FFFWish FFFAct::Between(double From, double To) const
 		Wish.Forward += Deed.Forward;
 		Wish.bJump |= Deed.bJump;
 		Wish.bSprint |= Deed.bSprint;
+		Wish.bCrouch |= Deed.bCrouch;
 		// Soft at both ends, and in the end exactly the whole turn.
 		const auto Done = [&Deed](double Time)
 		{
