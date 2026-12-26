@@ -12,6 +12,16 @@ pub struct Stack {
     pub amount: u32,
 }
 
+/// What a horse was bred to, in percent of a bought one.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+pub struct Horse {
+    pub pace: u8,
+    pub hardy: u8,
+    pub load: u8,
+    /// A foal: nobody rides or loads it yet.
+    pub young: bool,
+}
+
 /// A machine that stands in the world.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default)]
@@ -42,6 +52,8 @@ pub struct Standing {
     pub holds: Vec<Stack>,
     /// Where it stands, metres east and north. `None` where the core doesn't say.
     pub at: Option<[f64; 2]>,
+    /// Set when this is a horse's saddlebags.
+    pub horse: Option<Horse>,
 }
 
 impl Default for Standing {
@@ -62,6 +74,7 @@ impl Default for Standing {
             worked: None,
             holds: Vec::new(),
             at: None,
+            horse: None,
         }
     }
 }

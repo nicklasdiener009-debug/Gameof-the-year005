@@ -63,6 +63,8 @@ wire_enum! {
         /// luggage. `thrown` rode it.
         40 HorseDown { entity: EntityId, thrown: Option<PlayerId> },
         41 HorseUp { entity: EntityId },
+        /// A foal was born in a stud fold of the team.
+        106 Foaled { entity: EntityId },
         /// A new route for horse carts, or new stops for an old one.
         42 RouteSet { route: EntityId, by: PlayerId },
         43 RouteGone { route: EntityId, by: PlayerId },

@@ -1250,6 +1250,10 @@ fn carrier(client: &Client, entity: EntityId) -> Option<Standing> {
         about: String::new(),
         done_pct: 0.0,
         holds: holds.collect(),
+        horse: (kind.kind == TransportKind::Mount).then(|| {
+            let ff_client_core::Traits { pace, hardy, load } = vehicle.traits;
+            ff_screens::Horse { pace, hardy, load, young: vehicle.young }
+        }),
     })
 }
 
@@ -1332,6 +1336,7 @@ pub(crate) fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
         done_pct: f64::from(view.progress.unwrap_or(0)) / 10.0,
         worked: client.worked(entity),
         holds,
+        horse: None,
     })
 }
 

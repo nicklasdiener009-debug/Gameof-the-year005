@@ -49,7 +49,7 @@ pub fn easy_content(all_unlocked: bool) -> Content {
     c.machines
         .iter_mut()
         .filter(|m| {
-            !["millpond_wheel", "deep_shaft", "fractionating_tower", "pattern_loom", "clockwork_assembler"]
+            !["millpond_wheel", "deep_shaft", "fractionating_tower", "pattern_loom", "clockwork_assembler", "stud_fold"]
                 .contains(&m.id.as_str())
         })
         .step_by(2)
