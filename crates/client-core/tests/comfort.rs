@@ -736,6 +736,15 @@ fn a_sample_in_hand_sets_the_others_of_its_kind() {
     look(&mut h, all[1], key::PLACE | key::MANY);
     assert_eq!(makes(&h), [Some(recipes[1]); 3]);
     assert_eq!(h.all().len(), 3);
+    // One key sets the row back, and the next one the click before it.
+    let first = [Some(recipes[0]), Some(recipes[0]), Some(recipes[1])];
+    look(&mut h, all[1], key::UNDO);
+    assert_eq!(makes(&h), first);
+    look(&mut h, all[1], key::REDO);
+    assert_eq!(makes(&h), [Some(recipes[1]); 3]);
+    look(&mut h, all[1], key::UNDO);
+    look(&mut h, all[1], key::UNDO);
+    assert_eq!(makes(&h), [None, Some(recipes[0]), Some(recipes[1])]);
 }
 
 #[test]
@@ -953,4 +962,156 @@ fn an_area_is_taken_away() {
     (0..60).for_each(|_| _ = me.frame(key::PLACE));
     me.rest(1);
     assert_eq!(me.all().iter().map(|(e, _)| *e).collect::<Vec<_>>(), [far]);
+}
+
+impl Hands {
+    /// The middle of the top of something.
+    fn over(&mut self, entity: EntityId) {
+        let around = self.c.building().solid(entity).unwrap();
+        let middle = |a: i32, b: i32| f64::from(a + (b - a) / 2);
+        self.at = [middle(around.low.x, around.high.x), middle(around.low.z, around.high.z)];
+        self.frame(0);
+    }
+
+    fn blocks(&self) -> Vec<(String, Pos)> {
+        let name = |s: Shape| match s {
+            Shape::Block { kind: BuildKind::Machine { id }, pos, .. } => {
+                Some((self.c.content().machine(id).unwrap().id.clone(), pos))
+            }
+            _ => None,
+        };
+        self.all().into_iter().filter_map(|(_, s)| name(s)).collect()
+    }
+
+    fn belts(&self) -> Vec<Vec<Pos>> {
+        let points = |s| if let Shape::Line { points, .. } = s { Some(points) } else { None };
+        self.all().into_iter().filter_map(|(_, s)| points(s)).collect()
+    }
+}
+
+/// A machine is picked up and set down, also half over its old place. Its belt follows, its recipe
+/// stays, and one key brings everything back.
+#[test]
+fn a_machine_moves_and_its_belt_follows() {
+    let mut me = Hands::new();
+    me.little_factory();
+    let before = me.picture();
+    // Far off, and then so little that the belt only has room for one flowing curve.
+    for east in [-9000.0, 1000.0] {
+        let old = me.blocks().into_iter().find(|b| b.0 == "hearth").unwrap().1;
+        let on = me.all().into_iter().find(|(_, s)| matches!(s, Shape::Block { pos, .. } if *pos == old)).unwrap().0;
+        me.over(on);
+        me.press(key::MANY | key::SAME);
+        assert!(me.felt.contains(&Felt::PickedUp(2)), "{:?}", me.felt);
+        me.at[0] = f64::from(old.x) + east;
+        let plan = me.frame(0).ghost.unwrap();
+        assert_eq!((&plan.allowed, plan.goes.len()), (&Ok(()), 2), "{east}");
+        assert_eq!(me.all().len(), 3, "still there");
+        me.press(key::PLACE);
+        me.rest(2);
+        assert_eq!(me.c.left(), Left::default());
+        assert!(me.c.grip().choice().is_none(), "set down, and nothing in hand");
+        let new = me.blocks().into_iter().find(|b| b.0 == "hearth").unwrap().1;
+        assert_eq!((me.all().len(), me.belts().len()), (3, 1), "{:?}", me.felt);
+        assert!((f64::from(new.x - old.x) - east).abs() <= 500.0, "{old:?} {new:?}");
+        let moved = me.picture();
+        assert!(moved.iter().any(|t| t.contains("Some(RecipeId")), "{moved:?}");
+
+        me.press(key::UNDO);
+        me.rest(2);
+        assert_eq!(me.picture(), before, "one key");
+        me.press(key::REDO);
+        me.rest(2);
+        assert_eq!(me.picture(), moved);
+        me.press(key::UNDO);
+        me.rest(2);
+        assert_eq!(me.picture(), before);
+    }
+}
+
+/// Chosen like a copy, a whole piece of factory moves. A step back in the middle of it leaves
+/// nothing half done.
+#[test]
+fn an_area_moves_and_can_be_stopped_halfway() {
+    let mut me = Hands::new();
+    me.little_factory();
+    let before = me.picture();
+    let feet = me.c.me().feet;
+    for wait in 0..8 {
+        me.at = [feet[0] - 8000.0, feet[2] + 3000.0];
+        me.press(key::COPY);
+        me.pull(16_000.0, 14_000.0, key::MANY);
+        me.press(key::SAME);
+        assert!(matches!(me.c.grip().choice(), Some(Choice::Section(_))), "{:?}", me.felt);
+        me.at = [feet[0] - 14_000.0, feet[2] + 9000.0];
+        assert_eq!(me.frame(0).ghost.unwrap().allowed, Ok(()));
+        me.press(key::PLACE);
+        (0..wait).for_each(|_| _ = me.frame(0));
+        me.press(key::UNDO);
+        me.rest(3);
+        assert_eq!((me.picture(), me.c.left()), (before.clone(), Left::default()), "after {wait} frames");
+        me.c.hold(None);
+    }
+}
+
+/// One belt drawn with the key for many held comes between every pair of the two rows.
+#[test]
+fn one_belt_for_the_whole_row() {
+    let mut me = Hands::new();
+    let xs = [-8000, 0, 8000];
+    let hearths = xs.map(|x| me.machine("hearth", x, 3500));
+    let chests = xs.map(|x| me.machine("chest", x, 11_000));
+    let before = me.picture();
+    let belt = me.transport("belt_1");
+    me.c.hold(Some(belt));
+    let near = |me: &mut Hands, e: EntityId, side: i32| {
+        let around = me.c.building().solid(e).unwrap();
+        let z = if side > 0 { around.high.z } else { around.low.z };
+        me.at = [f64::from(around.low.x + (around.high.x - around.low.x) / 2), f64::from(z + side * 300)];
+    };
+    near(&mut me, hearths[1], 1);
+    me.frame(0);
+    me.press(key::PLACE);
+    near(&mut me, chests[1], -1);
+    let one = me.frame(0).ghost.unwrap();
+    assert!(matches!(one.ghost, Ghost::Line { .. }));
+    let all = me.frame(key::MANY).ghost.unwrap();
+    assert_eq!(all.allowed, Ok(()));
+    assert!(all.cost.iter().all(|(item, n)| one.cost.contains(&(*item, n / 3))), "{:?} {:?}", one.cost, all.cost);
+    me.frame(key::MANY | key::PLACE);
+    me.frame(0);
+    me.rest(1);
+    assert_eq!(me.belts().len(), 3, "{:?}", me.felt);
+    for chest in chests {
+        assert_eq!(me.c.building().removal(chest).len(), 2);
+    }
+    me.press(key::UNDO);
+    me.rest(1);
+    assert_eq!(me.picture(), before);
+}
+
+/// Belts of two kinds that became one in one pull go back with one key, and so do the settings
+/// that a sample gave.
+#[test]
+fn one_click_is_one_step_back() {
+    let mut me = Hands::new();
+    let ends = [-6000, 0].map(|x| (me.machine("chest", x, 2000), me.machine("chest", x, 10_000)));
+    for (kind, (a, b)) in ["belt_1", "belt_2"].into_iter().zip(ends) {
+        me.knows(kind, a, b);
+    }
+    let before = me.picture();
+    let better = me.transport("belt_3");
+    me.c.hold(Some(better));
+    let feet = me.c.me().feet;
+    me.at = [feet[0] - 9500.0, feet[2] + 500.0];
+    me.pull(14_000.0, 13_000.0, 0);
+    me.rest(2);
+    let after = me.picture();
+    assert_ne!(before, after);
+    me.press(key::UNDO);
+    me.rest(2);
+    assert_eq!(me.picture(), before);
+    me.press(key::REDO);
+    me.rest(2);
+    assert_eq!(me.picture(), after);
 }

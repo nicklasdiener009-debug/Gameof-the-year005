@@ -462,8 +462,10 @@ void AFFPeople::FeelBlows(const FfFrame& Frame)
 {
 	for (const FfBlow& Blow : MakeArrayView(Frame.fights->blows, Frame.fights->blow_count))
 	{
-		const bool bStruck = Blow.what == FF_STRUCK;
-		if (!bStruck && Blow.what != FF_BLOCKED_BLOW && Blow.what != FF_PARRIED && Blow.what != FF_CLASHED)
+		const bool bTouched = Blow.what == FF_TOUCHED;
+		const bool bStruck = Blow.what == FF_STRUCK || (bTouched && Blow.part >= 0);
+		// What this screen has shown when it landed is not shown again when the word on it comes.
+		if (Blow.felt || (!bStruck && !bTouched && Blow.what != FF_BLOCKED_BLOW && Blow.what != FF_PARRIED && Blow.what != FF_CLASHED))
 		{
 			continue;
 		}
@@ -486,7 +488,7 @@ void AFFPeople::FeelBlows(const FfFrame& Frame)
 		{
 			Stick(Blow.by, Hard);
 		}
-		if (Blow.what == FF_BLOCKED_BLOW || Blow.what == FF_PARRIED)
+		if (Blow.what == FF_BLOCKED_BLOW || Blow.what == FF_PARRIED || (bTouched && !bStruck))
 		{
 			Stick(Blow.who, Hard);
 		}
