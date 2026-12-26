@@ -421,6 +421,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ff-weather"
+version = "0.1.0"
+dependencies = [
+ "ff-base",
+]
+
+[[package]]
 name = "ff-world"
 version = "0.1.0"
 dependencies = [
@@ -438,6 +445,7 @@ dependencies = [
  "ff-raids",
  "ff-terrain",
  "ff-trips",
+ "ff-weather",
 ]
 
 [[package]]

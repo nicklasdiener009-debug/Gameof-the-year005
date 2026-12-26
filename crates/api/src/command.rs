@@ -139,6 +139,10 @@ wire_enum! {
         83 Chop { at: Pos },
         /// Cold water on the hot rock behind an own Fire Stack.
         85 Quench { fire: EntityId },
+        /// Opens an own Flood Gate, or lets the logs in the bag go down an own Log Slide.
+        89 Release { entity: EntityId },
+        /// The next step at an own outline: goods go in, or a blow of the hammer falls.
+        88 Raise { outline: EntityId },
         10 CraftByHand { recipe: RecipeId, times: u16 },
         /// Brings a part of what an unlock costs. It is reached with the last missing piece,
         /// and more than is missing is refused. `amount` 0 only when nothing is missing any
@@ -165,6 +169,8 @@ wire_enum! {
         /// Agrees to a raid at this hour. When half of the team does, all are bound. Hours count
         /// from 1970.
         20 SignUp { hour: u32 },
+        /// Where to wake after being struck down: beside this bedroll of the own team, or where it began. Also while lying.
+        84 WakeAt { bed: Option<EntityId> },
         /// Takes the own agreement back, until sign-up closes.
         21 CancelSignUp {},
         /// One blow against a wall of the team that is raided.
@@ -284,6 +290,8 @@ wire_enum! {
         58 SetLook { look: Look },
         /// The nearest free horse of the team comes here, if it hears it: within `horse_call_mm`.
         77 CallHorse {},
+        /// Walks bent low, until the next `Move`: slow, quiet and seen later. As there, relative to the view.
+        90 Creep { right: Axis, forward: Axis, turn: u16 },
         /// On an expedition: from the bag into the safe pocket, whose content comes home also after a death, or back
         /// `out` of it. Not in with a key part, and not within 10 s of a hit.
         81 Pocket { item: ItemId, amount: u32, out: bool },

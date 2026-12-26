@@ -15,6 +15,7 @@ mod catalogue;
 mod doings;
 mod feel;
 mod fights;
+mod floating;
 mod grip;
 mod hands;
 mod land;
@@ -51,8 +52,8 @@ pub use fights::{Health, Sword, Touch};
 pub use hands::{Planned, Sight, Use};
 pub use near::{Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore};
 pub use view::{
-    Alarm, AlarmKind, Animal, Cart, Happened, Me, Note, Other, Parcel, Party, Point, RoundNews, Said, State, TeamMap,
-    Vehicle, POINT_US,
+    Alarm, AlarmKind, Animal, Cart, Happened, Me, Note, Other, Outline, Parcel, Party, Point, RoundNews, Said, State,
+    TeamMap, Vehicle, POINT_US,
 };
 pub use voices::{Speaker, VoicePiece};
 
@@ -211,6 +212,7 @@ impl Client {
     /// The same on a land of your choice.
     pub fn offline_on(content: Arc<Content>, land: Arc<Map>) -> Self {
         let mut view = View::new(content, land);
+        view.alone = true;
         let source = Source::Offline(Box::new(Offline::new(&mut view)));
         Self {
             view,
@@ -381,6 +383,12 @@ impl Client {
         self.view.party.as_ref()
     }
 
+    /// Trees and rocks near by that are down: the foot of each, by x, y and z, and where it fell to: 0 north, 64 east.
+    /// One that is near when it comes in falls just now.
+    pub fn fallen(&self) -> &BTreeMap<(i32, i32, i32), u8> {
+        &self.view.fallen
+    }
+
     /// Where the chests of the big map stand that are empty, near the player.
     pub fn empty_chests(&self) -> &[Pos] {
         &self.view.empty_chests
@@ -389,6 +397,16 @@ impl Client {
     /// What the wall stores of the own team feed and guard, as the server told.
     pub fn wall_stores(&self) -> &[WallStoreSeen] {
         &self.view.wall_stores
+    }
+
+    /// The bedroll this player wakes beside, and all of the own team with their places.
+    pub fn waking(&self) -> &(Option<EntityId>, Vec<(EntityId, Pos)>) {
+        &self.view.waking
+    }
+
+    /// Who struck this player down the last time.
+    pub fn fell_by(&self) -> Option<ff_api::PlayerId> {
+        self.view.fell_by
     }
 
     /// The raid that goes on now, as this player sees it.
@@ -487,21 +505,28 @@ impl Client {
         Some(self.view.join_code.text()).filter(|code| !code.is_empty())
     }
 
-    /// Queues a wish. A `Move` or `Fight` holds until the next one of either; `seen` is filled in here. Gives the number under which
+    /// Queues a wish. A `Move`, `Creep` or `Fight` holds until the next one of either; `seen` is filled in here. Gives the number under which
     /// `Note::Done`, `Note::Refused` or `Note::NotKnown` answers; 0 for these two, which nobody answers.
     pub fn send(&mut self, command: PlayerCommand) -> u32 {
         if let PlayerCommand::Move { right, forward, turn, jump, sprint } = command {
             let (right, forward) = (right.get(), forward.get());
             // As the server has it: nobody runs with a key part in both arms.
             let sprint = sprint && self.view.does.doing != (ff_protocol::Doing::Carrying {});
-            self.view.walker.hold(ff_players::Input { right, forward, turn, jump, sprint });
+            self.view.walker.hold(ff_players::Input { right, forward, turn, jump, sprint, crouch: false });
+            (self.view.swing, self.view.pressed) = (None, 0);
+            return 0;
+        }
+        if let PlayerCommand::Creep { right, forward, turn } = command {
+            let (right, forward) = (right.get(), forward.get());
+            self.view.walker.hold(ff_players::Input { right, forward, turn, crouch: true, ..Default::default() });
+            self.view.walker.input.jump = false;
             (self.view.swing, self.view.pressed) = (None, 0);
             return 0;
         }
         if let PlayerCommand::Fight { yaw, pitch, turn, reach, buttons, right, forward, .. } = command {
             let (right, forward) = (right.get(), forward.get());
             // without a sword in the hand this is walking
-            self.view.walker.hold(ff_players::Input { right, forward, turn, jump: false, sprint: false });
+            self.view.walker.hold(ff_players::Input { right, forward, turn, ..Default::default() });
             self.view.walker.input.jump = false;
             // no fighter can do more, and the server refuses it
             let (yaw, pitch) = (yaw.clamp(-180_000, 180_000), pitch.clamp(-180_000, 180_000));
@@ -799,6 +824,35 @@ impl Client {
     /// The old machine the player stands at, and how far the search is in percent.
     pub fn searching(&self) -> Option<((i32, i32), u8)> {
         self.view.searching
+    }
+
+    /// What the own team is raising, in sight. `PlayerCommand::Raise` goes on with it.
+    pub fn outlines(&self) -> &BTreeMap<EntityId, Outline> {
+        &self.view.outlines
+    }
+    /// Whether machines and parts of houses are raised by hand here, so that nobody has to pay before placing.
+    pub fn raises(&self) -> bool {
+        self.view.by_hand()
+    }
+    /// What has been fitted into the outlines: it lies side by side in them, each sort in its place.
+    pub fn fitted(&self) -> impl Iterator<Item = (Pos, ItemId, u32)> + '_ {
+        self.view.outlines.values().flat_map(|o| {
+            let price = ff_building::still_missing(&self.view.content, &o.kind, &BTreeMap::new());
+            let space = ff_building::outline_space(&self.view.content, &o.kind, o.pos, o.turn);
+            let many = price.len() as i32 + 1;
+            price.into_iter().zip(1..).filter_map(move |((item, _), i)| {
+                let (n, space) = (*o.fitted.get(&item)?, space?);
+                Some((Pos { x: space.low.x + (space.high.x - space.low.x) / many * i, ..o.pos }, item, n))
+            })
+        })
+    }
+
+    /// The own team's logs in the rivers: where each piece of a load floats now, in metres, and what it is.
+    pub fn floating(&self) -> impl Iterator<Item = ([f32; 3], ItemId)> + '_ {
+        let (tick, part) = self.moment();
+        let step = (tick as f64 + f64::from(part)) * ff_base::STEPS_PER_TICK as f64;
+        let speed = self.content().balance.get("drift_mm_s").copied().unwrap_or(2500);
+        self.view.drifts.iter().flat_map(move |d| d.pieces(step, speed as f64))
     }
 
     /// The own team's parcels in sight. `PlayerCommand::Take` empties them.
@@ -1170,6 +1224,24 @@ impl Client {
         }
     }
 
+    /// Without a server only, where everything stands at once: something half raised by hand, to film it.
+    pub fn show_outline(&mut self, outline: Outline) {
+        if let Source::Offline(_) = self.source {
+            let next = self.view.outlines.last_key_value().map_or(u32::MAX / 2, |(e, _)| e.0 + 1);
+            self.view.outlines.insert(EntityId(next), outline);
+        }
+    }
+
+    /// Without a server only: logs that float from one place to another for so many seconds, to film them.
+    pub fn show_logs(&mut self, from: Pos, to: Pos, item: ItemId, amount: u32, seconds: u64) {
+        if let Source::Offline(_) = self.source {
+            let there = self.moment().0 * ff_base::STEPS_PER_TICK + seconds * ff_base::STEPS_PER_SECOND;
+            let seen = ff_protocol::DriftSeen { from, to, item, amount, there };
+            let new = floating::Drift::all(vec![seen], &self.view.drifts, &self.view.land);
+            self.view.drifts.extend(new);
+        }
+    }
+
     /// The land: heights through `ff_api::Ground`, ore places, sites.
     pub fn land(&self) -> &Arc<Map> {
         &self.view.land
@@ -1184,7 +1256,7 @@ impl Client {
         if way::clear(built, from, to) {
             return Some(vec![from, to]);
         }
-        let solids = (&*self.view.land, &self.view.building);
+        let solids = (&self.view.cleared(), &self.view.building);
         let land = Land { ground: &*self.view.land, solids: &solids };
         let end = |p| if way::blocked(built, p) { way::free_near(land, p, 2000) } else { Some(p) };
         self.ways.find(land, end(from)?, end(to)?)

@@ -36,7 +36,7 @@ A machine works for you as long as it has turning force. A horse mill gives that
 
 *"On my first day they let me turn a wheel. On my second day too. I learned that everything the guild ever made began with something that goes round."*
 
-1. Build a Horse Mill and put barley in its feed box.
+1. Set out a Horse Mill, hold E at it to fit its parts and hammer it together, then put barley in its feed box.
 2. Build a Shaping Bench and join it to the mill with a shaft.
 3. Choose the plank recipe and add oak logs.
 
@@ -59,8 +59,12 @@ A machine works for you as long as it has turning force. A horse mill gives that
 - **To build, Boarded Half Gable:** 3 Plank, 2 Oak Peg; 300 health
 - **To build, Name Board:** 2 Plank, 2 Forged Nail; 100 health
 - **To build, Fingerpost:** 1 Timber Beam, 2 Plank; 100 health
+- **To build, Raising Crane:** 12 Oak Log, 20 Plank, 20 Forged Nail; 500 health
 - **To build, Fire Stack:** 6 Oak Log, 2 Plank; 100 health
 - **To build, Sounding Stake:** 1 Plank, 1 Oak Peg; 50 health
+- **To build, Flood Gate:** 10 Oak Log, 20 Plank, 10 Forged Nail; 200 health
+- **To build, Log Slide:** 10 Oak Log, 10 Plank; 200 health
+- **To build, Log Boom:** 8 Oak Log, 8 Forged Nail; 200 health
 - **To build, Lamp Post:** 1 Iron Bar, 2 Plank; 150 health
 - **To build, Rail Fence:** 2 Plank, 2 Oak Peg; 150 health
 - **To build, Hedge:** 2 Plank, 2 Oak Peg; 100 health
@@ -104,6 +108,7 @@ One product feeds the next. Ore becomes bars, and bars become nails and straps. 
 - **Costs:** 30 Iron Bar, 20 Timber Beam
 - **By hand:** about 2 minutes of making and 75 raw pieces to gather, for one player
 - **Machine, Smelting Hearth:** built from 12 Plank, 8 Iron Strap, 20 Limestone; uses 5 kW
+- **To build, Bedroll:** 6 Linen Thread, 10 Combed Flax; 80 health
 - **To build, Brazier:** 2 Iron Strap; 150 health
 - **To build, Rain Barrel:** 4 Plank, 1 Iron Strap; 150 health
 
@@ -374,10 +379,14 @@ The first great delivery. Don't make it by hand. Work out what it needs a minute
 - **Costs:** 100 Braced Frame, 300 Lime Mortar, 400 Brick, 40 Cog Axle
 - **To pay in 20 minutes:** 3 Joiner's Bench, 3 Shaping Bench, 1 Draught Kiln, 1 Smelting Hearth (56 kW)
 - **Machine, Market Hall:** built from 20 Braced Frame, 40 Brick, 10 Linen Cloth; uses 20 kW
+- **Machine, Keepsake House:** built from 6 Braced Frame, 20 Brick, 4 Linen Cloth; holds 30 places
 - **Machine, Expedition Gate:** built from 10 Braced Frame, 20 Dressed Stone, 10 Laid Rope
 - **Machine, Wall Store:** built from 8 Brick Panel, 10 Iron Fitting, 20 Dressed Stone; holds 24 places
 - **To build, Timber Palisade:** 6 Timber Beam, 4 Iron Strap; 1,200 health; eats 2 Timber Beam a day
 - **To build, Battlement:** 6 Dressed Stone, 2 Lime Mortar; 900 health
+- **To build, Old Hand Cart:** 4 Keepsake, 4 Plank; 100 health
+- **To build, Vine Trellis:** 6 Keepsake, 6 Plank; 100 health
+- **To build, Sundial:** 10 Keepsake, 6 Dressed Stone; 300 health
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
@@ -574,6 +583,8 @@ Bronze wants a lot of copper and only a little tin. When several products share 
 - **To pay in 20 minutes:** 4 Crucible Furnace, 4 Draught Kiln, 3 Joiner's Bench, 2 Shaping Bench, 1 Trip Mill (168 kW)
 - **Machine, Windmill:** built from 12 Linen Cloth, 6 Meshed Gear Pair, 20 Dressed Stone, 10 Braced Frame; gives 60 kW (20 to 100 with the wind)
 - **Transport, Sorting Gate:** 2 Meshed Gear Pair, 4 Steel Plate, 1 Bronze Bearing; 1,200 a minute
+- **To build, Weather Vane:** 15 Keepsake, 4 Dressed Stone, 2 Bronze Bar; 300 health
+- **To build, Wheel Fountain:** 40 Keepsake, 24 Dressed Stone, 4 Meshed Gear Pair; 900 health
 - **To build, Tiled Roof:** 8 Glazed Roof Tile, 3 Plank, 2 Timber Beam; 600 health
 - **To build, Tiled Ridge:** 6 Glazed Roof Tile, 2 Plank, 1 Timber Beam; 600 health
 - **To build, Workshop Gable:** 3 Brick, 1 Lime Mortar; 600 health

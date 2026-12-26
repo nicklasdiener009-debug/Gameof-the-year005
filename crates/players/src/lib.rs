@@ -4,7 +4,7 @@ mod bag;
 mod walk;
 
 pub use bag::Bag;
-pub use walk::{step as walk, Motion, SPRINT_MM_S, WALK_MM_S};
+pub use walk::{step as walk, swims, Afloat, Motion, CREEP_MM_S, SPRINT_MM_S, WALK_MM_S};
 
 use ff_api::{Box3, Ground, PlayerId, Refusal, Solids, Stack, TeamId, LONGEST_NAME};
 use ff_base::{Bad, Pos, Reader, Wire, STEPS_PER_SECOND, STEPS_PER_TICK};
@@ -17,6 +17,8 @@ pub const BAG_SLOTS: u16 = 40;
 const MINE_STEPS: u8 = STEPS_PER_SECOND as u8;
 const MOST_TIMES: u16 = 100;
 const MOST_QUEUED: usize = 10;
+/// Whoever comes down slower has only jumped.
+const HARD_MM_S: u32 = 7000;
 /// No recipe in the content takes longer than a day.
 const LONGEST_RUN: u32 = 24 * 3600 * STEPS_PER_SECOND as u32;
 
@@ -28,6 +30,8 @@ pub struct Input {
     pub turn: u16,
     pub jump: bool,
     pub sprint: bool,
+    /// Bent low: slow, quiet and seen later. Nobody runs like that.
+    pub crouch: bool,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -58,6 +62,11 @@ pub enum Done {
         recipe: RecipeId,
         used: Vec<Stack>,
         made: Vec<Stack>,
+    },
+    /// Came down on something hard from higher than a jump, this fast, in millimetres a second.
+    Landed {
+        player: PlayerId,
+        speed: u32,
     },
 }
 
@@ -208,7 +217,8 @@ impl Who {
         let Player { name, team, pos, input, here, put_away, bag } = &self.player;
         (name.clone(), *team, *pos, (*here, *put_away)).put(out);
         (input.right, input.forward, input.turn).put(out);
-        (input.jump, input.sprint).put(out);
+        // one number for both, as old saves have it for running alone
+        (input.jump, if input.crouch { 2 } else { u8::from(input.sprint) }).put(out);
         bag.write(out);
         self.motion.put(out);
         self.mining.put(out);
@@ -219,8 +229,11 @@ impl Who {
     fn read(content: &Content, r: &mut Reader) -> Result<Self, Bad> {
         let (name, team, pos, (here, put_away)) = <(String, TeamId, Pos, (bool, bool))>::get(r)?;
         let (right, forward, turn) = Wire::get(r)?;
-        let (jump, sprint) = Wire::get(r)?;
-        let input = Input { right, forward, turn, jump, sprint };
+        let (jump, gait) = <(bool, u8)>::get(r)?;
+        if gait > 2 {
+            return Err(Bad::Value);
+        }
+        let input = Input { right, forward, turn, jump, sprint: gait == 1, crouch: gait == 2 };
         let bag = Bag::read(content, r, BAG_SLOTS)?;
         let new = Self {
             player: Player { name, team, pos, input, here, put_away, bag },
@@ -429,7 +442,10 @@ impl Players {
         for (&player, who) in self.all.iter_mut().filter(|(_, w)| !w.player.put_away) {
             if !carried.contains_key(&player) {
                 let (pace, input) = (who.pace.walk, &who.player.input);
-                walk::step(&mut who.player.pos, &mut who.motion, input, pace, ground, solids);
+                let speed = walk::step(&mut who.player.pos, &mut who.motion, input, pace, ground, solids);
+                if speed > HARD_MM_S {
+                    done.push(Done::Landed { player, speed });
+                }
             }
             if !who.player.here {
                 continue;

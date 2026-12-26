@@ -17,7 +17,12 @@ commands (`crates/api`), in fixed steps.
 | Commands and what they do | `crates/api/src/command.rs`, `crates/world/src/commands.rs` |
 | Gear: weapons made by hand (`forge`), owned pieces, wear, loot, mending; crossing to other worlds | `crates/world/src/gear.rs`, `carried.rs`; lists for the ledger in `crates/server/src/rounds.rs` |
 | Market prices and automatic Hall belt sales | `crates/economy` (numbers: `market.json`), `crates/world/src/market.rs` |
+| Raising machines and houses by hand, the Raising Crane | `crates/world/src/raising.rs`, `crates/building/src/outline.rs`, the hand in `crates/client-core/src/hands.rs`, numbers `raise_*` in `content/source/players.json` |
+| Surplus goods become keepsakes (Keepsake House) | `crates/world/src/keepsakes.rs`, number `keepsake_worth`, field `gives_for_worth` of a machine |
 | Working a vein by hand: fire and water, the heart of a vein | `crates/world/src/veins.rs`, numbers `crack_*`, `fire_*`, `pocket_*` in `content/source/players.json` |
+| Flood Gate (washing out soft veins) | `crates/world/src/veins.rs` (`flood`), numbers `wash_*`, `flood_*` |
+| Log Slide and Log Boom (logs down a river) | `crates/world/src/river.rs`, the way of the water `down_river` in `crates/terrain/src/lib.rs`, floating logs `crates/client-core/src/floating.rs`, numbers `drift_*`, save section 53 |
+| Felling trees and breaking rocks | `crates/world/src/woods.rs`, pieces per tree in `FELLED` and `WOODS` of `content/source/build.py`, numbers `felled_*` in `content/source/players.json`; how they fall: `unreal/Source/FFWorld/Public/FFFall.h`, drawn by `FFFelled.cpp` |
 | Bandages and other treatments | `crates/world/src/tend.rs`, `content/source/treatments.json` |
 | What guild clocks, raids and hot neighbours give machines | `crates/world/src/aid.rs`, `crates/progress/src/clocks.rs` |
 | Contract chains, regional freight and call honours | `crates/world/src/wharf.rs`, `crates/economy/market.json`, two clients in `crates/server/tests/wharf.rs` |
@@ -29,11 +34,12 @@ commands (`crates/api`), in fixed steps.
 | Setting off from the game | `crates/menus/src/screens/gate.rs`, the use key in `crates/client-core/src/hands.rs`, two teams in `crates/server/tests/expedition.rs` and `crates/server/tests/destinations.rs` |
 
 | What stands at the places of the big map, and their chests | `world/places_blocks.py`, `crates/world/src/caches.rs`, `content/source/caches.json`; drawn, lids too, by `unreal/Source/FFWorld/Private/FFBlocks.cpp` |
+| The caves of the big map: plans of their passages, their rock and what is inside | `world/caves.py`; two players walk them in `crates/world/tests/caves.rs` |
 | Smaller places, things beside the roads, small finds ("forage") | `world/small_places.py`, goods in `content/source/caches.json`, taken in `crates/world/src/caches.rs`, drawn by `FFBlocks.cpp` |
 | Villagers by the hour, animals of the villages, birds | `unreal/Source/FFPeople/Private/`: `FFVillagers.h`, `FFAnimals.cpp` (`Settle`), `FFFlocks.h`; tests `unreal/Make/test_people.py` |
 | Chests on expeditions, what guards leave, old drawings | `crates/world/src/spoils.rs`, tables `crates/content/src/loot.rs`, numbers `content/source/loot.json`; spots `world/build_abbey.py` |
 | The sparring guard at home | `crates/world/src/sparring.rs`, numbers in `content/source/expeditions.json` |
-| Raiding and defence in the world: raids `crates/world/src/raids.rs`, sacks and key parts `raiders.rs`, tools `defences.rs`, wall stores `walls.rs`, the clockwork guard `watch.rs`, the report `reports.rs`, what each player is told while it goes on `raid_sight.rs` (screen: `crates/client-lib/src/raid.rs`, `crates/menus/src/screens/raid_hud.rs`) | rules in `crates/raids`, numbers in `content/source/raids.json` |
+| Raiding and defence in the world: raids `crates/world/src/raids.rs`, sacks and key parts `raiders.rs`, tools `defences.rs`, wall stores `walls.rs`, the clockwork guard `watch.rs`, the strays of the night `strays.rs`, where somebody wakes `waking.rs` (screen `crates/menus/src/screens/fallen.rs`), the report `reports.rs`, what each player is told while it goes on `raid_sight.rs` (screen: `crates/client-lib/src/raid.rs`, `crates/menus/src/screens/raid_hud.rs`) | rules in `crates/raids`, numbers in `content/source/raids.json` |
 | The rising water of the salt mine | `crates/world/src/floods.rs`, how high it stands `crates/terrain/src/flood.rs`, its places `salt_mine` in `world/abbey/export.py` |
 | The king's wagons on the king's road | `crates/world/src/wagons.rs`, what is on them `content/source/loot.json`, their way `wagon_way` in `world/build_extraction.py` |
 | Expedition guards (kinds, senses, calling, falling back) | `crates/world/src/guards.rs`, how they walk round things `ways.rs`, numbers in `content/source/expeditions.json` |

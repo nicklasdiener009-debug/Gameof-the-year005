@@ -611,6 +611,8 @@ impl Machine {
         let (key, icon, colour) = match here.cmp(&usual) {
             std::cmp::Ordering::Greater => ("machine.speed_above", "ui.warning", BAD),
             std::cmp::Ordering::Less => ("machine.speed_below", "ui.tick", SOFT),
+            // The way to more is easy to miss among the parts.
+            std::cmp::Ordering::Equal if high <= USUAL && can_be_wound(a) => ("machine.speed_wind", "ui.tick", SOFT),
             std::cmp::Ordering::Equal => ("machine.speed_usual", "ui.tick", SOFT),
         };
         let line = pos2(room.left(), room.bottom() - 9.0);
@@ -1262,6 +1264,13 @@ fn eats(a: &Value) -> impl Iterator<Item = &Value> {
     let inside = |s: &'_ Value| list(&s["choices"]).iter().position(|c| c["part"] == s["part"]);
     let parts = list(&a["slots"]).iter().filter_map(move |s| Some(&list(&s["choices"])[inside(s)?]));
     parts.flat_map(|c| list(&c["effects"]["supply"])).map(|eaten| &eaten["item"])
+}
+
+/// Whether a slot for a spring is open and empty.
+fn can_be_wound(a: &Value) -> bool {
+    list(&a["slots"])
+        .iter()
+        .any(|s| kind_of(text_of(&s["slot"])) == "boost" && yes(&s["open"]) && text_of(&s["part"]).is_empty())
 }
 
 /// `boost1` to `boost3` are three slots of one kind.

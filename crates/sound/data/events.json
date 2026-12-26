@@ -1,4 +1,10 @@
 {
+  "RaiseSign": {
+    "SetOut": "menu_done",
+    "Fitted": "build",
+    "Hammered": "tool_hammer",
+    "Stands": {"silent": "heard as Event.Placed"}
+  },
   "VeinSign": {
     "Lit": "bellows",
     "Glows": "bell_cracked",
@@ -6,7 +12,11 @@
     "Cracked": "rocks_far",
     "Rings": "tool_hammer",
     "Heart": "unlock",
-    "Silent": "menu_no"
+    "Silent": "menu_no",
+    "Full": "bell_cracked",
+    "Flooded": "rocks_far",
+    "Adrift": "splash",
+    "Landed": "menu_done"
   },
   "Event": {
     "Joined": "player_joins",
@@ -70,6 +80,7 @@
     "FindGone": "menu_close",
     "OrderNews": ["paper_stamp", "part_set", "market_coins", "bad_news"],
     "Noticed": "guard_call",
+    "Raised": {"silent": "heard as the sign: RaiseSign.*"},
     "Vein": {"silent": "heard as the sign: VeinSign.*"},
     "Danger": "ruin_bell",
     "Ranked": "unlock",
@@ -77,13 +88,15 @@
     "CallForetold": ["event_fair", "event_plague", "event_siege"],
     "CallBegan": ["event_fair", "event_plague", "event_siege"],
     "CallAnswered": ["unlock", "menu_done"],
-    "CallOver": "menu_close"
+    "CallOver": "menu_close",
+    "Felled": ["tree_falls", "rock_breaks"]
   },
   "PlayerCommand": {
     "Mark": "menu_press",
     "AskVillage": "part_set",
     "Unmark": "menu_close",
     "Move": {"silent": "steps, jumps and wading come from the bodies the ear is given"},
+    "Creep": {"silent": "steps come from the bodies the ear is given"},
     "Place": {"silent": "heard as Event.Placed"},
     "Repair": "tool_hammer",
     "PlaceLine": {"silent": "heard as Event.Placed"},
@@ -96,6 +109,8 @@
     "Put": {"silent": "heard as SiteChange.Put"},
     "Mine": ["tool_pick", "tool_axe", "tool_shovel", "tool_sickle", "tool_shears", "water_scoop"],
     "Quench": "splash",
+    "Release": "splash",
+    "Raise": {"silent": "heard as the sign: RaiseSign.*"},
     "Chop": {"silent": "heard as PlayerCommand.Mine, from whoever gathers"},
     "CraftByHand": "tool_hammer",
     "GiveForUnlock": "part_set",
@@ -114,6 +129,7 @@
     "UseHomingStone": "portal_cross",
     "SignUp": {"silent": "heard as Event.SignedUp"},
     "CancelSignUp": "menu_close",
+    "WakeAt": {"silent": "the click on the card is heard"},
     "Damage": ["wall_wood", "wall_stone"],
     "Steal": "creak",
     "DropPart": {"silent": "heard as Event.PartDropped"},
@@ -254,6 +270,8 @@
     "Carts": {"silent": "positions of carts, not a happening"},
     "Routes": {"silent": "state; a change is Event.RouteSet or RouteGone"},
     "Doing": {"silent": "state; gathering, crafting and reaching into a chest are heard from it"},
+    "Outlines": {"silent": "state; raising has its own sounds: RaiseSign.*"},
+    "Drifts": {"silent": "state; letting go and landing have sounds of their own: VeinSign.*"},
     "Parcels": {"silent": "state; taking things down has its own sound"},
     "TradeOffers": {"silent": "state, shown on the screen of a cart yard"},
     "Party": {"silent": "state; no sound yet"},
@@ -261,10 +279,12 @@
     "OldMachines": {"silent": "the plan it gives has its own sound"},
     "Abroad": {"silent": "where to cross to; the crossing itself has no sound yet"},
     "Round": {"silent": "state; no sound yet"},
+    "Fallen": {"silent": "heard as Event.Felled"},
     "EmptyChests": {"silent": "state; whoever takes from a chest hears Event.GotItems"},
     "WallStores": {"silent": "state for a screen"},
-    "RaidReport": {"silent": "state for a screen; the end is heard as Event.RaidEnded"},
-    "RaidSight": {"silent": "state for a screen; what is heard of a raid are its events"}
+    "RaidSight": {"silent": "state for the screen; what happens in a raid is heard as its own Event"},
+    "Waking": {"silent": "state for a screen"},
+    "RaidReport": {"silent": "state for a screen; the end is heard as Event.RaidEnded"}
   },
   "End": {
     "Other": "link_lost",
@@ -358,6 +378,7 @@
     "Settings": "menu_open",
     "Raid": "menu_open",
     "RaidReport": "paper_stamp",
+    "Fallen": {"silent": "the blow that struck them down is heard as Event.Fell"},
     "Clocks": "book_opens",
     "WallStore": "menu_open",
     "Start": "menu_open"

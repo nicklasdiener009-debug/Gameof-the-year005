@@ -31,6 +31,7 @@ mod gear;
 mod guards;
 mod guests;
 mod guilds;
+mod keepsakes;
 mod lessons;
 mod market;
 mod marks;
@@ -40,7 +41,9 @@ mod parcels;
 mod raid_sight;
 mod raiders;
 mod raids;
+mod raising;
 mod reports;
+mod river;
 mod round;
 mod sites;
 mod skills;
@@ -48,16 +51,19 @@ mod sparring;
 mod spells;
 mod spoils;
 mod state;
+mod strays;
 mod tend;
 mod travel;
 mod veins;
 mod village;
 mod wagons;
+mod waking;
 mod walls;
 mod watch;
 mod ways;
 mod wharf;
 mod wild;
+mod woods;
 
 pub use arrows::Arrow;
 pub use blueprints::Hunt;
@@ -74,6 +80,7 @@ pub use parcels::Parcel;
 pub use raid_sight::{RaidAttack, RaidSight, MOST_WALLS as MOST_DAMAGED_WALLS};
 pub use raiders::{Match, Raiders};
 pub use raids::{Bound, RaidNews};
+pub use raising::Outline;
 pub use reports::{RaidReport, Taken, MOST_LINES as MOST_REPORT_LINES, MOST_NAMES as MOST_REPORT_NAMES};
 pub use state::{Balance, SITE};
 pub use walls::StoreLook;
@@ -120,10 +127,14 @@ pub struct World {
     learners: skills::AllLearners,
     tending: tend::AllTending,
     parcels: BTreeMap<EntityId, Parcel>,
+    outlines: BTreeMap<EntityId, Outline>,
     /// Chests at places that were taken from.
     emptied: caches::Emptied,
+    woods: woods::Woods,
     /// Fires and stakes at veins, and the hearts that were found.
     veins: veins::Veins,
+    /// Logs on their way down a river.
+    drifts: Vec<river::Drift>,
     /// None for a content that the market's tuning doesn't fit.
     market: Option<ff_economy::Market>,
     crests: BTreeMap<TeamId, u8>,
@@ -133,6 +144,8 @@ pub struct World {
     calls: Calls,
     /// How the last raid hour went for each team.
     reports: BTreeMap<TeamId, RaidReport>,
+    /// The bedroll each player wakes beside who has one.
+    waking: BTreeMap<PlayerId, ff_api::EntityId>,
     /// What the wall stores feed and guard. Worked out anew after loading.
     store_looks: Vec<StoreLook>,
     sites: Sites,
@@ -145,6 +158,8 @@ pub struct World {
     expedition: Option<round::Expedition>,
     /// Guards to practise with, where the map has a spot for one.
     sparring: BTreeMap<PlayerId, ff_base::Pos>,
+    /// The stray that comes just now, while it draws its sword. Not part of the state.
+    stray_comes: Option<(PlayerId, ff_base::Pos, u16)>,
     /// Only those that are not how everybody starts.
     looks: BTreeMap<PlayerId, Look>,
     travel: Option<travel::Travel>,
@@ -194,6 +209,7 @@ impl World {
             tending: Default::default(),
             aided: Default::default(),
             parcels: BTreeMap::new(),
+            outlines: BTreeMap::new(),
             market,
             crests: BTreeMap::new(),
             finds: Finds::default(),
@@ -201,6 +217,7 @@ impl World {
             guilds: guilds::Guilds::default(),
             calls: Calls::default(),
             reports: BTreeMap::new(),
+            waking: BTreeMap::new(),
             store_looks: Vec::new(),
             sites,
             hours,
@@ -211,11 +228,14 @@ impl World {
             villages: Default::default(),
             expedition: None,
             sparring,
+            stray_comes: None,
             looks: BTreeMap::new(),
             travel: None,
             marks: BTreeMap::new(),
             emptied: BTreeMap::new(),
+            woods: Default::default(),
             veins: Default::default(),
+            drifts: vec![],
             balance: BTreeMap::new(),
             left: BTreeMap::new(),
             events: vec![],
@@ -239,7 +259,7 @@ impl World {
             }
         }
         // Trees and rocks belong to the land.
-        let solids = (&*self.map, &self.building);
+        let solids = (&self.woods.cleared(&self.map), &self.building);
         // What a guild member makes faster by hand, in percent of the usual speed.
         let pace = |player, recipe: &ff_content::Recipe| {
             let rules = self.guilds.joined.get(&player).and_then(|g| self.content.guild(*g));
@@ -251,12 +271,14 @@ impl World {
         };
         for done in self.players.step(&self.content, &carried, &*self.map, &solids, &pace) {
             match done {
+                Done::Landed { player, speed } => self.lands(player, speed),
                 Done::Mined { player, item, amount } => {
                     self.count(|b| &mut b.gathered, &[(item, amount)]);
                     self.tell(player, Event::GotItems { item, amount });
                     if self.practise_gathering(player, item) {
                         self.armful(player, item);
                     }
+                    self.chopped(player, item);
                 }
                 Done::Crafted { player, recipe, used, made } => {
                     self.learn_by_hand(player, recipe);
@@ -269,6 +291,7 @@ impl World {
                 }
             }
         }
+        self.tick_woods();
         self.fight();
         self.tend();
         if let Some(before) = before {
@@ -285,12 +308,13 @@ impl World {
         self.find_places();
         self.open_caches();
         self.work_veins();
+        self.drift();
         let stays = self.number("away_body_seconds", 300) * STEPS_PER_SECOND;
         let long_gone = self.left.iter().filter(|(_, left)| self.step >= **left + stays).map(|(player, _)| *player);
         let going: Vec<PlayerId> = long_gone.filter(|player| !self.body_has_to_stay(*player)).collect();
         for player in going {
             // Who is gone for long no longer keeps a horse from the others.
-            let solids = (&*self.map, &self.building);
+            let solids = (&self.woods.cleared(&self.map), &self.building);
             if let Ok(pos) = self.animals.dismount(player, &*self.map, &solids) {
                 self.players.put(player, pos);
             }
@@ -302,6 +326,7 @@ impl World {
             self.tick_market();
             self.tick_orders();
             self.tick_villages();
+            self.tick_keepsakes();
             self.watch_sites();
             self.learn();
             self.tick_raids();

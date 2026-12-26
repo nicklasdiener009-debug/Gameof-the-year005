@@ -10,6 +10,7 @@ use ff_building::Shape;
 use ff_content::{Content, Form, MachineId, TransportId, TransportKind};
 use ff_factory::Factory;
 use ff_protocol::{BodyNews, Doing, ONE_ACT_TICKS};
+use ff_terrain::Cleared;
 use std::collections::VecDeque;
 
 /// A bag that never gets empty: this much of everything solid.
@@ -99,8 +100,8 @@ impl Offline {
                 view.notes.push(done.map_or_else(|why| Note::Refused { number, why }, |()| Note::Done { number }));
             }
             self.ride(view);
-            let View { walker, land, building, .. } = view;
-            walker.step(land, building);
+            let View { walker, land, felled, building, .. } = view;
+            walker.step(Cleared { map: land, felled }, building);
             self.step += 1;
             if self.step.is_multiple_of(STEPS_PER_TICK) {
                 self.factory.tick(&view.content);
@@ -227,6 +228,7 @@ impl Offline {
             // Nobody raids on the made-up land.
             PlayerCommand::SignUp { .. }
             | PlayerCommand::CancelSignUp {}
+            | PlayerCommand::WakeAt { .. }
             | PlayerCommand::Damage { .. }
             | PlayerCommand::Steal { .. }
             | PlayerCommand::DropPart {}
@@ -236,6 +238,8 @@ impl Offline {
             | PlayerCommand::BeatTool { .. }
             | PlayerCommand::Repair { .. }
             | PlayerCommand::Quench { .. }
+            | PlayerCommand::Release { .. }
+            | PlayerCommand::Raise { .. }
             | PlayerCommand::UseHomingStone {}
             // Nor is there anybody to fight.
             | PlayerCommand::Draw {}
@@ -262,7 +266,7 @@ impl Offline {
             | PlayerCommand::OfferTrade { .. }
             | PlayerCommand::RobCart { .. }
             | PlayerCommand::RobStore { .. } => return Err(Refusal::NotPossibleHere {}),
-            PlayerCommand::Move { .. } => return Err(Refusal::Invalid {}),
+            PlayerCommand::Move { .. } | PlayerCommand::Creep { .. } => return Err(Refusal::Invalid {}),
         };
         self.factory.change(&view.content, site, &change).map(|_| ())
     }
@@ -275,7 +279,7 @@ impl Offline {
             self.step,
             &|_| Some(reins(&input)),
             &*view.land,
-            &(&*view.land, &view.building),
+            &(&view.cleared(), &view.building),
         );
         for outcome in outcomes {
             view.notes.push(Note::Event(match outcome {

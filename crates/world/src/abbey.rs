@@ -32,7 +32,7 @@ impl World {
             ),
         };
         let mut blocked = false;
-        self.map.solids(&reach, &mut |b| blocked |= reach.overlaps(b));
+        self.cleared().solids(&reach, &mut |b| blocked |= reach.overlaps(b));
         if blocked {
             return Err(Refusal::Blocked {});
         }

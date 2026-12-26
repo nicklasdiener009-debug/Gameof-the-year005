@@ -5,7 +5,7 @@ use ff_base::{Bad, Pos, Rng, StateHash, Wire};
 use ff_content::*;
 
 fn step(number: u32) -> Move {
-    Move { number, right: -1, forward: 127, turn: 300, jump: true, sprint: false, look_up: 0 }
+    Move { number, right: -1, forward: 127, turn: 300, jump: true, sprint: false, crouch: false, look_up: 0 }
 }
 
 fn swing(number: u32) -> Swing {
@@ -41,7 +41,7 @@ fn client_messages() -> Vec<(ClientMessage, Channel, Vec<u8>)> {
         (
             Moves { list: vec![Move { look_up: -30, ..step(1) }, step(2)] },
             Lossy,
-            vec![3, 2, 1, 1, 254, 1, 172, 2, 1, 0, 59, 2, 1, 254, 1, 172, 2, 1, 0, 0],
+            vec![3, 2, 1, 1, 254, 1, 172, 2, 1, 0, 0, 59, 2, 1, 254, 1, 172, 2, 1, 0, 0, 0],
         ),
         (RequestSite { site: SiteId(5) }, Reliable, vec![4, 5]),
         (Ping { id: 200 }, Lossy, vec![5, 200, 1]),
@@ -491,6 +491,43 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             ],
         ),
         (
+            Waking { bed: Some(EntityId(7)), beds: vec![(EntityId(7), Pos::new(1, -1, 2))] },
+            Reliable,
+            vec![58, 1, 7, 1, 7, 2, 1, 4],
+        ),
+        (
+            Fallen { list: vec![crate::Fallen { at: Pos::new(1, -1, 2), turn: 64 }], up: vec![Pos::new(-1, 0, 1)] },
+            Reliable,
+            vec![59, 1, 2, 1, 4, 64, 1, 1, 0, 2],
+        ),
+        (
+            Outlines {
+                list: vec![OutlineSeen {
+                    entity: EntityId(7),
+                    kind: BuildKind::Machine { id: MachineId(4) },
+                    pos: Pos::new(1, -1, 2),
+                    turn: QuarterTurn::new(3),
+                    fitted: vec![(ItemId(3), 50)],
+                }],
+                gone: vec![EntityId(6)],
+            },
+            Reliable,
+            vec![62, 1, 7, 1, 4, 2, 1, 4, 3, 1, 3, 50, 1, 6],
+        ),
+        (
+            Drifts {
+                list: vec![DriftSeen {
+                    from: Pos::new(1, -1, 2),
+                    to: Pos::new(1, 0, 0),
+                    item: ItemId(3),
+                    amount: 50,
+                    there: 200,
+                }],
+            },
+            Reliable,
+            vec![63, 1, 2, 1, 4, 2, 0, 0, 3, 50, 200, 1],
+        ),
+        (
             Voice { player: PlayerId(4), here: true, mate: false, number: 2, name: "a".into(), sound: vec![9] },
             Lossy,
             vec![60, 4, 1, 0, 2, 1, 97, 1, 9],
@@ -631,6 +668,7 @@ fn limits_hold_in_both_directions() {
             code: JoinCode::default(),
         },
         ClientMessage::Commands { list: vec![numbered(1, step(1).command())] },
+        ClientMessage::Commands { list: vec![numbered(1, Move { crouch: true, ..step(1) }.command())] },
         ClientMessage::Commands { list: vec![mine(2), mine(2)] },
         ClientMessage::Commands { list: (0..65).map(mine).collect() },
         ClientMessage::Commands { list: vec![line(255)] },
@@ -709,11 +747,19 @@ fn limits_hold_in_both_directions() {
 
 #[test]
 fn the_largest_values_fit() {
-    let m =
-        Move { number: u32::MAX, right: -127, forward: -127, turn: u16::MAX, jump: true, sprint: true, look_up: -30 };
+    let m = Move {
+        number: u32::MAX,
+        right: -127,
+        forward: -127,
+        turn: u16::MAX,
+        jump: true,
+        sprint: true,
+        crouch: true,
+        look_up: -30,
+    };
     let list = (0..6).map(|i| Move { number: u32::MAX - 5 + i, ..m }).collect();
     let (_, bytes) = ClientMessage::Moves { list }.encode().unwrap();
-    assert_eq!(bytes.len(), 92);
+    assert_eq!(bytes.len(), 98);
     let s = Swing {
         number: 0,
         seen: u64::MAX,

@@ -547,7 +547,7 @@ fn beside(mount: &Mount, ground: &dyn Ground, solids: &dyn Solids) -> Pos {
         let turn = mount.gait.heading.wrapping_add(side);
         let way = |v: i32| (i64::from(BESIDE_MM) * i64::from(v) / i64::from(ff_base::UNIT)) as i32;
         let spot = mount.pos.plus(Pos::new(way(ff_base::sin(turn)), 0, way(ff_base::cos(turn))));
-        // Off a boat it goes into the water: people walk on its bed.
+        // Off a boat it goes into the water, and the next step lifts who can swim there.
         let wet = ground.water(spot.x, spot.z).is_some_and(|w| w >= spot.y);
         let bed = ground.height(spot.x, spot.z);
         Pos { y: if wet { bed } else { spot.y.max(bed) }, ..spot }

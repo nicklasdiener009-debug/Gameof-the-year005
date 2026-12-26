@@ -68,6 +68,9 @@ fn belongings(w: &World, team: TeamId) -> String {
     for (id, p) in w.parcels().iter().filter(|(_, p)| p.team == team) {
         add(&(id, &p.items, p.pos));
     }
+    for (id, o) in w.outlines().iter().filter(|(_, o)| o.team == team) {
+        add(&(id, o));
+    }
     let t = w.progress().team(team).unwrap();
     add(&(t.coins(), t.unlocked(), t.begun(c), t.delivery(c), w.trade_offers().filter(|o| o.1.team == team).count()));
     add(&w.crests().find(|(t, _)| *t == team));
@@ -85,7 +88,7 @@ fn aimed(w: &World, player: PlayerId, rng: &mut Rng) -> PlayerCommand {
     let (c, me) = (w.content(), w.players().get(player).unwrap());
     let things = w.building().all().map(|(e, _)| e).chain(w.animals().all().map(|(e, _)| e));
     let things = things.chain(w.carts().routes().map(|(e, _)| e)).chain(w.carts().all().map(|(e, _)| e));
-    let things: Vec<EntityId> = things.chain(w.parcels().keys().copied()).collect();
+    let things: Vec<EntityId> = things.chain(w.parcels().keys().copied()).chain(w.outlines().keys().copied()).collect();
     let mut entity = || match rng.below(30) {
         0 => EntityId(rng.below(u64::from(u32::MAX) + 1) as u32),
         _ => pick(rng, &things).unwrap_or_default(),
@@ -114,7 +117,7 @@ fn aimed(w: &World, player: PlayerId, rng: &mut Rng) -> PlayerCommand {
     // Now and then the hour that is really coming.
     let hour = w.raids().next_hour().filter(|_| yes).map_or(amount, |h| h.0);
     let clock = ClockId(rng.below(4) as u16);
-    match rng.below(71) {
+    match rng.below(74) {
         0 => C::Place {
             kind: BuildKind::Machine { id: MachineId(any(rng, c.machines.len())) },
             pos,
@@ -195,14 +198,23 @@ fn aimed(w: &World, player: PlayerId, rng: &mut Rng) -> PlayerCommand {
         63 | 64 => C::RobStore { store: entity },
         65 => C::SetLook { look: Look { skin: small, bare: rng.below(3) as u8, dye: small } },
         66 => C::CallHorse {},
-        67 => C::Chop { at: pos },
+        67 => {
+            let (mut feet, reach) = (vec![], Pos::new(4000, 4000, 4000));
+            let low = me.pos.plus(Pos::new(-4000, -4000, -4000));
+            w.map().land().standing(&Box3 { low, high: me.pos.plus(reach) }, &mut |_, foot, _| feet.push(foot));
+            C::Chop { at: pick(rng, &feet).unwrap_or(pos) }
+        }
         68 => C::Forge { what: small, parts: u32::from(small) << rng.below(12), work: [small; 6] },
         69 => C::Quench { fire: entity },
+        70 => C::Raise { outline: entity },
+        71 => C::Release { entity },
+        72 => C::WakeAt { bed: yes.then_some(entity) },
         _ => match small {
             0 => C::AcceptOrder { market: entity, item },
             1 => C::DeliverOrder { market: entity, item, amount },
             2 => C::AskVillage { store: entity, item: yes.then_some(item) },
             3 if rng.below(4) == 0 => C::Draw {},
+            3 if yes => C::Creep { right: Axis::new(127), forward: Axis::new(-127), turn: amount as u16 },
             4 => match rng.below(4) {
                 0 => C::UseSkill {},
                 1 => C::SetSkill { skill: rng.below(50) as u8, on: yes },
@@ -246,10 +258,11 @@ fn a_stranger_changes_nothing_that_is_not_theirs() {
             ("shaping_bench", 2, 5),
             ("timber_wall", 0, -6),
             ("cart_stop", 15, 12),
+            ("bedroll", -8, 3),
         ];
         g.conjure(&["plank", "peg", "nail", "rope", "iron_bar", "timber_beam", "iron_strap", "steel_frame"]);
         g.conjure(&["brick_panel", "workshop_heart", "hollow_heart", "cut_stone", "cut_stone"]);
-        g.conjure(&["braced_frame", "goods_cart", "gear_shaft"]);
+        g.conjure(&["braced_frame", "goods_cart", "gear_shaft", "linen_thread", "flax_fibre"]);
         let built = things.map(|(id, x, z)| g.place(id, home.x + x * 1000, home.z + z * 1000, 0));
         let (whole, false_one) = (built[1], built[3]);
         for bench in [whole, false_one] {
@@ -267,6 +280,15 @@ fn a_stranger_changes_nothing_that_is_not_theirs() {
         g.act(PlayerCommand::SetRoute { route: None, stops: vec![stop(built[2], true), stop(built[5], false)] });
         let route = g.w.carts().routes().next().unwrap().0;
         g.act(PlayerCommand::AssignCart { route, kind: g.line("cart") });
+        // And one that Ada has only begun to raise, as from now on.
+        let mut c = g.w.content().as_ref().clone();
+        c.balance.insert("raise_by_hand".into(), 1);
+        g.w = World::from_sections(c.into(), g.w.map().clone(), &g.w.sections()).unwrap();
+        let bench = kind(g.w.content(), "shaping_bench");
+        let pos = floor(&g.w, size(g.w.content(), &bench).unwrap(), home.x + 6000, home.z - 4000, 0);
+        g.act(PlayerCommand::Place { kind: bench, pos, turn: QuarterTurn::new(0) });
+        let outline = *g.w.outlines().keys().next().unwrap();
+        g.act(PlayerCommand::Raise { outline });
         let mut rng = Rng::new(seed, "cheats");
         if !peace {
             let ahead = ServerCommand::HourAhead { hour: 500_000, in_ticks: 400 };

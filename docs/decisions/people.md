@@ -102,3 +102,26 @@ an old man), with eyes a little larger, skin in broad clean zones, and brows, ha
 one skull above the brow, so every hat and every head of hair fits. Villagers have bodies of their own (`villager*`) without
 the worker's leather apron, and wear a tunic or a long dress; bodies and clothes of villagers have their simpler models made
 by Unreal, the worker keeps `worker_1` and `worker_2`. The long beard belongs to the old face and only the old are grey.
+
+**2026-12-26, swimming and falls.** Water deeper than 1.4 m carries people with head and neck out, at 45 % of the usual speed;
+below that they wade, slower the deeper it is. There is no breath to run out of: crossing a river costs time and a drawn
+weapon, not life. Nobody holds a weapon in the water, and a weapon can't be drawn while falling, because that would begin
+the fall anew. A landing above 11 m a second (a fall of more than 4 m) takes life in proportion, about 26 m take all of
+it, and water breaks every fall. Both numbers are in the balance (`fall_safe_mm_per_s`, `fall_wound_pct`). Client and server walk by the same
+code, so nothing new goes over the network and the save stays as it is.
+
+**2026-12-26, crouching.** Who holds the key walks bent low at 1.7 m a second and makes no sound. Guards see them from 55 % of
+the usual distance (`creep_notice_pct`) and hear nothing, game lets them as near as somebody who stands still. Nobody runs
+or fights like that; a jump or a drawn weapon ends it. It is a command of its own, so old logs and saves keep their bytes:
+a save has 2 where it had 0 or 1 for running. The body keeps its full height for walls and blows: low gaps would need a
+rule for who can't stand up again.
+
+**2026-12-26, own hands.** The own arms are always in view, the hammer in the right hand, not only at work: an empty picture
+made the player feel like a camera. They hang low at both sides, clear of the middle where the player aims, and go with the
+same step as the sway of the head. In the water the hammer is away and the hands swim. On a horse, in a boat and on the
+ground they are hidden, because the view has no hands for reins and oars. The frame's spare field after `riding` became
+`moving`, so the layout of the frame stays the same.
+
+**2026-12-26, rings on the water.** One ring for each stroke, a large one where somebody comes in, 64 at most, 60 m far. The
+effect is one flat square with waves worked out in the material, so the game only says where and when. The rings lie flat
+on the resting height of the water: small waves of the water's own material may cross them.

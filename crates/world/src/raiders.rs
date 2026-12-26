@@ -217,11 +217,7 @@ impl World {
             self.feed_walls();
             self.hand_out();
         }
-        // Not in the ticks whose sites the players compare with their own: this comes after the factories, so a
-        // copy that is right would seem wrong and be sent anew.
-        if now % TICKS_PER_SECOND == TICKS_PER_SECOND / 2 {
-            self.aid_machines();
-        }
+        self.aid_machines();
     }
 
     fn online(&self, team: TeamId) -> u8 {
@@ -312,7 +308,7 @@ impl World {
         self.fights.send_off(player);
         let Some(team) = self.players.get(player).map(|p| p.team) else { return };
         self.animals.leave(player);
-        let _ = self.animals.dismount(player, &*self.map, &(&*self.map, &self.building));
+        let _ = self.animals.dismount(player, &*self.map, &(&self.woods.cleared(&self.map), &self.building));
         self.players.put(player, self.map.start(team));
         self.stand_free(player);
     }
@@ -604,7 +600,7 @@ impl World {
         }
         let change = SiteChange::Take { entity, item: stack.item, amount: stack.amount };
         self.factory.check(&self.content, site, &change)?;
-        let value = u64::from(item.value).saturating_mul(stack.amount.into());
+        let value = self.worth_to_raiders(stack.item).saturating_mul(stack.amount.into());
         let now = self.tick();
         let hours = &mut self.hours;
         hours.raids.fill_sack(&hours.rules, now, who.id, owner, value, true)?;
@@ -638,7 +634,7 @@ impl World {
         if load.is_empty() {
             return Err(Refusal::NotEnoughItems {});
         }
-        load.sort_by_key(|(item, _)| std::cmp::Reverse(self.content.item(*item).map_or(0, |i| i.value)));
+        load.sort_by_key(|(item, _)| std::cmp::Reverse(self.worth_to_raiders(*item)));
         let (taken, _) = self.fits_in_sack(who, &load);
         if taken.is_empty() {
             return Err(Refusal::NoRoom {});
@@ -652,7 +648,7 @@ impl World {
         let (mut taken, mut value) = (Vec::new(), 0u64);
         // A key part has its own rules, so no sack takes one.
         for &(item, there) in load.iter().filter(|(item, _)| !self.is_key_part(*item)) {
-            let each = self.content.item(item).map_or(0, |i| u64::from(i.value));
+            let each = self.worth_to_raiders(item);
             // A thing without value takes no room.
             let fits = room.checked_div(each).map_or(there, |n| u32::try_from(n).unwrap_or(u32::MAX).min(there));
             if fits > 0 {

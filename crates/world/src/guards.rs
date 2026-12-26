@@ -8,6 +8,7 @@
 //! sword, a guard and a wound work against it as they do between players. Its kind is what it holds and wears.
 
 use crate::fights::{Body, Wish};
+use crate::strays::is_stray;
 use crate::watch::is_watch;
 use crate::ways::MOST_CORNERS;
 use crate::World;
@@ -190,7 +191,7 @@ fn stick(way: u16, looks: u16) -> (Axis, Axis) {
 }
 
 /// Numbers that look drawn, but are the same for the same guard at the same time.
-fn draw(id: PlayerId, n: u64) -> u64 {
+pub(crate) fn draw(id: PlayerId, n: u64) -> u64 {
     let x = (u64::from(id.0) << 32 ^ n).wrapping_mul(0x9e37_79b9_7f4a_7c15);
     (x ^ x >> 29).wrapping_mul(0xbf58_476d_1ce4_e5b9) >> 40
 }
@@ -212,13 +213,15 @@ struct Inside {
     /// How far they are heard.
     noise: u64,
     danger: u64,
+    /// From so many percent of the usual distance they are noticed.
+    seen: u64,
 }
 
 impl World {
     /// The guards that still stand: where each is and where it looks.
     pub fn guards(&self) -> impl Iterator<Item = (PlayerId, Pos, u16)> + '_ {
         let posted = self.expedition.iter().flat_map(|e| &e.guards).map(|(id, g)| (*id, g.pos, g.turn));
-        posted.chain(self.sparring_guards()).chain(self.watch_guards())
+        posted.chain(self.sparring_guards()).chain(self.watch_guards()).chain(self.stray_guards())
     }
 
     /// What kind of guard this is.
@@ -258,6 +261,9 @@ impl World {
         if is_watch(id) {
             return self.watch_body(id);
         }
+        if is_stray(id) && self.expedition.is_none() {
+            return self.stray_body(id);
+        }
         if is_guard(id) {
             let (pos, turn) = match &self.expedition {
                 Some(e) => e.guards.get(&id).map(|g| (g.pos, g.turn))?,
@@ -283,7 +289,7 @@ impl World {
             let at = Pos::new(part(from.x, to.x, n), part(from.y, to.y, n) + 1500, part(from.z, to.z, n));
             let eye = Box3 { low: at, high: Pos::new(at.x + 1, at.y + 1, at.z + 1) };
             let mut free = true;
-            self.map.solids(&eye, &mut |b| free &= !eye.overlaps(b));
+            self.cleared().solids(&eye, &mut |b| free &= !eye.overlaps(b));
             free
         })
     }
@@ -323,6 +329,7 @@ impl World {
             self.number("expedition_guard_hears_walk_mm", 4000),
             self.number("expedition_guard_hears_fight_mm", 18_000),
         );
+        let creeps = self.number("creep_notice_pct", 55);
         let there = self.players.all().filter(|(id, p)| !p.put_away && e.round.pocket(*id).is_some());
         there
             .map(|(id, p)| {
@@ -333,11 +340,13 @@ impl World {
                 let fast = p.input.right.unsigned_abs().max(p.input.forward.unsigned_abs()) > 64;
                 let noise = match () {
                     () if strikes => fights,
+                    () if p.input.crouch => 0,
                     () if fast && p.input.sprint => runs,
                     () if fast => walks,
                     () => 0,
                 };
-                Inside { id, pos: p.pos, noise, danger: self.danger(id).into() }
+                let seen = if p.input.crouch { creeps } else { 100 };
+                Inside { id, pos: p.pos, noise, seen, danger: self.danger(id).into() }
             })
             .collect()
     }
@@ -346,7 +355,8 @@ impl World {
     pub(crate) fn guards_think(&mut self) {
         let Some(e) = &self.expedition else {
             self.sparring_think();
-            return self.watch_think();
+            self.watch_think();
+            return self.strays_think();
         };
         if e.guards.is_empty() {
             return;
@@ -404,12 +414,12 @@ impl World {
         let enough = |p: &Inside| rests && flat(g.pos, p.pos) > FEEL_MM && self.guards_up(p.pos, n.call) >= n.crowd;
         let sees = |p: &&Inside| {
             let (away, mine) = (flat(g.pos, p.pos), g.after == Some(p.id));
-            let far = n.notice * (100 + n.more * p.danger) / 100 * if mine { 2 } else { 1 };
+            let far = n.notice * (100 + n.more * p.danger) / 100 * if mine { 200 } else { p.seen } / 100;
             let ahead = between(towards(g.pos, p.pos), g.turn).unsigned_abs() < 14_000;
             leashed(p.pos)
                 && p.pos.y.abs_diff(g.pos.y) <= UP_MM
                 && away <= far
-                && (mine || ahead || away <= FEEL_MM)
+                && (mine || ahead || away <= FEEL_MM * p.seen / 100)
                 && !enough(p)
                 && self.sees(g.pos, p.pos)
         };

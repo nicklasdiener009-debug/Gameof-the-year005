@@ -83,8 +83,13 @@ impl Game {
     }
 
     /// Lets both play on for so many steps, with their menus open.
+    /// The players hear of nothing that is not on disk yet. So that a slow one changes nothing here, the server waits
+    /// for it shortly before the end, and what it holds back still arrives.
     fn run(&mut self, steps: usize) {
-        for _ in 0..steps {
+        for left in (0..steps).rev() {
+            if left == steps.min(20) / 2 {
+                self.stage.server.iter_mut().for_each(|s| while !s.rest(std::time::Duration::from_secs(1)).unwrap() {});
+            }
             self.stage.frame();
             (0..2).for_each(|who| self.draw(who, vec![]));
         }
@@ -703,22 +708,19 @@ fn a_machine_says_what_it_waits_for() {
     let mut g = Game::new("menus-states");
     g.stage.conjure(0, &GOODS);
     let bench = g.put_up("shaping_bench", 0);
-    g.run(30);
     let see = |g: &mut Game, who| g.ask(who, json!({"ask": "machine", "entity": bench.0}));
-    assert_eq!(see(&mut g, 1)["state"], "no_recipe");
+    g.until("bench without a recipe", |g| see(g, 1)["state"] == "no_recipe");
     let recipe = g.stage.content.find_recipe("peg");
     g.stage.act(0, PlayerCommand::SetRecipe { entity: bench, recipe });
-    g.run(30);
+    g.until("recipe that the other sees", |g| see(g, 1)["state"] != "no_recipe");
     let waits = see(&mut g, 1);
     assert_eq!((waits["state"].as_str(), waits["about"].as_str()), (Some("waiting"), Some("plank")));
 
     let put = g.stage.players[0].put(bench, "plank", 20);
     g.stage.act(0, put);
-    g.run(30);
-    assert_eq!(see(&mut g, 1)["state"], "working");
+    g.until("bench at work", |g| see(g, 1)["state"] == "working");
     g.stage.act(1, PlayerCommand::SetSwitch { entity: bench, on: false });
-    g.run(30);
-    assert_eq!(see(&mut g, 0)["state"], "off");
+    g.until("bench switched off", |g| see(g, 0)["state"] == "off");
 
     // Far away nothing is made up.
     assert_eq!(g.ask(0, json!({"ask": "machine", "entity": 99999})).get("state"), None);
@@ -1208,8 +1210,9 @@ fn the_look_one_chooses_is_the_one_the_other_sees() {
     assert!(g.desks[0].refused.is_empty());
     g.run(20);
     let ada = g.stage.players[0].client.player().expect("in the game");
-    let seen = g.stage.players[1].client.others().iter().find(|o| o.player == ada).expect("in sight").does.look;
-    assert_eq!(seen.bytes(), [2, 1, 1]);
+    g.until("look of Ada's choice in Bob's sight", |g| {
+        g.stage.players[1].client.others().iter().any(|o| o.player == ada && o.does.look.bytes() == [2, 1, 1])
+    });
     assert_eq!(g.ask(0, json!({"ask": "character"}))["look"], json!([2, 1, 1]));
 }
 
@@ -1772,6 +1775,66 @@ fn both_learn_of_the_plague_and_that_nobody_raids() {
         assert_eq!(raid["paused"], "plague", "{raid}");
         g.open(who, Screen::Raid);
     }
+}
+
+#[test]
+fn both_see_a_stray_in_the_night_and_it_is_told_to_whom_it_comes_for() {
+    let mut c = soon(0);
+    c.finds.clear();
+    for (id, value) in [("stray_dark_permille", 0), ("stray_first_played_minutes", 0), ("stray_every_seconds", 1)] {
+        assert!(c.balance.insert(id.into(), value).is_some(), "{id}");
+    }
+    let mut g = Game::on(Stage::with("menus-stray", FAST, c));
+    let strays = |g: &Game, who: usize| {
+        let near = g.stage.players[who].client.others();
+        near.iter().filter(|b| (ff_api::STRAYS..ff_api::BASE_GUARDS).contains(&b.player.0)).count()
+    };
+    g.until("news of a stray", |g| (0..2).any(|who| told(g, who, "stray").is_some()));
+    g.until("both see one", |g| (0..2).all(|who| strays(g, who) > 0));
+    // It wanders from up to 55 m away before it notices them.
+    g.stage.until(90, "a blow", |s| s.players.iter().any(|p| p.client.health().life < 100));
+}
+
+#[test]
+fn who_is_struck_down_wakes_beside_a_bedroll_that_the_other_sees() {
+    let mut c = soon(0);
+    c.finds.clear();
+    for (id, value) in [("stray_dark_permille", 0), ("stray_first_played_minutes", 0), ("stray_every_seconds", 1)] {
+        c.balance.insert(id.into(), value);
+    }
+    let mut g = Game::on(Stage::with("menus-fallen", FAST, c));
+    for who in 0..2 {
+        while g.stage.players[who].has("flax_fibre") < 10 {
+            g.stage.conjure(who, &["flax_fibre", "linen_thread"]);
+        }
+        let at = g.stage.players[who].client.me().pos;
+        let kind = ff_api::BuildKind::Structure { id: g.stage.content.find_structure("bedroll").unwrap() };
+        let pos = ff_base::Pos::new(at.x + 3000, at.y, at.z + 3000 * who as i32);
+        g.stage.build(who, PlayerCommand::Place { kind, pos, turn: ff_api::QuarterTurn::new(0) });
+    }
+    assert!(g.ask(0, json!({"ask": "fallen"})).is_null(), "nobody lies there");
+    let mut down = None;
+    for _ in 0..180 {
+        g.run(60);
+        down = (0..2).find(|who| !g.ask(*who, json!({"ask": "fallen"})).is_null());
+        if down.is_some() {
+            break;
+        }
+    }
+    let who = down.expect("somebody is struck down");
+    let told = g.ask(who, json!({"ask": "fallen"}));
+    let beds = told["beds"].as_array().unwrap();
+    assert_eq!((&told["by"], beds.len()), (&json!("stray"), 2), "both bedrolls: {told}");
+    let other = beds.iter().find(|b| b["entity"] != told["chosen"]).unwrap()["entity"].clone();
+    assert!(told["lies_s"].as_f64().unwrap() < 9.0 && told["start"]["m"].is_number(), "{told}");
+    g.open(who, Screen::Fallen);
+    // The bedroll of the other one will do as well.
+    g.send(who, json!({"do": "wake_at", "entity": other}));
+    g.until("the other bedroll", |g| g.ask(who, json!({"ask": "fallen"}))["chosen"] == other);
+    g.until("standing again", |g| g.ask(who, json!({"ask": "fallen"})).is_null());
+    let bed = ff_api::EntityId(other.as_u64().unwrap() as u32);
+    let bed = g.stage.players[who].client.waking().1.iter().find(|b| b.0 == bed).unwrap().1;
+    g.until("beside it", |g| g.stage.players[who].client.me().pos.within(bed, 4000));
 }
 
 /// From one microphone to the other sound card, with who speaks on the screen, and mute.

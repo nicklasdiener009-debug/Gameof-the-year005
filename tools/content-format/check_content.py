@@ -73,6 +73,14 @@ def colour(v):
         raise Bad(f"must be a colour like #1e90ff, got {v!r}")
 
 
+def felled(v):
+    if not isinstance(v, dict) or not v:
+        raise Bad("must name sorts of trees or rocks, each with how many pieces it gives")
+    for sort, pieces in v.items():
+        identifier(sort)
+        integer(1, 1000)(pieces)
+
+
 def list_of(check, low=0, unique=None):
     def run(v):
         if not isinstance(v, list) or len(v) < low:
@@ -177,7 +185,7 @@ FIELDS = {
         {"id": identifier, "name": text, "form": one_of(*FORMS),
          "stage": identifier, "category": identifier},
         {**COMMON_OPT, "description": text, "stack": integer(1, 10000),
-         "tags": list_of(identifier, unique=str), "raw": boolean, "felled": list_of(identifier, 1),
+         "tags": list_of(identifier, unique=str), "raw": boolean, "falls_after": felled,
          "rarity": identifier, "disposable": boolean, "value": integer(1),
          "color": colour}),
     "recipes": record(
@@ -211,7 +219,7 @@ FIELDS = {
                                   "speed_pct": integer(1, 10000), "power_pct": integer(1, 10000),
                                   "build_cost": stacks}, {"key_part": identifier}), 1),
          "slots": integer(1, 1000), "tank_l": integer(1), "pattern": integer(2, 3), "farm": boolean,
-         "upkeep_range_cm": integer(1)}),
+         "upkeep_range_cm": integer(1), "gives_for_worth": identifier}),
     "structures": record(
         {"id": identifier, "name": text, "stage": identifier,
          "kind": one_of("floor", "wall", "ladder", "gate", "roof", "stairs", "support", "alarm", "trap", "decoration"),
@@ -235,7 +243,7 @@ FIELDS = {
          "lift_cm": integer(1), "rules_per_exit": integer(1, 100), "priority": boolean}),
     "resources": record(
         {"id": identifier, "name": text, "item": identifier, "basic": boolean,
-         "purity_pct": list_of(integer(1, 1000), 1)}, {**COMMON_OPT, "felled": list_of(identifier, 1)}),
+         "purity_pct": list_of(integer(1, 1000), 1)}, {**COMMON_OPT, "falls_after": felled}),
     "regions": record(
         {"id": identifier, "name": text,
          "resources": list_of(record({"resource": identifier,
@@ -586,6 +594,10 @@ def check_links(data, problems):
     for m in data["machines"].values():
         if "upkeep_range_cm" in m and m["kind"] != "storage":
             problems.append(f"machines/{m['id']}: upkeep_range_cm is for storages")
+        if "gives_for_worth" in m:
+            item = ref(f"machines/{m['id']}.gives_for_worth", "items", m["gives_for_worth"])
+            if m["kind"] != "storage" or "slots" not in m or (item and item["form"] != "solid"):
+                problems.append(f"machines/{m['id']}: gives_for_worth is a solid, given by a storage with slots")
 
     for r in data["resources"].values():
         item = ref(f"resources/{r['id']}", "items", r["item"])

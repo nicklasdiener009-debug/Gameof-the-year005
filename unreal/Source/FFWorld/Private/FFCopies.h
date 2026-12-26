@@ -57,7 +57,8 @@ struct FFFCopies
 	/// Lets all that stands with a second shape throw the shadow of that, or its own.
 	static void SwitchShades(const AActor* Owner, bool Simple);
 
-	UInstancedStaticMeshComponent* PutUp(AActor* Owner, UStaticMesh* Shape) const;
+	/// `Throws` gets the copies that throw the shadow instead, if there are any.
+	UInstancedStaticMeshComponent* PutUp(AActor* Owner, UStaticMesh* Shape, UInstancedStaticMeshComponent** Throws = nullptr) const;
 
 private:
 	UInstancedStaticMeshComponent* Add(AActor* Owner, UStaticMesh* Shape, bool OnlyShade) const;

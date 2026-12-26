@@ -174,6 +174,16 @@ impl Entry {
         let at = self.at.clone();
         self.maybe(field)?.ok_or(format!("{at}: {field} is missing"))
     }
+    /// Sorts of trees or rocks that give this, each with after how many pieces it falls. `felled` is what kept saves
+    /// call trees that never fell.
+    fn falls_after(&mut self) -> Result<BTreeMap<String, u16>, String> {
+        self.skip(&["felled"]);
+        let sorts: BTreeMap<String, u16> = self.or("falls_after")?;
+        if sorts.values().any(|pieces| !(1..=1000).contains(pieces)) {
+            return self.wrong("falls_after needs numbers from 1 to 1000");
+        }
+        Ok(sorts)
+    }
     fn or<T: DeserializeOwned + Default>(&mut self, field: &str) -> Result<T, String> {
         Ok(self.maybe(field)?.unwrap_or_default())
     }
@@ -562,7 +572,7 @@ impl Content {
                 color: 0,
                 stage: stage(&mut e)?,
                 raw: e.or("raw")?,
-                felled: e.or("felled")?,
+                felled: e.falls_after()?,
                 value: e.or("value")?,
             };
             if (item.form == Form::Solid) != (item.stack > 0) {
@@ -772,6 +782,10 @@ impl Content {
                 max_in_w: e.or("max_in_w")?,
                 max_out_w: e.or("max_out_w")?,
                 upkeep_range_mm: e.or::<u32>("upkeep_range_cm")?.saturating_mul(10),
+                gives_for_worth: e
+                    .maybe::<String>("gives_for_worth")?
+                    .map(|i| n.find(&e.at, "items", &i).map(ItemId))
+                    .transpose()?,
                 pattern: e.or("pattern")?,
                 farm: e.or("farm")?,
                 tiers,
@@ -782,6 +796,12 @@ impl Content {
             complete(&machine, &e)?;
             if (machine.warms.is_some() || machine.neighbours.is_some()) && machine.kind != MachineKind::Crafter {
                 return e.wrong("warms, neighbours: only for a crafter");
+            }
+            if let Some(gift) = machine.gives_for_worth {
+                let solid = items.get(usize::from(gift.0)).is_some_and(|i| i.form == Form::Solid);
+                if machine.kind != MachineKind::Storage || machine.slots == 0 || !solid {
+                    return e.wrong("gives_for_worth: only a storage with slots, and a solid");
+                }
             }
             if let Some(flood) = &machine.floods {
                 let form = |i: ItemId| items.get(usize::from(i.0)).map(|i| i.form);
@@ -882,6 +902,7 @@ impl Content {
                 health: e.or("health")?,
                 upkeep: all_solid(&e.at, n.amounts(&e.at, upkeep)?)?,
                 climb: kind == "ladder",
+                raised: matches!(kind.as_str(), "floor" | "stairs" | "wall" | "gate" | "roof"),
                 defends: ["wall", "gate", "trap", "alarm"].contains(&kind.as_str()),
             });
             e.skip(&["name", "description"]);
@@ -900,7 +921,7 @@ impl Content {
                 item: ItemId(n.find(&e.at, "items", &item)?),
                 basic: e.need("basic")?,
                 purity_pct,
-                felled: e.or("felled")?,
+                felled: e.falls_after()?,
             });
             e.skip(&["name"]);
             e.done()?;

@@ -87,8 +87,12 @@
      "timber_gable_half",
      "name_board",
      "fingerpost",
+     "raising_crane",
      "fire_stack",
      "sounding_stake",
+     "flood_gate",
+     "log_slide",
+     "log_boom",
      "lamp_post",
      "rail_fence",
      "hedge",
@@ -228,6 +232,7 @@
      "hearth"
     ],
     "structures": [
+     "bedroll",
      "brazier",
      "rain_barrel"
     ]
@@ -963,12 +968,16 @@
     ],
     "machines": [
      "market_hall",
+     "keepsake_house",
      "expedition_gate",
      "wall_store"
     ],
     "structures": [
      "palisade",
-     "battlement"
+     "battlement",
+     "hand_cart",
+     "vine_trellis",
+     "sundial"
     ]
    },
    "tasks": [
@@ -1483,6 +1492,8 @@
      "sorter"
     ],
     "structures": [
+     "weather_vane",
+     "fountain",
      "tile_roof",
      "tile_ridge",
      "stone_gable",
@@ -2602,6 +2613,9 @@
      "blue_glass",
      "lead_came",
      "stained_panel"
+    ],
+    "structures": [
+     "street_clock"
     ]
    },
    "tasks": [
@@ -3529,6 +3543,9 @@
      "marble_column",
      "marble_statue",
      "choir_screen"
+    ],
+    "structures": [
+     "founders_statue"
     ]
    },
    "tasks": [
@@ -3603,6 +3620,9 @@
      "fusee_drive",
      "escapement",
      "clock_movement"
+    ],
+    "structures": [
+     "great_orrery"
     ]
    },
    "tasks": [
@@ -5115,6 +5135,7 @@
    "hearth",
    "horse_mill",
    "joiner_bench",
+   "keepsake_house",
    "kiln",
    "market_hall",
    "mill",
@@ -5142,14 +5163,19 @@
   "structures": [
    "banner",
    "battlement",
+   "bedroll",
    "bench",
    "boardwalk",
    "brazier",
    "fingerpost",
    "fire_stack",
+   "flood_gate",
    "flower_box",
+   "hand_cart",
    "hedge",
    "lamp_post",
+   "log_boom",
+   "log_slide",
    "name_board",
    "palisade",
    "pennant_line",
@@ -5157,9 +5183,11 @@
    "plank_floor",
    "rail_fence",
    "rain_barrel",
+   "raising_crane",
    "shingle_ridge",
    "shingle_roof",
    "sounding_stake",
+   "sundial",
    "timber_belt_wall",
    "timber_door",
    "timber_gable",
@@ -5168,7 +5196,8 @@
    "timber_post",
    "timber_stairs",
    "timber_wall",
-   "trestle_table"
+   "trestle_table",
+   "vine_trellis"
   ],
   "items": [
    "arrow",
@@ -5205,6 +5234,7 @@
    "iron_fitting",
    "iron_ore",
    "iron_strap",
+   "keepsake",
    "limestone",
    "linen_bandage",
    "linen_cloth",

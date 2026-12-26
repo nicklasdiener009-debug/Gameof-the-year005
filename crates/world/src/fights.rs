@@ -9,11 +9,13 @@ use crate::commands::Who;
 use crate::gear::Piece;
 use crate::guards::is_guard;
 use crate::spells::{Cast, MOST_SPELLS};
+use crate::strays::is_stray;
 use crate::watch::is_watch;
 use crate::{LoadError, World};
 use ff_api::{Audience, Axis, Event, GearCode, PlayerId, Refusal};
 use ff_base::{wire_struct, Bad, Pos, Reader, Wire, STEPS_PER_SECOND};
-use ff_combat::{Field, Fight, Fighter, Gear, Input, Rules, What, FISTS, MOST_FIGHTERS, PARTS_OF_BODY};
+use ff_combat::maths::{self, MM};
+use ff_combat::{wound, Field, Fight, Fighter, Gear, Input, Rules, What, FISTS, MOST_FIGHTERS, PARTS_OF_BODY};
 use ff_content::{Ability, Content, ItemId, Treatment};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -24,6 +26,8 @@ const NEAR_MM: u32 = 12_000;
 const LOOK_STEPS: u64 = 10;
 /// Where the spikes of a trap go: the left leg.
 const LEG: usize = 5;
+/// The other leg stands for a fall, so that nobody takes one for a trap.
+const FALLEN_ON: usize = 6;
 /// A fight reaches this far from its middle when it begins, and goes on until somebody is `FAR_MM` away from there.
 const WIDE_MM: u32 = 120_000;
 const FAR_MM: u32 = 130_000;
@@ -86,6 +90,8 @@ pub struct Group {
 struct Blows {
     wounds: Vec<(PlayerId, PlayerId, usize)>,
     deaths: Vec<(PlayerId, PlayerId)>,
+    /// Who came down with a weapon in the hand, and how fast, in millimetres a second.
+    landed: Vec<(PlayerId, u32)>,
 }
 
 /// Where a player is in the list of groups, and there in the list of fighters.
@@ -557,6 +563,9 @@ fn within(a: Pos, b: Pos, mm: u32) -> bool {
     a.x.abs_diff(b.x) <= mm && a.y.abs_diff(b.y) <= mm && a.z.abs_diff(b.z) <= mm
 }
 
+/// Whoever goes down faster than this falls, 1.5 m a second as a `Motion` counts it. A stair is slower.
+const FALLS: i32 = 1500 * 65536 / STEPS_PER_SECOND as i32;
+
 impl World {
     /// Everybody whose body stands here can be in a fight. Who rides can't, for now.
     fn look_around(&mut self, draws: Option<PlayerId>) {
@@ -570,13 +579,17 @@ impl World {
         let ids = players.map(|(id, _)| id).chain(self.guards().map(|(id, ..)| id)).chain(draws);
         let bodies: BTreeMap<PlayerId, Body> = ids.filter_map(|id| Some((id, self.body_of(id)?))).collect();
         self.fights.look_around(self.step, &bodies, draws);
+        self.sweep_strays();
     }
 
     pub(crate) fn draw(&mut self, who: Who) -> Result<(), Refusal> {
         if self.fights.is_armed(who.id) {
             return Err(Refusal::Busy {});
         }
-        if self.animals.carries(who.id) {
+        let wet = self.players.get(who.id).is_some_and(|p| ff_players::swims(p.pos, &*self.map));
+        // a drawn weapon starts a fall anew, so it can't be drawn on the way down
+        let falls = self.players.motion(who.id).is_some_and(|m| m.up < -FALLS);
+        if wet || falls || self.animals.carries(who.id) {
             return Err(Refusal::NotPossibleHere {});
         }
         self.take_off_missing(who.id);
@@ -693,6 +706,8 @@ impl World {
                 self.raider_fell(who);
             }
         }
+        blows.landed.into_iter().for_each(|(who, speed)| self.lands(who, speed));
+        self.put_away_in_water();
         self.fly();
         self.burst_spells();
         self.hear_chants(chanting);
@@ -704,6 +719,19 @@ impl World {
                 raiders.chain(self.fights.hurt.keys().copied().filter(|id| is_watch(*id))).collect();
             let pcts = self.heal_pcts();
             self.fights.heal(self.step, after, whole, &raiders, &pcts);
+        }
+    }
+
+    /// No player swims with a weapon in the hand: it goes away as soon as the fight lets it.
+    fn put_away_in_water(&mut self) {
+        for g in &mut self.fights.groups {
+            for (i, id) in g.who.iter().enumerate() {
+                let f = &g.fight.fighters[i];
+                let swims = !f.bare && !is_guard(*id) && ff_players::swims(g.field.stands(f).0, &*self.map);
+                if swims && g.fight.sheathe(i) {
+                    self.fights.wishes.remove(id);
+                }
+            }
         }
     }
 
@@ -736,15 +764,30 @@ impl World {
         let input: Vec<Input> = g
             .who
             .iter()
-            .map(|id| {
+            .zip(&g.fight.fighters)
+            .map(|(id, f)| {
                 // somebody who is gone holds the sword and does nothing, see `let_go`
-                wishes.get(id).copied().unwrap_or_default().input(began)
+                let input = wishes.get(id).copied().unwrap_or_default().input(began);
+                // who swims has no hand free for a weapon, see `put_away_in_water`
+                let swims = !f.bare && !is_guard(*id) && ff_players::swims(g.field.stands(f).0, &*self.map);
+                if swims {
+                    input.calmed(f.phase)
+                } else {
+                    input
+                }
             })
             .collect();
         let who = &g.who;
         let wounds = |a: usize, b: usize| self.takes_life(who[a], who[b]);
-        let solids = (&*self.map, &self.building);
-        let events = g.field.step(&mut g.fight, &self.fights.rules, &*self.map, &solids, &wounds, &input);
+        let solids = (&self.woods.cleared(&self.map), &self.building);
+        let water = ff_players::Afloat(&*self.map);
+        let falls: Vec<i64> = g.fight.fighters.iter().map(|f| f.fall).collect();
+        let events = g.field.step(&mut g.fight, &self.fights.rules, &water, &solids, &wounds, &input);
+        for ((id, f), fall) in g.who.iter().zip(&g.fight.fighters).zip(falls).filter(|((_, f), _)| !f.bare) {
+            if f.alive && fall > 0 && f.fall == 0 && !ff_players::swims(g.field.stands(f).0, &*self.map) {
+                blows.landed.push((*id, u32::try_from(fall / MM).unwrap_or(0)));
+            }
+        }
         for (id, f) in g.who.iter().zip(&g.fight.fighters) {
             // it was there before the step
             if !f.spare && self.ready(*id, Ability::LastChance) {
@@ -816,8 +859,8 @@ impl World {
         }
     }
 
-    /// Does a blade of `by` take life from `who`? Outside of raids and expeditions nobody loses any, so nobody is killed
-    /// at the factory, except where the content says so.
+    /// Does a blade of `by` take life from `who`? Outside of raids and expeditions no player takes any
+    /// from another at home, except where the content says so. The strays of the night do.
     pub(crate) fn takes_life(&self, by: PlayerId, who: PlayerId) -> bool {
         if let Some(r) = self.round() {
             // whoever is out of the round harms nobody in it, also with an arrow still in the air
@@ -826,6 +869,9 @@ impl World {
         }
         if is_watch(by) || is_watch(who) {
             return self.watch_against(by, who) || self.watch_against(who, by);
+        }
+        if is_stray(by) || is_stray(who) {
+            return !(is_guard(by) && is_guard(who));
         }
         let sparring = is_guard(by) || is_guard(who);
         by != who && !sparring && (self.number("fight_wounds_at_home", 0) > 0 || self.may_hurt(by, who))
@@ -852,6 +898,21 @@ impl World {
         self.stung(who, u32::try_from(damage).unwrap_or(0));
     }
 
+    /// Somebody came down on something hard. From high up that takes life, and also the last of it.
+    pub(crate) fn lands(&mut self, who: PlayerId, speed: u32) {
+        let hard = u64::from(speed).saturating_sub(self.number("fall_safe_mm_per_s", 11_000));
+        let pct = (hard * self.number("fall_wound_pct", 6)).div_ceil(1000).min(100) as i64;
+        if pct == 0 || self.fights.fallen.contains_key(&who) {
+            return;
+        }
+        let Some((place, mut struck)) = self.meet(who) else { return };
+        let Some(at) = self.players.get(who).map(|p| p.pos) else { return };
+        // a blow takes ten times its damage from a life of a thousand times the number
+        let damage = self.fights.rules.life * pct;
+        let died = wound(&self.fights.rules, &mut struck, FALLEN_ON, damage, maths::v(0, 0, 0));
+        self.blow_done((PlayerId(0), who, at), (place, struck), (FALLEN_ON, damage, died), None);
+    }
+
     /// Tells those near that a trap has hurt or caught somebody: a blow by nobody.
     pub(crate) fn stung(&mut self, who: PlayerId, damage: u32) {
         let Some(pos) = self.players.get(who).map(|p| p.pos) else { return };
@@ -873,7 +934,7 @@ impl World {
         let _ = self.players.set_input(who, ff_players::Input { turn, ..ff_players::Input::default() });
     }
 
-    /// Whoever has lain there long enough stands at the start of their team again, whole.
+    /// Whoever has lain there long enough stands where they wake, whole, see `waking.rs`.
     fn get_up(&mut self) {
         let ready = |(id, until): (&PlayerId, &u64)| (*until <= self.step).then_some(*id);
         let ready: Vec<PlayerId> = self.fights.fallen.iter().filter_map(ready).collect();
@@ -882,9 +943,11 @@ impl World {
             self.fights.hurt.remove(&id);
             self.fights.wishes.remove(&id);
             self.fights.take_out(id);
+            if is_stray(id) {
+                self.fights.forget(id);
+            }
             let Some(team) = self.players.get(id).map(|p| p.team) else { continue };
-            self.players.carry_to(id, self.map.start(team));
-            self.stand_free(id);
+            self.wake_up(id, team);
             let pos = self.players.get(id).map_or_else(Pos::default, |p| p.pos);
             self.events.push((Audience::Place { pos }, Event::GotUp { who: id }));
         }
@@ -920,6 +983,14 @@ impl Fights {
         } else {
             self.hurt.insert(id, new);
         }
+    }
+
+    /// Somebody who has just drawn a sword has only so much of their life.
+    pub(crate) fn wear_down(&mut self, id: PlayerId, pct: u64, step: u64) {
+        let Some(f) = self.fighter(id) else { return };
+        let life = (f.life * pct.clamp(1, 100) as i64 / 100).max(1);
+        let worn = Hurt { life, parts: f.health.to_vec(), since: step };
+        self.set_hurt(id, worn);
     }
 
     /// Remembers how somebody is after a blow.

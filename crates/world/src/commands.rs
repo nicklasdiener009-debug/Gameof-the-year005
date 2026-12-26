@@ -44,6 +44,8 @@ pub(crate) struct Who {
 pub(crate) struct Going {
     lines: BTreeSet<EntityId>,
     blocks: BTreeSet<EntityId>,
+    /// What is only being raised.
+    pub(crate) outlines: BTreeSet<EntityId>,
 }
 
 const HOLLOW_HEART: &str = "hollow_heart";
@@ -192,7 +194,7 @@ impl World {
         let mut pos = old;
         loop {
             let mut top = pos.y;
-            (&*self.map, &self.building).solids(&body(pos), &mut |b| top = top.max(b.high.y));
+            (&self.woods.cleared(&self.map), &self.building).solids(&body(pos), &mut |b| top = top.max(b.high.y));
             if top == pos.y {
                 break;
             }
@@ -228,13 +230,16 @@ impl World {
         if self.is_guest(id) && (!guests_may(command) || elsewhere) {
             return Err(Refusal::NotYours {});
         }
-        use PlayerCommand::{CancelSignUp, Draw, Fight, Mount, Move, SetCrest, SetLook, Sheathe, SignUp, StopCrafting};
+        use PlayerCommand::{
+            CancelSignUp, Creep, Draw, Fight, Mount, Move, SetCrest, SetLook, Sheathe, SignUp, StopCrafting,
+        };
         if let Some(r) = self.round() {
             if r.pocket(id).is_none() {
                 return Err(Refusal::NotInGame {});
             }
             match command {
                 Move { .. }
+                | Creep { .. }
                 | Fight { .. }
                 | Draw {}
                 | Sheathe {}
@@ -263,10 +268,12 @@ impl World {
         }
         let needs_hands = match command {
             Move { .. }
+            | Creep { .. }
             | Fight { .. }
             | StopCrafting {}
             | SignUp { .. }
             | CancelSignUp {}
+            | PlayerCommand::WakeAt { .. }
             | SetCrest { .. }
             | SetLook { .. } => false,
             PlayerCommand::Mark { .. } | PlayerCommand::Unmark { .. } => false,
@@ -305,7 +312,11 @@ impl World {
                 self.wish(who, (seen, turn), (yaw, pitch), (reach, buttons), (right, forward))
             }
             // `Fight` moves them
-            PlayerCommand::Move { .. } if self.fights.is_armed(id) || self.fights.has_fallen(id) => return Ok(()),
+            PlayerCommand::Move { .. } | PlayerCommand::Creep { .. }
+                if self.fights.is_armed(id) || self.fights.has_fallen(id) =>
+            {
+                return Ok(())
+            }
             PlayerCommand::Move { right, forward, turn, jump, sprint } => {
                 let (right, forward) = (right.get(), forward.get());
                 if (right != 0 || forward != 0 || jump) && !self.able(id, Ability::SteadyTreating) {
@@ -317,10 +328,20 @@ impl World {
                 let (right, forward, jump) = if self.is_snared(id) { (0, 0, false) } else { (right, forward, jump) };
                 // Nobody runs with a key part in both arms.
                 let sprint = sprint && self.hours.raids.carries(id).is_none();
-                return self.players.set_input(id, Input { right, forward, turn, jump, sprint });
+                return self.players.set_input(id, Input { right, forward, turn, jump, sprint, crouch: false });
+            }
+            PlayerCommand::Creep { right, forward, turn } => {
+                self.player(id, &PlayerCommand::Move { right, forward, turn, jump: false, sprint: false })?;
+                let Some(held) = self.players.get(id).map(|p| p.input) else { return Ok(()) };
+                return self.players.set_input(id, Input { crouch: true, ..held });
             }
             PlayerCommand::Mine { deposit } => return self.mine(who, deposit),
             PlayerCommand::Quench { fire } => return self.quench(who, fire),
+            PlayerCommand::Release { entity } => self.flood(who, entity).or_else(|why| match why {
+                Refusal::NoSuchThing {} => self.drive_logs(who, entity),
+                why => Err(why),
+            }),
+            PlayerCommand::Raise { outline } => self.raise_outline(who, outline),
             PlayerCommand::Chop { at } => return self.chop(who, at),
             PlayerCommand::ChooseTrades { first, second } => self.choose_trades(who, [first, second]),
             PlayerCommand::Eat { item } => self.eat(who, item),
@@ -389,6 +410,7 @@ impl World {
             PlayerCommand::Unmark { mark } => return self.unmark(who.team, mark),
             PlayerCommand::SignUp { hour } => return self.sign_up(who, hour),
             PlayerCommand::CancelSignUp {} => return self.cancel_sign_up(who),
+            PlayerCommand::WakeAt { bed } => return self.wake_at(who, bed),
             PlayerCommand::Damage { structure } => self.strike_wall(who, structure),
             PlayerCommand::UseHomingStone {} => self.use_homing_stone(who),
             PlayerCommand::BeatTool { structure, item } => self.beat_tool(who, structure, item),
@@ -429,21 +451,19 @@ impl World {
             return Err(Refusal::TooFar {});
         }
         let item = self.content.resource(ore.resource).ok_or(Refusal::NoSuchThing {})?.item;
-        self.gather(who, item)
+        self.gather(who, item)?;
+        self.chops(who.id, None);
+        Ok(())
     }
 
     fn chop(&mut self, who: Who, at: Pos) -> Result<(), Refusal> {
-        let mut item = None;
-        self.map.land().standing(&Box3 { low: at, high: at }, &mut |kind, foot, _| {
-            if foot == at {
-                item = item.or(self.content.felled(&kind.name));
-            }
-        });
-        let item = item.ok_or(Refusal::NoSuchThing {})?;
+        let (item, _) = self.to_fell(at).ok_or(Refusal::NoSuchThing {})?;
         if !who.pos.within(at, HAND_REACH_MM) {
             return Err(Refusal::TooFar {});
         }
-        self.gather(who, item)
+        self.gather(who, item)?;
+        self.chops(who.id, Some(at));
+        Ok(())
     }
 
     fn gather(&mut self, who: Who, item: ItemId) -> Result<(), Refusal> {
@@ -456,11 +476,34 @@ impl World {
     }
 
     fn place(&mut self, who: Who, kind: &BuildKind, pos: Pos, turn: u8) -> Result<(), Refusal> {
+        self.build_block(who, kind, pos, turn, None)
+    }
+
+    /// `raised`: the outline that it was until now. It keeps that id, and its goods are in it already.
+    pub(crate) fn build_block(
+        &mut self,
+        who: Who,
+        kind: &BuildKind,
+        pos: Pos,
+        turn: u8,
+        raised: Option<EntityId>,
+    ) -> Result<(), Refusal> {
         let content = Arc::clone(&self.content);
         if self.is_trap(kind) && !self.room_for_trap(who, self.map.site_at(pos.x, pos.z)) {
             return Err(Refusal::NotPossibleHere {});
         }
+        if self.is_bedroll(kind) {
+            if !self.may_sleep_at(who.team, self.map.site_at(pos.x, pos.z)) {
+                return Err(Refusal::NotYours {});
+            }
+            if !self.room_for_bedroll(who.team) {
+                return Err(Refusal::NoRoom {});
+            }
+        }
         self.may_work_vein(who.team, kind, pos)?;
+        if !self.map.has_its_river(&content, kind, pos) {
+            return Err(Refusal::NotPossibleHere {});
+        }
         // Nobody walls in what everybody may come for.
         if self.find_in_the_way(pos) {
             return Err(Refusal::Blocked {});
@@ -500,7 +543,10 @@ impl World {
             }
             (plan, _) => plan?,
         };
-        let (entity, next) = self.new_entity()?;
+        let (entity, next) = match raised {
+            Some(entity) => (entity, self.next_entity),
+            None => self.new_entity()?,
+        };
         let change = match *kind {
             BuildKind::Machine { id } => {
                 let machine = content.machine(id).ok_or(Refusal::NoSuchThing {})?;
@@ -522,14 +568,23 @@ impl World {
         if let Some(change) = &change {
             self.factory.check(&content, site, change)?;
         }
-        let bag = self.bag_with(who, |bag| bag.take(&plan.cost))?;
-
-        self.set_bag(who, bag);
-        self.count(|b| &mut b.spent, &plan.cost);
+        match raised {
+            Some(outline) => self.outline_stands(outline),
+            None if self.is_raised(who, kind, pos, turn, &plan.cost)? => return self.set_out(who, kind, pos, turn),
+            None => {
+                let bag = self.bag_with(who, |bag| bag.take(&plan.cost))?;
+                self.set_bag(who, bag);
+                self.count(|b| &mut b.spent, &plan.cost);
+            }
+        }
         self.next_entity = next;
         self.sites.add(entity, &plan.built);
         self.building.commit(entity, plan);
-        self.animals.make_way(&(&*self.map, &self.building));
+        self.clear_under(entity);
+        self.animals.make_way(&(&self.woods.cleared(&self.map), &self.building));
+        if self.is_bedroll(kind) {
+            self.bedroll_laid(who, entity);
+        }
         if let Some(change) = change {
             self.change(site, change);
         }
@@ -594,9 +649,10 @@ impl World {
         for (entity, plan) in put {
             self.sites.add(entity, &plan.built);
             self.building.commit(entity, plan);
+            self.clear_under(entity);
             self.events.push((Audience::Place { pos }, Event::Placed { entity, site, by: who.id }));
         }
-        self.animals.make_way(&(&*self.map, &self.building));
+        self.animals.make_way(&(&self.woods.cleared(&self.map), &self.building));
         self.got(who, &back);
         Ok(())
     }
@@ -665,7 +721,8 @@ impl World {
         self.next_entity = next;
         self.sites.add(entity, &plan.built);
         self.building.commit(entity, plan);
-        self.animals.make_way(&(&*self.map, &self.building));
+        self.clear_under(entity);
+        self.animals.make_way(&(&self.woods.cleared(&self.map), &self.building));
         self.change(site, change);
         self.events.push((Audience::Place { pos: near }, Event::Placed { entity, site, by: who.id }));
         Ok(())
@@ -702,6 +759,7 @@ impl World {
         self.sites.remove(entity, site);
         self.sites.add(new, &plan.built);
         self.building.commit(new, plan);
+        self.clear_under(new);
         self.events.push((Audience::Place { pos: who.pos }, Event::Removed { entity, site, by: who.id }));
         self.events.push((Audience::Place { pos: who.pos }, Event::Placed { entity: new, site, by: who.id }));
         Ok(())
@@ -776,6 +834,7 @@ impl World {
         let pos = who.pos;
         // The new machine first: the ways of the lines start at its ports.
         self.building.commit(entity, block.clone());
+        self.clear_under(entity);
         self.sites.remove(entity, site);
         self.sites.add(entity, &block.built);
         self.events.push((Audience::Place { pos }, Event::Placed { entity, site, by: who.id }));
@@ -789,6 +848,7 @@ impl World {
             self.sites.remove(old, site);
             self.sites.add(new, &plan.built);
             self.building.commit(new, plan);
+            self.clear_under(new);
             self.events.push((Audience::Place { pos }, Event::Placed { entity: new, site, by: who.id }));
         }
         self.got(who, &back);
@@ -822,6 +882,9 @@ impl World {
 
     /// Adds to `going` what goes when this player takes down `entity`, if they may.
     pub(crate) fn goes(&self, who: Who, entity: EntityId, going: &mut Going) -> Result<(), Refusal> {
+        if let Some(answer) = self.outline_goes(who, entity, going) {
+            return answer;
+        }
         let site = self.own(who, entity, self.build_reach(who.id))?;
         if self.carts.stops_at(entity, who.team) {
             return Err(Refusal::Busy {}); // a route goes there
@@ -852,12 +915,15 @@ impl World {
             self.swap_heart(entity, &mut built);
             costs.extend(built);
         }
-        (costs, all().flat_map(|e| self.factory.contents(&self.content, *e)).collect())
+        let mut inside = self.fitted_into(going);
+        inside.extend(all().flat_map(|e| self.factory.contents(&self.content, *e)));
+        (costs, inside)
     }
 
     /// Everything about it has been checked, and the goods are somewhere else already.
     pub(crate) fn take_down(&mut self, who: Who, going: Going) {
         let content = Arc::clone(&self.content);
+        going.outlines.iter().for_each(|e| drop(self.outlines.remove(e)));
         // Lines first: the factory doesn't let go of a machine that has some.
         for entity in going.lines.into_iter().chain(going.blocks) {
             let Some(built) = self.building.get(entity) else { continue };
@@ -872,6 +938,7 @@ impl World {
             self.building.remove(&content, entity);
             self.hours.raiders.broken.remove(&entity);
             self.watch_gone(entity);
+            self.bedroll_gone(entity);
             self.carts.set_offer(entity, None);
             self.hours.decoys.remove(&entity);
             self.sites.remove(entity, site);
@@ -1314,6 +1381,7 @@ fn guests_may(command: &PlayerCommand) -> bool {
     matches!(
         command,
         C::Move { .. }
+            | C::Creep { .. }
             | C::Draw {}
             | C::Sheathe {}
             | C::Fight { .. }

@@ -1,5 +1,6 @@
 //! How a world is written and read, and where every item went.
 
+use crate::woods::Woods;
 use crate::{Fights, LoadError, World};
 use ff_animals::{Animals, Carts, Rules};
 use ff_api::{Box3, BuildKind, Look, PlayerId, Refusal, SiteChange, SiteId, Solids};
@@ -51,6 +52,10 @@ const CALLS: u32 = 32;
 const REPORTS: u32 = 42;
 /// Fires and stakes at veins. Only there when there are some, or a heart was found.
 const VEINS: u32 = 49;
+/// What is being raised by hand. Only there when there is something.
+const OUTLINES: u32 = 51;
+/// Logs on their way down a river. Only there when there are some.
+const DRIFTS: u32 = 53;
 const TRIPS: u32 = 12;
 const ROUND: u32 = 14;
 const GUESTS: u32 = 30;
@@ -69,6 +74,8 @@ const LOOKS: u32 = 26;
 const BLUEPRINTS: u32 = 24;
 /// Trade contracts. Only there once an order was posted.
 const ORDERS: u32 = 21;
+/// Which bedroll each player wakes beside. Only there when somebody has chosen one.
+const WAKING: u32 = 47;
 /// Import lots, settled receipts and honours. Absent in older worlds.
 const WHARF: u32 = 40;
 /// Trades, meals and drinks. Only there when somebody has some.
@@ -93,10 +100,8 @@ const SKILLS: u32 = 44;
 const ALARM: u32 = 35;
 /// What the villages make for small teams. Only there once a team has asked for something.
 const VILLAGES: u32 = 41;
-/// Each section with the version of its layout, in the order in which they are written; one
-/// for each site where `SITE` stands, then optional sections. To change a layout raise only
-/// its own version here, and tell `ff-save` how the old bytes become the new ones: see
-/// `tests/saves/README.md`.
+/// Felled trees and broken rocks. Only there when there are some.
+const WOODS: u32 = 48;
 /// The chests of a round and how far its teams are. Rounds from before that have goods in the round itself.
 const SPOILS: u32 = 43;
 /// What players came home with from an expedition and have not heard yet. Only there while there is some.
@@ -105,7 +110,11 @@ const HOMECOMINGS: u32 = 45;
 const WANTS: u32 = 46;
 /// The wagons on the road of a round. Only there while there are some.
 const WAGONS: u32 = 50;
-const LAYOUTS: [(u32, u16); 42] = [
+/// Each section with the version of its layout, in the order in which they are written; one
+/// for each site where `SITE` stands, then optional sections. To change a layout raise only
+/// its own version here, and tell `ff-save` how the old bytes become the new ones: see
+/// `tests/saves/README.md`.
+const LAYOUTS: [(u32, u16); 46] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -147,7 +156,11 @@ const LAYOUTS: [(u32, u16); 42] = [
     (WANTS, 1),
     (WAGONS, 1),
     (SKILLS, 1),
+    (WOODS, 1),
     (VEINS, 1),
+    (OUTLINES, 1),
+    (DRIFTS, 1),
+    (WAKING, 1),
 ];
 /// The place of `SITE` in `LAYOUTS`.
 const SITES_FROM: usize = 9;
@@ -235,7 +248,11 @@ impl World {
             self.expedition.as_ref().is_some_and(|e| !e.wants.is_empty()),
             self.expedition.as_ref().is_some_and(|e| !e.wagons.is_empty()),
             !self.learners.is_empty(),
+            !self.woods.is_empty(),
             !self.veins.is_quiet(),
+            !self.outlines.is_empty(),
+            !self.drifts.is_empty(),
+            !self.waking.is_empty(),
         ];
         (SITES_FROM + 1..).zip(there).filter_map(|(entry, there)| there.then_some(entry)).collect()
     }
@@ -280,6 +297,7 @@ impl World {
             MARKET => out.extend(self.market_state().expect("market section")),
             CRESTS => self.crests.put(out),
             CACHES => self.emptied.put(out),
+            WOODS => self.woods.write(out),
             LOOKS => self.looks.iter().map(|(p, look)| (*p, look.bytes())).collect::<BTreeMap<_, _>>().put(out),
             FINDS => self.finds.put(out),
             BLUEPRINTS => self.hunts.put(out),
@@ -300,6 +318,9 @@ impl World {
             VILLAGES => self.villages.put(out),
             REPORTS => self.reports.put(out),
             VEINS => self.veins.put(out),
+            OUTLINES => self.outlines.put(out),
+            DRIFTS => self.drifts.put(out),
+            WAKING => self.waking.put(out),
             _ => self.factory.write_site(SiteId(site), out),
         }
         Section { id, instance: site.into(), version, bytes }
@@ -328,6 +349,7 @@ impl World {
         let market = parts.remove(&(MARKET, 0));
         let crests = parts.remove(&(CRESTS, 0));
         let emptied = parts.remove(&(CACHES, 0));
+        let woods = parts.remove(&(WOODS, 0));
         let looks = parts.remove(&(LOOKS, 0));
         let finds = parts.remove(&(FINDS, 0));
         let hunts = parts.remove(&(BLUEPRINTS, 0));
@@ -351,6 +373,9 @@ impl World {
         let villages = parts.remove(&(VILLAGES, 0));
         let reports = parts.remove(&(REPORTS, 0));
         let veins = parts.remove(&(VEINS, 0));
+        let outlines = parts.remove(&(OUTLINES, 0));
+        let drifts = parts.remove(&(DRIFTS, 0));
+        let waking = parts.remove(&(WAKING, 0));
         let mut part =
             |id: u32, instance: u32| parts.remove(&(id, instance)).ok_or(format!("section {id}/{instance} is missing"));
 
@@ -461,6 +486,12 @@ impl World {
         if let Some(bytes) = emptied {
             world.emptied = read("caches", bytes, None, Wire::get)?;
         }
+        if let Some(bytes) = woods {
+            world.woods = Woods::new(read("woods", bytes, None, Wire::get)?);
+            if !world.woods_fit() {
+                return Err("woods: not possible".into());
+            }
+        }
         if let Some(bytes) = finds {
             world.finds = read("finds", bytes, names, Wire::get)?;
             world.forget_unknown_finds();
@@ -517,9 +548,24 @@ impl World {
                 return Err("villages: not possible".into());
             }
         }
+        if let Some(bytes) = waking {
+            world.waking = read("waking", bytes, names, Wire::get)?;
+            if world.waking.is_empty() || !world.waking_fits() {
+                return Err("waking: a player or bedroll is unknown".into());
+            }
+        }
         if let Some(bytes) = reports {
             world.reports = read("reports", bytes, names, Wire::get)?;
             world.forget_unknown_reports();
+        }
+        if let Some(bytes) = outlines {
+            world.outlines = read("outlines", bytes, names, Wire::get)?;
+        }
+        if let Some(bytes) = drifts {
+            world.drifts = read("drifts", bytes, names, Wire::get)?;
+            if !world.drifts_fit() {
+                return Err("drifts: not possible".into());
+            }
         }
         if let Some(bytes) = veins {
             world.veins = read("veins", bytes, None, Wire::get)?;
@@ -607,6 +653,7 @@ impl World {
             return Err(format!("cart {}: its number is taken", id.0));
         }
         self.parcels_fit()?;
+        self.outlines_fit()?;
         if !self.marks_fit() {
             return Err("marks: they don't fit to the rest".into());
         }
@@ -654,6 +701,8 @@ impl World {
         self.animals.inside().into_iter().for_each(|(item, n)| add(item, n, &[], &[]));
         self.carts.inside().into_iter().for_each(|(item, n)| add(item, n, &[], &[]));
         self.parcels.values().flat_map(|p| &p.items).for_each(|(item, n)| add(*item, (*n).into(), &[], &[]));
+        self.drifts.iter().for_each(|d| add(d.item, d.amount.into(), &[], &[]));
+        self.outlines.values().flat_map(|o| &o.fitted).for_each(|(item, n)| add(*item, (*n).into(), &[], &[]));
         self.factory.inside().into_iter().for_each(|(item, n)| add(item, n, &[], &[]));
         self.loot().for_each(|(item, n)| add(item, n, &[], &[]));
         for (item, f) in self.factory.flows() {

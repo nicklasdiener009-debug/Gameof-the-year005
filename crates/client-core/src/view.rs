@@ -1,6 +1,7 @@
 //! What the engine reads: filled by a server connection or by the made-up land.
 
 use crate::fights::{Health, Sword};
+use crate::floating::Drift;
 use crate::hands::Hands;
 use crate::near::{around, Index};
 use crate::walker::Walker;
@@ -20,7 +21,7 @@ use ff_protocol::{
     BodyNews, CallSeen, CartTrip, End, FindSeen, JoinCode, MarkSeen, Mate, Moving, OfferSeen, RaidReport, RaidSight,
     Swing, TeamCount, TeamNews, WallStoreSeen, LOOK_UP_DEGREES,
 };
-use ff_terrain::Map;
+use ff_terrain::{Cleared, Felled, Map};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
@@ -315,6 +316,16 @@ pub struct TeamMap {
     pub built: Vec<(i16, i16)>,
 }
 
+/// Something of the own team that is being raised by hand.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Outline {
+    pub kind: BuildKind,
+    /// The middle of its floor.
+    pub pos: Pos,
+    pub turn: u8,
+    pub fitted: BTreeMap<ItemId, u32>,
+}
+
 /// Goods on the ground that wait to be taken.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Parcel {
@@ -367,6 +378,10 @@ pub struct View {
     pub offers: BTreeMap<EntityId, OfferSeen>,
     /// Those of the own team in sight.
     pub parcels: BTreeMap<EntityId, Parcel>,
+    pub outlines: BTreeMap<EntityId, Outline>,
+    pub drifts: Vec<Drift>,
+    /// On the made-up land without a server, where everything is set up at once.
+    pub alone: bool,
     /// The old machines the team has learned from, by x and z.
     pub searched: BTreeSet<(i32, i32)>,
     /// The one the player stands at, and how far the search is in percent.
@@ -408,12 +423,20 @@ pub struct View {
     pub round: Option<RoundNews>,
     /// Where the chests of the big map stand that are empty, as far as the server told.
     pub empty_chests: Vec<Pos>,
+    /// Trees and rocks that are down, as far as we were told, and where each fell to.
+    pub fallen: BTreeMap<(i32, i32, i32), u8>,
+    /// Their feet.
+    pub felled: Felled,
     /// What the wall stores of the own team feed and guard.
     pub wall_stores: Vec<WallStoreSeen>,
     /// How the last raid hour went, once there has been one.
     pub raid_report: Option<RaidReport>,
     /// The raid that goes on now, as this player sees it.
     pub raid_sight: Option<RaidSight>,
+    /// The bedroll this player wakes beside, and all of the own team.
+    pub waking: (Option<EntityId>, Vec<(EntityId, Pos)>),
+    /// Who struck this player down the last time.
+    pub fell_by: Option<PlayerId>,
     pub notes: Vec<Note>,
     /// Wishes not yet answered, by their numbers.
     pub asked: BTreeMap<u32, PlayerCommand>,
@@ -448,6 +471,9 @@ impl View {
             routes: BTreeMap::new(),
             offers: BTreeMap::new(),
             parcels: BTreeMap::new(),
+            outlines: BTreeMap::new(),
+            drifts: vec![],
+            alone: false,
             searched: BTreeSet::new(),
             searching: None,
             vehicles: vec![],
@@ -473,9 +499,13 @@ impl View {
             party: None,
             round: None,
             empty_chests: Vec::new(),
+            fallen: BTreeMap::new(),
+            felled: Felled::new(),
             wall_stores: Vec::new(),
             raid_report: None,
             raid_sight: None,
+            waking: Default::default(),
+            fell_by: None,
             notes: vec![],
             asked: BTreeMap::new(),
             happened: vec![],
@@ -495,13 +525,28 @@ impl View {
         (self.health, self.does, self.part_lies) = (fresh.health, fresh.does, None);
         self.treating = None;
         self.parcels = fresh.parcels;
+        self.outlines = fresh.outlines;
+        self.drifts = fresh.drifts;
         (self.unlocks, self.progress) = (fresh.unlocks, fresh.progress);
         (self.party, self.round) = (None, None);
         self.empty_chests.clear();
+        self.stand_again();
         self.wall_stores.clear();
         (self.raid_report, self.raid_sight) = (None, None);
+        (self.waking, self.fell_by) = Default::default();
         self.talk.alarms.clear();
         self.learned += 1;
+    }
+
+    /// The land without what is felled.
+    pub fn cleared(&self) -> Cleared<'_> {
+        Cleared { map: &self.land, felled: &self.felled }
+    }
+
+    /// Nothing is known to be down any more.
+    pub fn stand_again(&mut self) {
+        self.fallen.clear();
+        self.felled.clear();
     }
 
     pub fn end(&mut self, why: End, words: String) {
@@ -715,8 +760,11 @@ impl View {
                     return Err(Refusal::TooFar {});
                 }
                 self.may_have(kind)?;
-                if ff_terrain::VeinWork::of(content, kind).is_some() {
-                    land.vein_to_work(content, *pos).ok_or(Refusal::NotPossibleHere {})?;
+                if let Some(work) = ff_terrain::VeinWork::of(content, kind) {
+                    land.vein_to_work(content, work, *pos).ok_or(Refusal::NotPossibleHere {})?;
+                }
+                if !land.has_its_river(content, kind, *pos) {
+                    return Err(Refusal::NotPossibleHere {});
                 }
                 let bodies = self.bodies();
                 let site = land.site_at(pos.x, pos.z);
@@ -793,8 +841,8 @@ impl View {
         let space = ff_animals::body(pos);
         let free = self.vehicles.iter().all(|v| !ff_animals::body(v.pos).overlaps(&space));
         if !free
-            || !ff_animals::fits(pos, &limits, &*self.land, &(&*self.land, &self.building))
-            || !ff_animals::free_way(self.walker.pos, pos, &(&*self.land, &self.building))
+            || !ff_animals::fits(pos, &limits, &*self.land, &(&self.cleared(), &self.building))
+            || !ff_animals::free_way(self.walker.pos, pos, &(&self.cleared(), &self.building))
         {
             return Err(Refusal::Blocked {});
         }
@@ -892,6 +940,35 @@ impl View {
         let more = if self.able(Ability::LongWhistle) { self.far("skill_whistle_mm", 0) } else { 0 };
         let reach = self.far("horse_call_mm", ff_animals::CALL_MM).max(more);
         (near <= reach).then_some(()).ok_or(Refusal::TooFar {})
+    }
+
+    /// Whether placing this may only set out an outline, for which nothing is paid yet.
+    pub fn raises(&self, kind: &BuildKind) -> bool {
+        self.by_hand() && ff_building::is_raised(&self.content, kind)
+    }
+
+    pub fn by_hand(&self) -> bool {
+        !self.alone && self.content.balance.get("raise_by_hand").is_some_and(|n| *n > 0)
+    }
+
+    /// Working on an outline or taking it away. `None` if it is none.
+    fn use_outline(&self, command: &PlayerCommand) -> Option<Result<(), Refusal>> {
+        let (entity, reach) = match *command {
+            PlayerCommand::Raise { outline } => (outline, HAND_REACH_MM),
+            PlayerCommand::Remove { entity } => (entity, BUILD_REACH_MM),
+            _ => return None,
+        };
+        let Some(o) = self.outlines.get(&entity) else {
+            return matches!(command, PlayerCommand::Raise { .. }).then_some(Err(Refusal::NoSuchThing {}));
+        };
+        let space = ff_building::outline_space(&self.content, &o.kind, o.pos, o.turn);
+        if space.is_none_or(|s| s.distance(self.walker.pos) > reach) {
+            return Some(Err(Refusal::TooFar {}));
+        }
+        let missing = ff_building::still_missing(&self.content, &o.kind, &o.fitted);
+        let helps = missing.is_empty() || missing.iter().any(|(item, _)| self.count(*item) > 0);
+        let raises = matches!(command, PlayerCommand::Raise { .. });
+        Some(if raises && !helps { Err(Refusal::NotEnoughItems {}) } else { Ok(()) })
     }
 
     /// Taking out of a parcel. `None` if it is no parcel.
@@ -1243,7 +1320,24 @@ impl View {
         match (self.plan(command), command) {
             (Ok(plan), _) => {
                 let paid = plan.cost.iter().try_for_each(|(item, n)| self.hold(*item, *n));
-                (paid, Some(plan.cost))
+                // What isn't paid at once is an outline first, and its goods are fitted later.
+                let answer = match command {
+                    PlayerCommand::Place { kind, pos, turn } if self.raises(kind) => {
+                        let new = (kind, *pos, turn.get());
+                        let most = || self.content.balance.get("raise_most").map_or(100, |n| (*n).max(0) as u64);
+                        let clash =
+                            |o: &Outline| ff_building::outlines_clash(&self.content, new, (&o.kind, o.pos, o.turn));
+                        if self.outlines.values().any(clash) {
+                            Err(Refusal::Blocked {})
+                        } else if self.outlines.len() as u64 >= most() {
+                            Err(Refusal::NoRoom {})
+                        } else {
+                            Ok(())
+                        }
+                    }
+                    _ => paid,
+                };
+                (answer, Some(plan.cost))
             }
             (Err(why), PlayerCommand::Place { kind, .. }) => (Err(why), self.block_price(kind)),
             (Err(why), _) => (Err(why), None),
@@ -1257,13 +1351,15 @@ impl View {
 
     /// Are the hands free for this? The same rule as in the world; only the middle of a blow is not known here.
     fn hands_free(&self, command: &PlayerCommand) -> bool {
-        use PlayerCommand::{CancelSignUp, Draw, Fight, Move, SetCrest, SetLook, Sheathe, SignUp, StopCrafting};
+        use PlayerCommand::{CancelSignUp, Creep, Draw, Fight, Move, SetCrest, SetLook, Sheathe, SignUp, StopCrafting};
         match command {
             Move { .. }
+            | Creep { .. }
             | Fight { .. }
             | StopCrafting {}
             | SignUp { .. }
             | CancelSignUp {}
+            | PlayerCommand::WakeAt { .. }
             | SetCrest { .. }
             | SetLook { .. } => true,
             Draw {} | Sheathe {} => !self.lies() && self.armed == matches!(command, Sheathe {}),
@@ -1279,6 +1375,9 @@ impl View {
             return answer;
         }
         if let Some(answer) = self.use_vehicle(command) {
+            return answer.map(|()| vec![]);
+        }
+        if let Some(answer) = self.use_outline(command) {
             return answer.map(|()| vec![]);
         }
         if let Some(answer) = self.use_parcel(command) {
@@ -1406,7 +1505,10 @@ impl View {
             PlayerCommand::Draw {} if self.walker.riding.is_some() => return Err(Refusal::NotPossibleHere {}),
             PlayerCommand::Draw {} | PlayerCommand::Sheathe {} | PlayerCommand::Fight { .. } => {}
             PlayerCommand::Equip { .. } | PlayerCommand::Mend { .. } | PlayerCommand::Forge { .. } => {}
-            PlayerCommand::Move { .. } | PlayerCommand::StopCrafting {} | PlayerCommand::SetCrest { .. } => {}
+            PlayerCommand::Move { .. }
+            | PlayerCommand::Creep { .. }
+            | PlayerCommand::StopCrafting {}
+            | PlayerCommand::SetCrest { .. } => {}
             PlayerCommand::Mark { .. } | PlayerCommand::Unmark { .. } => {}
             PlayerCommand::SetLook { look } => {
                 ff_api::Look::from_bytes(look.bytes()).ok_or(Refusal::Invalid {})?;
@@ -1414,11 +1516,15 @@ impl View {
             // Only the server knows the raid: it decides.
             PlayerCommand::SignUp { .. }
             | PlayerCommand::CancelSignUp {}
+            | PlayerCommand::WakeAt { .. }
             | PlayerCommand::Damage { .. }
             | PlayerCommand::Steal { .. }
             | PlayerCommand::DropPart {}
             | PlayerCommand::Repair { .. }
             | PlayerCommand::Quench { .. }
+            | PlayerCommand::Release { .. }
+            // Answered above.
+            | PlayerCommand::Raise { .. }
             | PlayerCommand::PickUpPart {}
             | PlayerCommand::UseHomingStone {}
             | PlayerCommand::Cross { .. } => {}

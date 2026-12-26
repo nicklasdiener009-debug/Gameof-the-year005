@@ -29,7 +29,7 @@ Split a kind over as many files as you like (one per stage works well), so that 
 
 Fields marked * are required.
 
-**items**: `id* name* form*` (solid, liquid, gas) `stage* category*`, `stack` (required for solids), `color` (`#rrggbb` in small letters, how it looks in a pipe; required for liquids), `description`, `tags`, `raw` (comes out of the ground), `disposable` (the player may destroy it), `value` (it can be sold for this; leave out if not sellable), `rarity`.
+**items**: `id* name* form*` (solid, liquid, gas) `stage* category*`, `stack` (required for solids), `color` (`#rrggbb` in small letters, how it looks in a pipe; required for liquids), `description`, `tags`, `raw` (comes out of the ground), `falls_after` (as in resources, for wood that comes from no grove), `disposable` (the player may destroy it), `value` (it can be sold for this; leave out if not sellable), `rarity`.
 
 **recipes**: `id* name* stage* machines*` (any of these can run it) `inputs* outputs* duration_ms*`. Each input and output is `{"item", "amount"}`. Mark an unwanted output with `"by_product": true`; at least one output is the main product. Also `power_w` (replaces the machine's), `by_hand`, `hand_at` (a machine: by hand only near one of these), `alternate` (found by exploring; the game must be finishable without it). Outputs never depend on chance.
 
@@ -41,7 +41,7 @@ Fields marked * are required.
 | crafter | `power_w` |
 | generator | `generates_w`, `source` (fuel, water, wind, animal); with fuel also `fuels: [{"item", "duration_ms"}]` for one piece or litre. `generates_w` is the average |
 | power_storage | `stores_kj` (kilojoules: 1 kJ gives 1000 W for 1 second), `max_in_w`, `max_out_w` |
-| storage | `slots` or `tank_l` |
+| storage | `slots` or `tank_l`; `gives_for_worth` (a solid item): once a minute the goods in it become this, one for every `keepsake_worth` of their value |
 | special | nothing (core, market, bell, portal) |
 
 - A port is `{"id", "kind": belt/pipe/shaft, "flow": in/out, "pos_cm": [x,y,z], "facing"}`. x is east, y is up, z is north, measured from the middle of the machine's floor. A recipe needs one belt port per solid and one pipe port per liquid or gas, on each side. A shaft port carries power.
@@ -69,7 +69,7 @@ Optional: `cost_per_cm` (one `build_cost` per this many centimetres of length), 
 - `boxes_cm`: `[{"from": [x,y,z], "to": [x,y,z]}]`, the parts that stop a body, at most 32, inside `size_cm` and measured like ports. So one can climb stairs and walk through a doorway. Without it the whole size is one solid box. A step that is climbed without jumping is at most 50 cm high. A person is 60 cm wide and 180 cm tall.
 - `leaf_cm`: `{"from": [x,y,z], "to": [x,y,z]}`, what fills the opening in `boxes_cm` while the door or gate is shut. Whatever has it can be opened and shut, and is built open.
 
-**resources**: `id* name* item* basic* purity_pct*` (the richness levels that occur), `felled` (sorts of trees on the map that give the item by hand). Every region must have every basic resource.
+**resources**: `id* name* item* basic* purity_pct*` (the richness levels that occur), `falls_after` (sorts of trees and rocks on the map that give the item by hand, each with after how many pieces it falls). Every region must have every basic resource.
 
 **regions**: `id* name* resources*` as `[{"resource", "share_pct"}]` (its share of the whole world's supply), `special*` (its rich one).
 

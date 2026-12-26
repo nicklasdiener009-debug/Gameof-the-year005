@@ -28,6 +28,8 @@ pub const REAL: Duration = Duration::from_micros(STEP_US);
 /// out of nothing in one tick, by the recipe `~item`. Machines run without power.
 pub fn easy_content() -> Content {
     let mut c = ff_client_core::content().unwrap();
+    // Only the tests of raising raise by hand.
+    c.balance.insert("raise_by_hand".into(), 0);
     // Making weapons has tests of its own.
     c.balance.insert("fight_weapons_are_made".into(), 0);
     // Benches have their own test.
