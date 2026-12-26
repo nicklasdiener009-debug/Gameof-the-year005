@@ -438,22 +438,25 @@ impl Lobby {
             ended: None,
             _only: only,
         };
+        lobby.start.count_the_day();
         lobby.sweep();
+        if lobby.start.book.worlds.iter().any(|w| w.deleted.is_some()) {
+            // A day that can't be noted is counted again.
+            let _ = lobby.keep();
+        }
         Ok(lobby)
     }
 
     /// Removes the worlds that nobody can bring back any more. One that can't be removed now stays
     /// in the book, out of sight, for the next time.
     fn sweep(&mut self) {
-        let now = self.start.now;
         let busy = |id: u64| self.home.iter().chain(&self.old).any(|h| h.world == id);
-        let gone = self.start.book.worlds.iter().filter(|w| w.mine && w.is_gone(now) && !busy(w.id));
+        let gone = self.start.book.worlds.iter().filter(|w| w.mine && w.deleted == Some(0) && !busy(w.id));
         let gone: Vec<u64> = gone.map(|w| w.id).collect();
         if gone.is_empty() {
             return;
         }
-        // Half a folder must not come back when the clock is set back.
-        self.start.book.worlds.iter_mut().filter(|w| gone.contains(&w.id)).for_each(|w| w.deleted = Some(0));
+        // Half a folder must not come back at the next start.
         if self.keep().is_err() {
             return;
         }
@@ -734,10 +737,12 @@ impl Door for Lobby {
             return json!({"ok": true});
         }
         self.start.now = now();
+        let before = self.start.book.clone();
         let done = self.start.send(wish, &mut secret).unwrap_or(Err("not_possible_here"));
         let done = done.and_then(|enter| {
             // A world that isn't in the book would be lost, and so would who we are in it.
-            self.keep()?;
+            // What can't be kept has not happened.
+            self.keep().inspect_err(|_| self.start.book = before)?;
             if let Some(enter) = enter {
                 self.mending = wish["mend"] == true;
                 self.back = wish["back_to"].as_u64();

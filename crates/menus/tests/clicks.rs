@@ -635,6 +635,7 @@ fn a_world_goes_back_to_a_chosen_moment() {
     p.click("1 h 20 min of play ago");
     p.click("Go back to then");
     assert_eq!(p.door.0.start.link.state, "", "asks first");
+    p.wait(0.7);
     p.click("Really go back");
     assert_eq!(p.door.0.start.link.name, "Copper Valley");
     p.click("Stop");
@@ -663,6 +664,7 @@ fn our_own_world_is_renamed_deleted_and_brought_back() {
     assert_eq!(p.door.0.start.book.worlds[0].name, "Copper Valley Two");
     p.click("Delete");
     assert_eq!(p.door.0.start.book.worlds[0].deleted, None, "asks first");
+    p.wait(0.7);
     p.click("Really delete");
     p.rest();
     assert!(p.door.0.start.book.worlds[0].deleted.is_some());
@@ -674,11 +676,15 @@ fn our_own_world_is_renamed_deleted_and_brought_back() {
     assert_eq!(p.door.0.start.book.worlds[0].deleted, None);
     p.click("Manage");
     p.click("Delete");
+    p.wait(0.7);
     p.click("Really delete");
     p.rest();
     p.click("Copper Valley Two");
     p.click("Delete for good");
     assert_ne!(p.door.0.start.book.worlds[0].deleted, Some(0), "asks first");
+    p.click("Never bring back");
+    assert_ne!(p.door.0.start.book.worlds[0].deleted, Some(0), "a double click is one");
+    p.wait(0.7);
     p.click("Never bring back");
     p.rest();
     assert_eq!(p.door.0.start.book.worlds[0].deleted, Some(0));
@@ -700,6 +706,7 @@ fn worlds_are_played_again_and_only_those_of_friends_forgotten() {
     p.click("World of friends");
     p.click("Forget");
     assert_eq!(p.door.0.start.book.worlds.len(), 3, "asks first");
+    p.wait(0.7);
     p.click("Really forget");
     assert_eq!(p.door.0.start.book.worlds.len(), 2);
     p.click("The old mill");

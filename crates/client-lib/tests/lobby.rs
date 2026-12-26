@@ -710,6 +710,13 @@ fn a_world_is_deleted_brought_back_and_removed() {
     until(&mut [&mut ada], "Ada plays again", |h| h[0].game.is_some());
     assert_eq!(ada.game().world().unwrap().0, "Old mill");
 
+    // What can't be written has not happened.
+    let in_the_way = folder.0.join("Ada/worlds.tmp");
+    std::fs::create_dir(&in_the_way).unwrap();
+    assert_eq!(ada.lobby.send(&json!({"do": "delete_world", "world": 2})), json!({"refused": "not_kept"}));
+    assert!(about(&ada)[0]["deleted"].is_null() && about(&ada)[1]["deleted"].is_null());
+    std::fs::remove_dir(&in_the_way).unwrap();
+
     // Straight from the game: it is still being saved.
     ada.leave();
     ada.send(json!({"do": "delete_world", "world": 1}));

@@ -40,6 +40,8 @@ pub struct Start {
     chosen: u64,
     /// The world that the player was asked about before it is forgotten.
     sure: u64,
+    /// When they were asked.
+    asked: f64,
     /// Asked for when the page opens: the door reads files for it.
     older: Option<Value>,
     /// The step that is chosen there.
@@ -269,7 +271,7 @@ impl Start {
                 return Next::Wish(json!({"do": "restore_world", "world": self.chosen}));
             }
             let place = Rect::from_min_size(foot.min, vec2(200.0, foot.height()));
-            if self.twice(ui, kit, place, "start.for_good") {
+            if self.twice(ui, kit, place, "start.for_good", Kind::Plain, true) {
                 return Next::Wish(json!({"do": "delete_world", "world": self.chosen, "for_good": true}));
             }
             return next;
@@ -290,22 +292,24 @@ impl Start {
             }
         } else {
             let place = Rect::from_min_size(foot.min, vec2(150.0, foot.height()));
-            if self.twice(ui, kit, place, "start.forget") {
+            if self.twice(ui, kit, place, "start.forget", Kind::Plain, true) {
                 next = Next::Wish(json!({"do": "forget_world", "world": self.chosen}));
             }
         }
         next
     }
 
-    /// A button that asks once more, with the words of `key` and `key_sure`. True at the second press.
-    fn twice(&mut self, ui: &mut Ui, kit: &Kit, place: Rect, key: &str) -> bool {
+    /// A button that asks once more, with the words of `key` and `key_sure`. True at the second press,
+    /// unless it was a double click.
+    fn twice(&mut self, ui: &mut Ui, kit: &Kit, place: Rect, key: &str, kind: Kind, on: bool) -> bool {
         let sure = self.sure == self.chosen;
         let words = if sure { kit.say(&format!("{key}_sure")) } else { kit.say(key) };
-        let pressed = kit.button_at(ui, place, &words, Kind::Plain, true).clicked();
-        if pressed {
-            self.sure = if sure { 0 } else { self.chosen };
+        let now = ui.input(|i| i.time);
+        if !kit.button_at(ui, place, &words, kind, on).clicked() || (sure && now < self.asked + 0.6) {
+            return false;
         }
-        pressed && sure
+        (self.sure, self.asked) = if sure { (0, 0.0) } else { (self.chosen, now) };
+        sure
     }
 
     fn manage(&mut self, ui: &mut Ui, kit: &Kit, mut room: Rect) -> Next {
@@ -342,7 +346,7 @@ impl Start {
         room.min.y += 10.0;
         let (line, button) = row(&mut room, 72.0);
         inside(ui, line, "delete", |ui| kit.text(ui, kit.say("start.delete_about"), BODY, SOFT, Weight::Regular));
-        if self.twice(ui, kit, button, "start.delete") {
+        if self.twice(ui, kit, button, "start.delete", Kind::Plain, true) {
             self.page = Page::Worlds;
             next = Next::Wish(json!({"do": "delete_world", "world": self.chosen}));
         }
@@ -388,15 +392,10 @@ impl Start {
             }
         });
         let chosen = list(&older).iter().any(|m| m["step"] == self.moment);
-        let sure = self.sure == self.chosen;
-        let words = kit.say(if sure { "start.go_back_sure" } else { "start.go_back" });
         let go = Rect::from_min_max(pos2(foot.right() - 200.0, foot.top()), foot.max);
-        if kit.button_at(ui, go, &words, Kind::Main, chosen).clicked() {
-            if sure {
-                (self.page, self.sure) = (Page::Worlds, 0);
-                return Next::Wish(json!({"do": "play_world", "world": self.chosen, "back_to": self.moment}));
-            }
-            self.sure = self.chosen;
+        if self.twice(ui, kit, go, "start.go_back", Kind::Main, chosen) {
+            self.page = Page::Worlds;
+            return Next::Wish(json!({"do": "play_world", "world": self.chosen, "back_to": self.moment}));
         }
         Next::Stay
     }
