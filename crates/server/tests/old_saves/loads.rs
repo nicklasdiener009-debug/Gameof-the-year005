@@ -67,13 +67,13 @@ fn every_kept_save_plays_on() {
     let content = Arc::new(keep::today());
     let all = keep::all();
     assert!(!all.is_empty());
-    for kept in &all {
+    crate::side_by_side(&all, |kept| {
         let (head, _) = kept.decode();
         let first = summary::parts(&kept.text)[0].clone();
         assert_eq!(first[..2], [format!("step {}", head.step), format!("state hash {:?}", head.hash)]);
         let result = plays_on(kept, &content, head.content == content.hash);
         result.unwrap_or_else(|e| panic!("{}.save with the content of today: {e}", kept.number));
-    }
+    });
 }
 
 /// What people change every day. None of it may cost a world.
@@ -126,14 +126,14 @@ fn numbers_and_new_things_may_change() {
             c.unlocks.iter_mut().flat_map(|u| &mut u.cost).for_each(|(_, n)| *n = 1);
         }),
     ];
-    for kept in keep::all() {
-        for (what, change) in &changes {
-            let mut content = fresh();
-            change(&mut content);
-            let result = plays_on(&kept, &Arc::new(content), false);
-            result.unwrap_or_else(|e| panic!("{}.save with {what}: {e}", kept.number));
-        }
-    }
+    let all = keep::all();
+    let each: Vec<(&Kept, &Change)> = all.iter().flat_map(|kept| changes.iter().map(move |c| (kept, c))).collect();
+    crate::side_by_side(&each, |&(kept, (what, change))| {
+        let mut content = fresh();
+        change(&mut content);
+        let result = plays_on(kept, &Arc::new(content), false);
+        result.unwrap_or_else(|e| panic!("{}.save with {what}: {e}", kept.number));
+    });
 }
 
 /// An item that only the save knows is the same as one that was taken out of the content.

@@ -1,0 +1,20 @@
+{
+  "moments": [
+    {"ends_s": 3312, "foes": "Rowan, Hazel", "raided": true, "stolen": "", "lies_s": null, "wall": null,
+      "attack": {"to": {"dx": -180, "dz": 420}, "inside": false, "fell": false, "from_s": 0, "sack_pct": 0, "pull_s": null, "carries": ""}},
+    {"ends_s": 1843, "foes": "Rowan, Hazel", "raided": true, "stolen": "", "lies_s": null, "wall": {"id": "palisade", "pct": 64},
+      "attack": {"to": {"dx": 0, "dz": 0}, "inside": true, "fell": false, "from_s": 14, "sack_pct": 45, "pull_s": null, "carries": ""}},
+    {"ends_s": 1210, "foes": "Rowan, Hazel", "raided": true, "stolen": "pumped_heart", "lies_s": null, "wall": null,
+      "attack": {"to": {"dx": 0, "dz": 0}, "inside": true, "fell": false, "from_s": 0, "sack_pct": 80, "pull_s": 41, "carries": ""}},
+    {"ends_s": 640, "foes": "Rowan, Hazel", "raided": true, "stolen": "pumped_heart", "lies_s": 38, "wall": null,
+      "attack": {"to": {"dx": 0, "dz": 0}, "inside": true, "fell": false, "from_s": 0, "sack_pct": 100, "pull_s": null, "carries": "pumped_heart"}},
+    {"ends_s": 1920, "foes": "Rowan, Hazel", "raided": true, "stolen": "", "lies_s": null, "wall": null,
+      "defence": {"kind": "structure", "id": "tripwire", "helps": "wire_cutters", "have": false},
+      "attack": {"to": {"dx": 0, "dz": 0}, "inside": true, "fell": false, "from_s": 0, "sack_pct": 20, "pull_s": null, "carries": ""}}
+  ],
+  "sights": {"eye": [0, 90, 0], "way": [0, -0.1, 0.995], "items": [
+    {"kind": "raid_part", "at": [-14, 87, 60]},
+    {"kind": "raid_wall", "at": [220, 90, -140]},
+    {"kind": "find", "id": "fallen_star", "at": [160, 96, 420]}
+  ]}
+}

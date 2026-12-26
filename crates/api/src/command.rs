@@ -1,6 +1,6 @@
 use crate::{Arrival, Barter, DepositId, EntityId, Filter, PlayerId, PortRef, RouteStop, Size, TeamId, TripId};
 use ff_base::{wire_enum, wire_struct, Bad, Pos, Reader, Wire};
-use ff_content::{ClockId, Guild, ItemId, MachineId, RecipeId, StructureId, Trade, TransportId, UnlockId};
+use ff_content::{ClockId, Guild, ItemId, MachineId, RecipeId, StageId, StructureId, Trade, TransportId, UnlockId};
 use std::collections::{BTreeMap, BTreeSet};
 
 wire_struct! {
@@ -233,6 +233,9 @@ wire_enum! {
         /// before `TripEnded`, with those that come back; on the host before `Admit` or `VisitRaid`, with those that
         /// arrive.
         32 CarryPieces { trip: TripId, pieces: Vec<Piece> },
+        /// Told to a round before a group of this team is admitted: how far the team is at home, and which of the goods
+        /// that lie in chests it can make. Chests hold things for the team that opens them.
+        33 TeamAhead { team: TeamId, stage: StageId, makes: Vec<ItemId> },
     }
 }
 

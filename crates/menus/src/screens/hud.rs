@@ -7,15 +7,22 @@ use crate::look::*;
 use crate::screens::fight::FightHud;
 use crate::screens::map;
 use crate::screens::news::News;
+use crate::screens::raid_hud::RaidHud;
 use crate::{Door, Play};
 use egui::{pos2, vec2, Align2, Color32, Id, Painter, Pos2, Rect, Stroke, Ui, Vec2};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+use std::f32::consts::{PI, TAU};
 
 const MOST_STEPS: usize = 8;
 const LEAF: f32 = 308.0;
-/// Seconds the lesson itself stays; it can be read again in the notebook.
-const READING: f64 = 45.0;
+/// Seconds that a season that has just turned stays at the top, and minutes before the next turn from
+/// which it stands there again.
+const SEASON_SHOWN: f64 = 15.0;
+const SEASON_SOON: f64 = 5.0;
+/// The compass: its width in points, and how far to each side of the look it reaches, in radians.
+const COMPASS_WIDE: f32 = 420.0;
+const COMPASS_SEES: f32 = 1.4;
 const PEG: f32 = 54.0;
 /// The worst parts of the body that are named.
 const WOUNDS: usize = 3;
@@ -31,8 +38,11 @@ pub struct Hud {
     /// Where the eye is and looks, and what of the team is marked or pointed at.
     pub sights: Value,
     season: Value,
+    /// When the season shown last turned, or was first seen.
+    turned: f64,
     /// The clock of an expedition, or null at home.
     expedition: Value,
+    raid: RaidHud,
     finds: Value,
     /// The answer to the plan kept on the screen.
     plan: Value,
@@ -67,9 +77,14 @@ impl Hud {
         self.body = door.ask(&json!({"ask": "body"}));
         self.old_machine = door.ask(&json!({"ask": "old_machine"}));
         self.talk = door.ask(&json!({"ask": "talk"}));
-        self.season = door.ask(&json!({"ask": "season"}));
+        let season = door.ask(&json!({"ask": "season"}));
+        if season["season"] != self.season["season"] {
+            self.turned = now;
+        }
+        self.season = season;
         self.glance = door.ask(&json!({"ask": "glance"}));
         self.expedition = door.ask(&json!({"ask": "expedition"}));
+        self.raid.refresh(door, now);
         self.finds = door.ask(&json!({"ask": "finds"}));
     }
 
@@ -78,18 +93,80 @@ impl Hud {
         let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Background, Id::unique("hud")));
         let screen = ui.ctx().content_rect();
         self.fight.show(&p, kit, screen, now);
+        self.compass(&p, kit, screen);
         self.signs(&p, kit, screen, wide.unwrap_or(USUAL_WIDE) as f32);
         self.news.show(&p, &self.talk, self.looked, screen, now);
         self.leaf(&p, kit, play, screen, now);
-        self.season(&p, kit, screen);
+        self.season(&p, kit, screen, now);
         self.expedition(&p, kit, screen);
+        let raid = self.raid.show(&p, kit, play, screen, now);
         self.plan(&p, kit, screen);
         super::glance::show(&p, kit, &self.glance, screen);
         hands(&p, kit, play, screen, |foot| self.fight.bars(&p, screen, foot, now));
         self.wounds(&p, kit, play, screen);
-        self.old(&p, kit, screen);
+        // It has the same place, and can wait.
+        if !raid {
+            self.old(&p, kit, screen);
+        }
         if !self.call(&p, kit, screen) {
             self.find(&p, kit, screen);
+        }
+    }
+
+    /// A narrow band at the very top: where north lies, and the marks of the team by direction.
+    fn compass(&self, p: &Painter, kit: &Kit, screen: Rect) {
+        let way = [0, 2].map(|i| num(&self.sights["way"][i]) as f32);
+        if way[0] == 0.0 && way[1] == 0.0 {
+            return;
+        }
+        let heading = way[0].atan2(way[1]);
+        let middle = pos2(screen.center().x, screen.top() + 20.0);
+        // Where a direction stands on the band, and how clearly: it fades towards the ends.
+        let on = |angle: f32| {
+            let turn = (angle - heading + PI).rem_euclid(TAU) - PI;
+            let part = turn / COMPASS_SEES;
+            (part.abs() < 1.0).then(|| (middle.x + part * COMPASS_WIDE / 2.0, 1.0 - part.abs().powi(3)))
+        };
+        p.line_segment(
+            [middle - vec2(COMPASS_WIDE / 2.0, -10.0), middle + vec2(COMPASS_WIDE / 2.0, 10.0)],
+            Stroke::new(1.0, HEAD.gamma_multiply(0.25)),
+        );
+        for step in 0..24 {
+            let Some((x, clear)) = on(step as f32 * TAU / 24.0) else { continue };
+            if step % 3 == 0 {
+                // North, north-east and so on, as the map and the notebook name them.
+                let words = kit.say(&format!("hud.compass.{}", step / 3));
+                let (size, colour) = if step % 6 == 0 { (BODY, HEAD) } else { (SMALL, SOFT) };
+                let at = pos2(x, middle.y);
+                for by in [vec2(1.0, 1.0), vec2(-1.0, 1.0)] {
+                    kit.write(
+                        p,
+                        at + by,
+                        Align2::CENTER_CENTER,
+                        &words,
+                        size,
+                        COAL.gamma_multiply(clear),
+                        Weight::Bold,
+                    );
+                }
+                kit.write(p, at, Align2::CENTER_CENTER, &words, size, colour.gamma_multiply(clear), Weight::Bold);
+            } else {
+                let line = [pos2(x, middle.y + 4.0), pos2(x, middle.y + 10.0)];
+                p.line_segment(line, Stroke::new(1.0, HEAD.gamma_multiply(0.45 * clear)));
+            }
+        }
+        let eye = [0, 2].map(|i| num(&self.sights["eye"][i]) as f32);
+        for item in list(&self.sights["items"]) {
+            let to = [0, 2].map(|i| num(&item["at"][i]) as f32);
+            let Some((x, clear)) = on((to[0] - eye[0]).atan2(to[1] - eye[1])) else { continue };
+            let colour = match text_of(&item["kind"]) {
+                "danger" => BAD,
+                "point" => CALM,
+                _ => GOLD,
+            };
+            let at = pos2(x, middle.y + 15.0);
+            let diamond = [vec2(0.0, -4.0), vec2(4.0, 0.0), vec2(0.0, 4.0), vec2(-4.0, 0.0)].map(|v| at + v);
+            p.add(egui::Shape::convex_polygon(diamond.to_vec(), colour.gamma_multiply(clear), Stroke::NONE));
         }
     }
 
@@ -110,14 +187,19 @@ impl Hud {
             let to = [at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]];
             let (x, y, ahead) = (along(to, right), along(to, up), along(to, way));
             let mut on = screen.center() + vec2(x, -y) * focus / ahead.max(0.1);
+            let kind = text_of(&item["kind"]);
+            let rare = matches!(kind, "find" | "call");
             if ahead <= 0.1 || !room.contains(on) {
+                // These stay for an hour and more, and the card says which way they are.
+                if rare {
+                    continue;
+                }
                 let out = vec2(if x == 0.0 && y == 0.0 { 1.0 } else { x }, -y).normalized();
                 let reach = (room.width() / 2.0 / out.x.abs()).min(room.height() / 2.0 / out.y.abs());
                 on = room.center() + out * reach;
             }
-            let kind = text_of(&item["kind"]);
             let colour = match kind {
-                "danger" => BAD,
+                "danger" | "raid_wall" | "raid_alarm" | "raid_stolen" => BAD,
                 "point" => CALM,
                 _ => GOLD,
             };
@@ -125,6 +207,8 @@ impl Hud {
             p.add(egui::Shape::convex_polygon(diamond.to_vec(), colour, Stroke::new(1.5, fine::DEEP)));
             let name = if kind == "point" {
                 kit.words.with("chat.point", &[("name", text_of(&item["name"]))])
+            } else if rare {
+                kit.say(&format!("{kind}.{}", text_of(&item["id"])))
             } else {
                 kit.say(&format!("map.mark.{kind}"))
             };
@@ -132,14 +216,15 @@ impl Hud {
             let metres = kit.words.with("map.metres", &[("n", &kit.words.number(f64::from(far), 0))]);
             let words = format!("{name} · {metres}");
             let size = p.layout_no_wrap(words.clone(), Weight::Medium.font(SMALL), TEXT).size();
-            let mid = pos2(on.x, on.y + 21.0);
+            let half = size.x / 2.0 + 9.0;
+            let mid = pos2(on.x.clamp(screen.left() + half, screen.right() - half), on.y + 21.0);
             let plate = Rect::from_center_size(mid, size + vec2(10.0, 3.0));
             p.rect_filled(plate, 0.0, fine::DEEP.gamma_multiply(0.75));
             kit.write(p, mid, Align2::CENTER_CENTER, &words, SMALL, TEXT, Weight::Medium);
         }
     }
 
-    /// A leaf from the notebook: the lesson and its tasks. After a while only the tasks stay.
+    /// A leaf from the notebook with the one thing to do now. The rest of the lesson is in the notebook.
     fn leaf(&self, p: &Painter, kit: &Kit, play: &Play, screen: Rect, now: f64) {
         let l = &self.lesson;
         let unlock = text_of(&l["unlock"]);
@@ -156,15 +241,11 @@ impl Hud {
         let mut lines: Vec<Line> = vec![];
         let mut y = 12.0;
         let title = w.name("unlock", unlock);
-        let place = w.with("hud.lesson", &[("n", &w.number(num(&l["order"]), 0)), ("of", &w.number(num(&l["of"]), 0))]);
-        y += 34.0;
-        if now - self.since < READING && !yes(&l["done"]) {
-            put(&p, &mut lines, &mut y, inner, 0.0, w.text("unlock", unlock, "lesson"), SMALL, SOFT, Weight::Regular);
-            y += 6.0;
-        }
+        y += 30.0;
         let mut marks = vec![];
-        for (n, task) in list(&l["tasks"]).iter().enumerate() {
-            let done = yes(&task["done"]);
+        let open = list(&l["tasks"]).iter().enumerate().find(|(_, t)| !yes(&t["done"]));
+        if let Some((n, task)) = open {
+            let done = false;
             marks.push((y, self.ticked.get(&n).copied()));
             put(
                 &p,
@@ -198,8 +279,9 @@ impl Hud {
             }
             y += 6.0;
         }
+        // A tip only when nothing is left to do here.
         let tip = text_of(&l["tip"]);
-        if kit.words.knows(tip) {
+        if open.is_none() && kit.words.knows(tip) {
             let words = keyed(kit, play, tip);
             put(&p, &mut lines, &mut y, inner, 0.0, &words, SMALL, SOFT, Weight::Regular);
             y += 6.0;
@@ -221,16 +303,13 @@ impl Hud {
             step(kit, play, &p, &mut lines, &mut y, 0.0, inner, &l["hint"]);
             y += 4.0;
         }
-        let foot = p.layout_no_wrap(w.with("hud.notebook", &[("key", key("help"))]), Weight::Regular.font(SMALL), SOFT);
-        lines.push(Line::Words(vec2(0.0, y), foot, SOFT));
-        y += 26.0;
+        y += 4.0;
 
         // It slides in from the side.
         let from = pos2(left + (1.0 - seen) * 24.0, screen.top() + 16.0);
         kit.look.plate(&p, "leaf", Rect::from_min_size(from, vec2(LEAF, y)).expand(4.0));
         let at = from + vec2(16.0, 0.0);
-        kit.write_in(&p, at + vec2(0.0, 9.0), inner - 50.0, &title, 27.0, HEAD, Weight::Title);
-        kit.write(&p, at + vec2(inner, 27.0), Align2::RIGHT_CENTER, &place, SMALL, SOFT, Weight::Regular);
+        kit.write_in(&p, at + vec2(0.0, 11.0), inner, &title, BIG, HEAD, Weight::Title);
         for l in lines {
             match l {
                 Line::Words(by, galley, colour) => p.galley(at + by, galley, colour),
@@ -265,7 +344,7 @@ impl Hud {
         let searching = there && percent < 100.0;
         let tall = if searching { 90.0 } else { 70.0 };
         let wide = 2.0 * LEAF;
-        let on = Rect::from_min_size(pos2(screen.center().x - wide / 2.0, screen.top() + 84.0), vec2(wide, tall));
+        let on = Rect::from_min_size(pos2(screen.center().x - wide / 2.0, screen.top() + 108.0), vec2(wide, tall));
         kit.look.plate(p, "leaf", on.expand(4.0));
         let at = on.min + vec2(16.0, 0.0);
         let title = w.say(&format!("hud.old.{kind}"));
@@ -279,10 +358,14 @@ impl Hud {
 
     /// The season and what it does, at the top. Known in advance, so that factories are
     /// planned around it.
-    fn season(&self, p: &Painter, kit: &Kit, screen: Rect) {
+    fn season(&self, p: &Painter, kit: &Kit, screen: Rect, now: f64) {
         let s = &self.season;
         let id = text_of(&s["season"]);
         if id.is_empty() {
+            return;
+        }
+        // Only when it matters: for a moment when it is new to the eye, and shortly before it turns.
+        if num(&s["left_min"]) > SEASON_SOON && now - self.turned > SEASON_SHOWN {
             return;
         }
         let w = &kit.words;
@@ -291,7 +374,7 @@ impl Hud {
         let pct = |key: &str| format!("{} %", w.number(num(&s[key]), 0));
         let yields =
             w.with("hud.season.yields", &[("field", &pct("field")), ("water", &pct("water")), ("wind", &pct("wind"))]);
-        let place = Rect::from_min_size(pos2(screen.center().x - 150.0, screen.top() + 16.0), vec2(300.0, 50.0));
+        let place = Rect::from_min_size(pos2(screen.center().x - 150.0, screen.top() + 46.0), vec2(300.0, 50.0));
         kit.look.plate(p, "leaf", place.expand(4.0));
         let middle = place.center().x;
         kit.write(p, pos2(middle, place.top() + 16.0), Align2::CENTER_CENTER, &title, BODY, HEAD, Weight::Bold);
@@ -324,7 +407,7 @@ impl Hud {
             _ => Some(("hud.expedition.danger_3", BAD)),
         };
         let tall = if danger.is_some() { 72.0 } else { 50.0 };
-        let place = Rect::from_min_size(pos2(screen.center().x - 150.0, screen.top() + 80.0), vec2(300.0, tall));
+        let place = Rect::from_min_size(pos2(screen.center().x - 150.0, screen.top() + 104.0), vec2(300.0, tall));
         kit.look.plate(p, "leaf", place.expand(4.0));
         let middle = place.center().x;
         if let Some((words, colour)) = danger {
@@ -368,6 +451,9 @@ impl Hud {
         if !answered && num(&c["fresh"]) > 0.0 {
             let (n, amount) = (w.number(num(&c["fresh"]), 0), w.number(num(&c["amount"]), 0));
             lines.push((w.with("call.fresh", &[("n", &n), ("amount", &amount)]), SOFT));
+        }
+        if yes(&c["no_raids"]) && ends > 0.0 {
+            lines.push((w.say("call.no_raids"), CALM));
         }
         self.card(p, kit, screen, &title, lines, bar.map(|b| (b, GOLD)));
         true
@@ -427,6 +513,7 @@ impl Hud {
         } else {
             let when = w.with("find.lies", &[("time", &clock(num(&f["gone_s"])))]);
             match holder {
+                _ if yes(&f["contested"]) => (when, w.say("find.contested"), BAD),
                 "us" => (when, w.with("find.ours", &[("n", &percent)]), GOLD),
                 "them" => (when, w.with("find.theirs", &[("n", &percent)]), BAD),
                 _ => (when, w.say("find.how"), TEXT),
@@ -657,17 +744,18 @@ fn tick(kit: &Kit, p: &Painter, at: Pos2, done: f32) {
 
 /// The row of things a number key takes in hand, and one line of help above it.
 fn hands(p: &Painter, kit: &Kit, play: &Play, screen: Rect, between: impl FnOnce(f32) -> f32) {
+    let empty = play.slots.iter().all(|(_, id)| id.is_empty());
     let n = play.slots.len() as f32;
     let wide = n * (PEG + 6.0) - 6.0;
     let row =
         Rect::from_center_size(pos2(screen.center().x, screen.bottom() - 14.0 - PEG / 2.0), vec2(wide.max(0.0), PEG));
     let mut foot = row.top() - 12.0;
-    if play.slots.is_empty() {
+    if empty {
         foot = screen.bottom() - 22.0;
     }
     // Life and breath come right above the row.
     foot = between(foot);
-    for (i, (kind, id)) in play.slots.iter().enumerate() {
+    for (i, (kind, id)) in play.slots.iter().enumerate().filter(|_| !empty) {
         let on = Rect::from_min_size(row.min + vec2(i as f32 * (PEG + 6.0), 0.0), Vec2::splat(PEG));
         let held = !kind.is_empty() && play.held.0 == *kind && play.held.1 == *id;
         let mut p = p.clone();

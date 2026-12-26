@@ -239,7 +239,7 @@ void AFFPlayerController::Take(const FString& Kind, const FString& Id)
 {
 	if (UFFLinkSubsystem* Game = Link(); Game && Tool)
 	{
-		Tool->Hold(*Game, Kind, Id);
+		Tool->Pick(*Game, Kind, Id);
 	}
 }
 

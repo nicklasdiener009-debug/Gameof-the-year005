@@ -127,7 +127,7 @@ int main(int argc, char **argv) {
     CHECK(ffm_news(m) == NULL);
     CHECK(ffm_settings(m, "{\"values\": {}, \"keys\": {\"bag\": \"I\"}, \"names\": {\"bag\": \"Tab\"}}") == 1);
     ffm_play(m, &play); /* leaves the keys as they are */
-    click(m, 800, 163); /* the only action */
+    click(m, 1100, 163); /* the only action, in the third column */
     CHECK(rest(m) != NULL);
     CHECK((news = ffm_news(m)) != NULL && strstr(news, "menu_press") != NULL && ffm_news(m) == NULL);
     CHECK(ffm_pressed(m, "Escape") == 0 && ffm_pressed(m, NULL) == 0);

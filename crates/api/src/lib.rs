@@ -257,8 +257,12 @@ mod tests {
                 ServerCommand::CarryPieces { trip, pieces: vec![Piece { item: ItemId(4), maker: OWN_MAKER, left: 5 }] },
                 &[32, 1, 2, 3, 1, 4, 255, 255, 3, 5],
             ),
+            (
+                ServerCommand::TeamAhead { team: TeamId(1), stage: StageId(2), makes: vec![ItemId(3)] },
+                &[33, 1, 2, 1, 3],
+            ),
         ]);
-        tags_with::<ServerCommand>(3, &[(10, 14), (20, 26), (30, 32)]);
+        tags_with::<ServerCommand>(3, &[(10, 14), (20, 26), (30, 33)]);
         golden(vec![
             (BuildKind::Machine { id: MachineId(3) }, &[1, 3]),
             (BuildKind::Junction { id: TransportId(200) }, &[2, 200, 1]),
@@ -426,6 +430,7 @@ mod tests {
             (SiteChange::SetRank { entity, rank: 2 }, &[22, 172, 2, 2]),
             (SiteChange::Take { entity, item: ItemId(2), amount: 3 }, &[8, 172, 2, 2, 3]),
             (SiteChange::Put { entity, item: ItemId(2), amount: 3 }, &[9, 172, 2, 2, 3]),
+            (SiteChange::Beside { entity, others: vec![EntityId(1), EntityId(2)] }, &[29, 172, 2, 2, 1, 2]),
             (SiteChange::Pour { entity, item: ItemId(2), litres: 3, out: true }, &[28, 172, 2, 2, 3, 1]),
             (
                 SiteChange::AddPipe {
@@ -473,7 +478,7 @@ mod tests {
                 &[21, 172, 2, 4, 5, 0, 1, 6, 7, 8, 9],
             ),
         ]);
-        tags_with::<SiteChange>(23, &[(28, 28)]);
+        tags_with::<SiteChange>(23, &[(28, 29)]);
         tags::<Filter>(6);
     }
 

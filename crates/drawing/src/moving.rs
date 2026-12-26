@@ -23,12 +23,15 @@ const ROUND: f64 = 1.5;
 const BACK: f64 = ROUND + HORSE_AHEAD as f64;
 /// Radians in a second that the horse turns where it stands, and the most between it and its cart.
 const HORSE_TURNS: f32 = 1.5;
+/// The same for a wagon on rails and for a barge.
+const WAGON_TURNS: f32 = 4.0;
+const BARGE_TURNS: f32 = 0.8;
 const SHAFTS: f32 = 1.7;
 /// Half the metres over which the slope is felt.
 const HORSE_HALF: f32 = 0.7;
 const CART_HALF: f32 = 1.0;
 pub const WHEEL: f32 = 0.55;
-/// Seconds: a cart gets going and comes to rest over a few of these. The simulation knows only one
+/// Seconds: a cart, train or barge gets going and comes to rest over a few of these. The simulation knows only one
 /// speed, from one tick to the next. So it is drawn a little later on its road.
 const HEAVY: f64 = 0.6;
 /// Goods on the bed of a horse cart: across, along, layers. No wider than the road is checked for.
@@ -143,6 +146,8 @@ struct Known {
     /// Metres of it that are drawn.
     along: f64,
     drawn: Vec3,
+    /// A wagon or barge that backs out, as far as its wheels are concerned.
+    backs: bool,
     /// Metres from there to the horse.
     reach: f32,
 }
@@ -159,6 +164,16 @@ pub struct Moving {
 /// The shorter way round from one direction to another.
 fn between(from: f32, to: f32) -> f32 {
     (to - from + PI).rem_euclid(TAU) - PI
+}
+
+/// How many metres behind on its road it is drawn, for those that follow one.
+fn behind(what: What) -> Option<f64> {
+    match what {
+        What::Cart { .. } => Some(BACK),
+        // So far that the road it is rounded over is known already.
+        What::RailCart | What::Barge => Some(ROUND),
+        What::Horse | What::HandCart | What::Skiff => None,
+    }
 }
 
 /// Metres of one stride: a walking horse takes short ones, a galloping one up to 6 m.
@@ -247,11 +262,11 @@ impl Known {
                 reach: HORSE_AHEAD,
                 ..Self::default()
             };
-            if let What::Cart { .. } = m.what {
+            if let Some(back) = behind(m.what) {
                 // As far behind as it would be, had it been seen all the time.
                 let late = 2.0 * HEAVY * m.speed.max(0.0) as f64;
-                let known = late + BACK + ROUND;
-                self.along = BACK + ROUND;
+                let known = late + back + ROUND;
+                self.along = back + ROUND;
                 self.road.push_back((0.0, m.at - Vec3::new(0.0, 0.0, known as f32).turned(m.turn)));
                 self.road.push_back((known, m.at));
                 self.drawn = self.rounded(ROUND);
@@ -262,13 +277,21 @@ impl Known {
         let was = self.drawn;
         self.at = m.at;
         self.drawn = m.at;
-        if let What::Cart { .. } = m.what {
-            self.follow(m.at, step as f64);
+        if let Some(back) = behind(m.what) {
+            self.follow(m.at, step as f64, back);
         } else {
             self.fast = m.speed;
         }
         let way = self.drawn - was;
-        let back = if self.fast < 0.0 { -1.0 } else { 1.0 };
+        if matches!(m.what, What::RailCart | What::Barge) && way.flat() > 1e-4 {
+            // It backs out of where it drove in, and nothing that long turns in one moment.
+            let along = way.x.atan2(way.z);
+            self.backs = between(self.turn, along).abs() > PI / 2.0;
+            let aim = if self.backs { along + PI } else { along };
+            let most = if m.what == What::Barge { BARGE_TURNS } else { WAGON_TURNS } * step;
+            self.turn += between(self.turn, aim).clamp(-most, most);
+        }
+        let back = if self.fast < 0.0 || self.backs { -1.0 } else { 1.0 };
         let far = way.flat() * back;
         self.rolled += (far / (TAU * WHEEL)) as f64;
         self.strides += (far / stride(self.fast)) as f64;
@@ -292,13 +315,13 @@ impl Known {
             }
             let bent = between(self.turn, self.behind);
             self.behind = self.turn + bent.clamp(-SHAFTS, SHAFTS);
-        } else {
+        } else if behind(m.what).is_none() {
             self.turn = m.turn;
         }
     }
 
     /// Drives the drawn cart along the road behind the point the simulation gives, like something heavy.
-    fn follow(&mut self, to: Vec3, step: f64) {
+    fn follow(&mut self, to: Vec3, step: f64, back: f64) {
         let (end, last) = self.road.back().copied().unwrap_or((0.0, to));
         let end = end + (to - last).flat() as f64;
         if (to - last).flat() > 0.01 {
@@ -311,10 +334,10 @@ impl Known {
         let after = (left + push * step) * soft;
         self.fast = ((push - w * (left + push * step)) * soft).max(0.0) as f32;
         self.along = (end + after).max(self.along).min(end);
-        while self.road.len() > 2 && self.road[1].0 <= self.along - BACK - ROUND {
+        while self.road.len() > 2 && self.road[1].0 <= self.along - back - ROUND {
             self.road.pop_front();
         }
-        self.drawn = self.rounded(self.along - BACK);
+        self.drawn = self.rounded(self.along - back);
     }
 
     /// The road has sharp corners, which no cart can drive: the middle of the piece around a place.
@@ -362,7 +385,8 @@ impl Known {
                 put(0, m.model, m.at, facing, hooves);
                 return;
             }
-            What::HandCart | What::RailCart | What::Barge | What::Skiff => (m.at, self.turn),
+            What::HandCart | What::Skiff => (m.at, self.turn),
+            What::RailCart | What::Barge => (self.drawn, self.turn),
             What::Cart { horse } => {
                 let ahead = self.drawn + Vec3::new(0.0, 0.0, self.reach).turned(self.turn);
                 let ahead = Vec3::new(ahead.x, ground(ahead), ahead.z);
@@ -374,7 +398,8 @@ impl Known {
         };
         let rise = if matches!(m.what, What::Barge | What::Skiff) { 0.0 } else { slope(at, turn, CART_HALF, ground) };
         let facing = Facing { turn, rise };
-        let [rolled, rate] = cycle(self.rolled, self.fast / (TAU * WHEEL));
+        let fast = if self.backs { -self.fast } else { self.fast };
+        let [rolled, rate] = cycle(self.rolled, fast / (TAU * WHEEL));
         let covered = if m.load == Load::Hidden { 1.0 } else { 0.0 };
         let old = old.unwrap_or((at, facing));
         put(0, m.model, at, facing, [rolled, rate, covered, 0.0]);
@@ -539,6 +564,44 @@ mod tests {
             all.show(0.0, Vec3::ZERO, &[mover], slope);
             assert_eq!(all.copies.len(), 1, "no horse");
             assert_eq!(all.copies[0].facing.rise.abs() < 1e-6, level, "{what:?}");
+        }
+    }
+
+    #[test]
+    fn trains_and_barges_start_stop_and_take_corners_gently() {
+        for (what, most) in [(What::RailCart, WAGON_TURNS), (What::Barge, BARGE_TURNS)] {
+            let mut all = Moving::default();
+            let mut last: Option<(Moved, f32)> = None;
+            for n in 0..1200 {
+                // Full speed from one tick to the next, round a sharp corner, a rest, and back again.
+                let way = 6.0 * PICTURE as f32;
+                let far = match n {
+                    0..60 => 0.0,
+                    60..360 => (n - 60) as f32 * way,
+                    360..500 => 300.0 * way,
+                    500..800 => (800 - n) as f32 * way,
+                    _ => 0.0,
+                };
+                let (at, turn) = road(far);
+                let speed = if (60..360).contains(&n) || (500..800).contains(&n) { 6.0 } else { 0.0 };
+                let mover = Mover { what, ..cart(at, turn, speed, 0) };
+                all.show(n as f64 * PICTURE, Vec3::ZERO, &[mover], hill);
+                let now = all.copies[0];
+                if let Some((then, moved)) = last {
+                    let moves = (now.at - then.at).flat();
+                    assert!((moves - moved).abs() < 0.03, "{what:?} {n}: {moved} then {moves} m in a picture");
+                    let turns = between(then.facing.turn, now.facing.turn).abs();
+                    assert!(turns <= most * PICTURE as f32 + 1e-4, "{what:?} {n}: turns in a jerk");
+                    last = Some((now, moves));
+                } else {
+                    last = Some((now, 0.0));
+                }
+            }
+            let (end, _) = last.expect("pictures");
+            assert!(
+                ((end.at - road(0.0).0).flat() - ROUND as f32).abs() < 0.1 && end.data[1].abs() < 0.05,
+                "{what:?} {end:?}"
+            );
         }
     }
 

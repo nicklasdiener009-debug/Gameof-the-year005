@@ -6,7 +6,7 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 |---|---|---|---|
 | Content data | project structure now, content data later | [content-format/](../../tools/content-format/FORMAT.md) | 1 |
 | Commands, events, letters | simulation core | `crates/api/` | 2 |
-| Messages | networking and server | `crates/protocol/` | 106 |
+| Messages | networking and server | `crates/protocol/` | 114 |
 | Save file and action log | saving and loading | `crates/save/` | 1 |
 | Trips and ledger | raiding and defence | `crates/trips/`, `crates/ledger/` | 1 |
 | Lobby | networking and server | `crates/lobby/` | 1 |
@@ -75,6 +75,7 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 | server | EmptyChests (47) | reliable | where the empty chests of the big map stand within 80 m; the list replaces the one before; when it changes |
 | server | WallStores (54) | reliable | what each wall store of the own team feeds and eats, how strong its walls are, the key parts and defence tools it guards; the list replaces the one before; when it changes, at most every 10 s |
 | server | RaidReport (55) | reliable | how the last raid hour went for the own team: names of the other team, lost, won, left behind, walls broken, bonus; once the raid is over |
+| server | RaidSight (56) | reliable | the raid of the own team while it goes on, for one player: when it ends, whom it raids and where their nearest land is, whether one is inside, fell or has to wait, the sack, the pull at a key part, what was stolen, where a part lies, damaged walls within 30 m. `None` when it is over. Never where raiders are or what guards a base; when it changes |
 | client | RequestSite | reliable | "my copy differs"; at most once per 10 s per site |
 | client | Say (10), Point (11) | reliable | a line of chat for the own team (at most 480 bytes), or a place to show them (at most 500 m away). Five at once, then one a second, else dropped. No command: in no log and no save |
 | server | Answers | reliable | command number, step at which it was carried out, done, refusal, or "forgotten" for a number too old to be known |
@@ -153,11 +154,11 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 Numbers are little-endian. In every version the version and the header length stay where they are, and the last 4 bytes of the header are its checksum: so a save of a later version is told from a damaged one. The **state hash** is not one hash over all bytes but the hash of a list with one entry per section: id u32, instance u32, version u16, length u64, 32 byte hash of its bytes. Sections: `core` (seed, epoch, id counters, random generators, waiting commands), `letters`, `names`, `players`, `teams`, `terrain`, `site` (one per site, told apart by `instance`), `progress`, `raids`, `animals`, `parcels` and `marks` (only when there are some), `caches` (27 v1, only when a chest at a place was taken from), `trips`, `folk` (25 v1, trades and meals, only when somebody has some), `skills` (44 v1, practice and skills of each player, only once somebody has practised), and `round` on an extraction map. Written today: `core`, `names`, `players`, `progress` (with the teams), `building`, `animals`, `carts`, `raids`, `fights`, `site`, `parcels`, `caches`, `trips` (12 v1, retained after first departure), `round` (14 v2, expedition only, with the guards), `market` (20 v1, once something was made or sold; with other content or tuning it starts anew), `guests` (30 v1, raiders from other worlds, from the first one on), `market` (20 v1, once something was made or sold; with other content or tuning it starts anew), `orders` (21 v1, once a team with a Market Hall got one), `gear` (15 v1, only when somebody has chosen), `arrows` (19 v1, only while some fly), `spells` (23 v1, only while some marks lie), `pieces` (28 v1, only when somebody owns one), `carried` (36 v1, pieces of gear between worlds, only while some are), `marks` (18), and `people` from the server (who plays, their last answers, the join codes). Each section has its own version. `names` lists the text ids behind the short numbers.
 
 - **Written safely**: to a new file, flushed to disk, then renamed. Always between two ticks. If that fails, the new file is deleted and play goes on with the log alone.
-- **Kept**: the newest 5 readable saves with different steps, and all logs from the oldest of them on. A save of a step that a newer save has, too, is deleted. So restarts without progress push nothing out.
+- **Kept**: the newest 5 readable saves with different steps, and all logs from the oldest of them on. A save of a step that a newer save has, too, is deleted. So restarts without progress push nothing out. What falls out of these five is renamed to `NUMBER.STEP.older` and thinned: the oldest from the last half hour of play, one from up to an hour ago, up to two, four, eight and so on. Older saves have no logs and serve only when somebody goes back and no newer save will do. On a full disk they are deleted first, the oldest before the others.
 - **Loading, in this order**: check the file size (at most 1 GB and a sixteenth); check the CRCs; unpack, never more than the stated length and at most 1 GB; check the state hash over the unpacked sections as they were stored; upgrade old versions one step at a time; translate names; compute a new hash.
 - **Versions**: each section has its own. The world and the server write the version to which `ff-save` brings old ones (`section_version`). Whoever changes the layout of a section raises its version and adds an upgrade step.
 - **Old saves**: for every version of the file and of every section a save sits in `tests/saves/`, and a check loads all of them. The saves of the real world lie there with the content of their day. Read and written with that, a section must give the same bytes, or its version must be another one. Upgrades never get deleted.
-- **Removed content**: an item that no longer exists needs a line in `content/renames.json` that says what it becomes. Otherwise the check fails. (The file is not read yet; until then no item can be removed.)
+- **Removed content**: an item that no longer exists needs a line in `content/renames.json` that says what it becomes. Otherwise the check fails. (The file is not read yet; until then no item can be removed.) The step `content` compares with main: no id that a save may hold goes away, and the openings of a machine keep their order.
 - **Nothing forgotten**: a hash cannot notice what it leaves out. So a test saves, loads and runs on, at random ticks with letters and trips under way, and compares with a world that never stopped.
 
 **Action log.** Header, 88 bytes:
@@ -182,7 +183,7 @@ Then batches. Each flush writes exactly one:
 - Every save starts a new log. If the new log can't be created, the old one goes on without a save; a new log that holds only a hash which the log before it holds, too, is passed over. A log has at most 1 GB.
 - Falling back to an older save replays all logs from it on.
 
-**Recovery refuses** when a log is damaged, when the replay comes to another hash than the log has, and when a log with work in it (a command, or a later step) was written by another build or with other content. An operator can accept the last two, or go back to a step or to the first damage. Then the server lists what is dropped, writes a new save, and renames all older files to `*.dropped`.
+**Recovery refuses** when a log is damaged, when the replay comes to another hash than the log has, and when a log with work in it (a command, or a later step) was written by another build or with other content. An operator can accept the last two, or go back to a step or to the first damage. Then the server lists what is dropped, writes a new save, and renames all older files to `*.dropped`. A player who picks an older save in the menu gets that save itself, with nothing replayed (`only_that_save`); when it can't be read, nothing changes.
 
 **Epoch.** The file `epoch` holds a number that rises at every start. It has two places, at bytes 0 and 4096, each `magic "FFEP", epoch u32, CRC-32`. The new number goes over the older one and is flushed, so one good place is always left. If only one can be read, one number is skipped.
 
@@ -196,6 +197,7 @@ Then batches. Each flush writes exactly one:
               [--ticks N] [--speed real|max] [--log FILE] [--metrics FILE] [--map FILE]
               [--hash-every TICKS] [--save-every TICKS] [--accept-difference]
               [--name NAME] [--one-team] [--open-teams] [--accept-other-build] [--recover-to STEP|damage] [--threads N] [--ledger ADDR --lobby ADDR --key FILE]
+              [--found-at HOST:PORT[,HOST:PORT]...]
     ff-server replay SAVE LOG [--until STEP]     exit 0 when every hash matches
     ff-server hash SAVE                          prints the state hash, then one line per section
     ff-server check SAVE                         loads, checks and reports the version
@@ -257,6 +259,8 @@ A line leaves `open` once and never changes again. A known id with other content
 
 **Pieces of gear.** The pieces a player has on go with them, and stand in the same list as the goods, each as `item@maker.left`: the maker is 65535 when it is the carrier's own team, for team numbers differ from world to world. Home takes them off their owner in the step the trip starts, and when it ends gives back those that the line says come home, in one step with the goods. Of one kind a player keeps the best three; a fourth that comes home is gone. On the way they are the host's: they wear, they can be taken from whoever is struck down, and whoever doesn't get out loses them. `CarryPieces` brings them to a world just before the command that moves the player.
 
+**How far a team is.** Before a group is admitted to a round, `TeamAhead` tells the round the stage of its team at home and which goods of the loot tables it can make. Without it a team counts as one of the first stage.
+
 **Stacks.** Brought and own goods are not mixed in one stack until the hand-over is done, so a returning host knows which are which. Things used up during a trip, such as bandages, come back if the host is lost. That is accepted.
 
 **Many quick crossings.** During a raid hour people go back and forth, and a team attacks and is attacked at the same time. A home world is then host and home at once. That is no special case: every crossing is its own trip, a body is in one world only, and a new trip can start only when the last one is settled. Because the client already holds both connections, a crossing costs a few disk writes. How often someone may cross is a balance number, so that a portal is no escape from a duel.
@@ -306,7 +310,7 @@ Decided by the person: each team decides for itself. It signs up for the next fu
 
 **If the lobby is down**, running raids and rounds go on. Only new matches wait. Trips between two servers wait too: the lobby keeps their ledger.
 
-**Raids between servers** (`ff-server --lobby ADDRESS#FINGERPRINT`, `ff-lobby DIR`; the server prints its line for `DIR/worlds`). The raider's `Cross` in the home world, then `Depart`. The home server tells the lobby who crosses (`Cross {trip, raid, name, ticket hash}`), opens the trip in the lobby's ledger (`Ledger {request}`), and gives the raider at its door the message `Abroad {address, ticket}`. The other server asks `Visitors`, lets in who shows the ticket (log entry `Visit`, with the ledger's goods), and closes the trip when they leave; home then takes what the ledger says. A visitor who can't come in any more has the trip cancelled. A raider whom the other server never gets comes home when that raid is over.
+**Raids between servers** (`ff-server --lobby ADDRESS#FINGERPRINT`, `ff-lobby DIR`; the server prints its line for `DIR/worlds`). The raider's `Cross` in the home world, then `Depart`. The home server tells the lobby who crosses (`Cross {trip, raid, name, ticket hash}`), opens the trip in the lobby's ledger (`Ledger {request}`), and gives the raider at its door the message `Abroad {address, ticket}`. The other server asks `Visitors`, lets in who shows the ticket (log entry `Visit`, with the ledger's goods), and closes the trip when they leave; home then takes what the ledger says. The address handed on is where the server listens, or what `--found-at` says: needed when it listens on 0.0.0.0 or behind a router. A visitor who can't come in any more has the trip cancelled. A raider whom the other server never gets comes home when that raid is over.
 
 **Stolen part.** `Steal` takes the key part out of a machine's highest tier. The machine keeps running one tier lower from the next tick on, and what it had inside stays inside. At most one part per machine is missing at a time*. `PlacePart` restores the tier.
 

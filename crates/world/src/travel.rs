@@ -118,7 +118,10 @@ impl World {
         }
         let Some(t) = &mut self.travel else { return Ok(()) };
         let Some((id, away)) = t.trips.travellers().find(|(_, a)| a.trip == trip) else { return Ok(()) };
-        let sent = away.goods.clone();
+        let (sent, mut goods) = (away.goods.clone(), goods.clone());
+        self.read_drawings(id, &mut goods);
+        let goods = &goods;
+        let Some(t) = &mut self.travel else { return Ok(()) };
         let fits = |total: &Goods, extra: &Goods| {
             extra.iter().all(|(i, n)| total.get(i).copied().unwrap_or_default().checked_add(*n).is_some())
         };

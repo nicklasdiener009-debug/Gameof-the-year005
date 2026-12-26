@@ -30,15 +30,15 @@ commands (`crates/api`), in fixed steps.
 | What stands at the places of the big map, and their chests | `world/places_blocks.py`, `crates/world/src/caches.rs`, `content/source/caches.json`; drawn, lids too, by `unreal/Source/FFWorld/Private/FFBlocks.cpp` |
 | Smaller places, things beside the roads, small finds ("forage") | `world/small_places.py`, goods in `content/source/caches.json`, taken in `crates/world/src/caches.rs`, drawn by `FFBlocks.cpp` |
 | Villagers by the hour, animals of the villages, birds | `unreal/Source/FFPeople/Private/`: `FFVillagers.h`, `FFAnimals.cpp` (`Settle`), `FFFlocks.h`; tests `unreal/Make/test_people.py` |
-| Abbey chests and guard spots | `world/build_abbey.py`, `crates/world/src/abbey.rs`, `crates/content/src/loot.rs` |
+| Chests on expeditions, what guards leave, old drawings | `crates/world/src/spoils.rs`, tables `crates/content/src/loot.rs`, numbers `content/source/loot.json`; spots `world/build_abbey.py` |
 | The sparring guard at home | `crates/world/src/sparring.rs`, numbers in `content/source/expeditions.json` |
-| Raiding and defence in the world: raids `crates/world/src/raids.rs`, sacks and key parts `raiders.rs`, tools `defences.rs`, wall stores `walls.rs`, the clockwork guard `watch.rs`, the report `reports.rs` | rules in `crates/raids`, numbers in `content/source/raids.json` |
+| Raiding and defence in the world: raids `crates/world/src/raids.rs`, sacks and key parts `raiders.rs`, tools `defences.rs`, wall stores `walls.rs`, the clockwork guard `watch.rs`, the report `reports.rs`, what each player is told while it goes on `raid_sight.rs` (screen: `crates/client-lib/src/raid.rs`, `crates/menus/src/screens/raid_hud.rs`) | rules in `crates/raids`, numbers in `content/source/raids.json` |
 | Expedition guards (kinds, senses, calling, falling back) | `crates/world/src/guards.rs`, how they walk round things `ways.rs`, numbers in `content/source/expeditions.json` |
 | Danger that rises with what a group has found, and the hunters it sends | `crates/world/src/danger.rs`, shown by `crates/menus/src/screens/hud.rs` |
 | Old machines that give plans (blueprint hunting) | `crates/world/src/blueprints.rs`, `Map::old_machines`, HUD in `crates/menus/src/screens/hud.rs` |
 | Two-player ledger crossing | `crates/crossing-tests/tests/crossing.rs` (set `FF_ABBEY` to the generated pack) |
-| Bedded fields, Stock Pen produce and Copper Kitchen | `content/source/recipes.txt`, `trades.json`, growth in `crates/factory/src/node.rs`, tracks in `crates/world/src/wild.rs`, two-player tests in `crates/server/tests/workshops.rs` |
-| How animals look and move | `unreal/Source/FFPeople/Private/`: `FFBeast.cpp` (bones, gaits, feet), `FFAnimals.cpp` (which does what); tests `unreal/Make/people_test/beasts.cpp` |
+| Bedded fields, Stock Pen produce and Copper Kitchen | `content/source/recipes.txt`, `trades.json`, ground, neighbours and seed in `crates/factory/src/fields.rs`, who stands beside whom in `crates/world/src/aid.rs`, shown in `crates/menus/src/screens/machine.rs`, tracks in `crates/world/src/wild.rs`, two-player tests in `crates/server/tests/workshops.rs` |
+| How animals look and move | `unreal/Source/FFPeople/Private/`: `FFBeast.cpp` (bones, gaits, feet), `FFAnimals.cpp` (which does what; horses come through `FFLink/Public/FFHorses.h`); tests `unreal/Make/people_test/beasts.cpp` |
 | Game to hunt | `crates/animals/src/wild.rs`, `crates/world/src/wild.rs` (numbers: `wild_...` in `content/source/animals.json`) |
 | Seasons (what they are and change) | `crates/content/src/season.rs`, numbers `season_*` in `content/source/factory.json`; the look of the land: `unreal/Make/brook.py` (colours in `land_numbers.py`), set by `FFLand` |
 | The great clock: what stands, its picture, its model | `crates/progress` `great_clock`, `crates/client-lib/src/clock.rs`, `unreal/Make/factory_parts/clock.py` (foundations: `crates/terrain`) |
@@ -53,12 +53,15 @@ commands (`crates/api`), in fixed steps.
 | Messages and their version | `crates/protocol/src/` |
 | Team chat and pointing | `crates/server/src/talk.rs`, `crates/menus/src/screens/chat.rs`, signs over the world in `screens/hud.rs` |
 | Server program | `crates/server/src/program.rs`, `server.rs` |
-| Shared rounds on the live server (gate availability, team admission, ledger, crossing) | `crates/server/src/rounds.rs`, one world each: `place.rs`; test `crates/server/tests/expedition.rs` |
+| Shared rounds on the live server (gate availability, team admission, ledger, crossing) | `crates/server/src/rounds.rs`, one world each: `place.rs`; the ledger on its own thread: `clerk.rs`; test `crates/server/tests/expedition.rs` |
 | How play feels on bad lines and slow disks (dead lines, rejoining, trips, traffic) | `crates/server/tests/feel.rs`, `crates/server/tests/slow_disk.rs`, `crates/server/tests/waits/`; lines of the tests: `crates/net/src/clockwork.rs` |
+| Saves: writing, recovery, older saves to go back to | `crates/save/src/store.rs` (explained at its top), upgrades `upgrade.rs`, kept old worlds `tests/saves/`, what the content must keep `tools/ci/old_worlds.py`; the player's list of worlds, "Rescue the world" and "Older saves": `crates/client-lib/src/lobby.rs` |
+| What the game itself computes for a picture in a very large factory, measured | `crates/client-lib/tests/large.rs` (by hand, in release) |
 | C interface for engines | `crates/client-core/include/ff_client.h`, `src/c.rs` |
 | The bar beside every page, its tabs and keys | `crates/menus/src/screens/rail.rs` |
+| Recipe book: what makes and uses a thing | `crates/menus/src/screens/book.rs`, a tab of the planner; answered by `book` in `crates/screens/src/answers.rs` |
 | Pictures in the menus, and the player's figure | `assets/source/models/fine/menu_pictures.py` and `figure_pictures.py`, shown by `crates/menus/src/look.rs` and `figure.rs` |
-| News during play: raids, alarms, comings and goings | picked in `crates/client-lib/src/news.rs`, shown by `crates/menus/src/screens/news.rs`, words in `text/news.json` |
+| News during play: raids, alarms, comings and goings | picked in `crates/client-lib/src/news.rs`, shown by `crates/menus/src/screens/news.rs`, words in `text/news.json`. Also rare finds, great events and traps |
 | Team page | `crates/menus/src/screens/team.rs`, told by `team_here` in `crates/client-lib/src/real.rs` |
 | Copy, undo, blueprints | `crates/hands` (`section.rs`, `blueprint.rs`), `crates/client-core/src/work.rs`, kept by `crates/client-lib/src/shelf.rs`, screen in `crates/menus` |
 | Ways round walls and buildings for what walks by itself | `crates/animals/src/way.rs` (stairs and floors: `way/climb.rs`); wild game `animals/src/wild.rs` |
@@ -79,7 +82,7 @@ commands (`crates/api`), in fixed steps.
 | Very rare finds | `crates/world/src/finds.rs`, numbers in `content/source/world_finds.json`; HUD `crates/menus/src/screens/hud.rs`, Unreal stand-ins `FFFinds` |
 | What each guild saves, and that none is best all game long | `content/guilds.py` |
 | Hours per stage, dead ends, enough ore | `tools/content-checker` (limits: `assumptions.json`), `content/supply.py`; all content checks: `sh content/check_all.sh python3` |
-| Great fair, plague, siege, tidewheel and sky weavers | `crates/world/src/calls.rs`, numbers and kinds in `content/source/world_finds.json` (`calls`); HUD `hud.rs`, Unreal stand-ins `FFFinds` |
+| Great fair, plague, siege, tidewheel and sky weavers | `crates/world/src/calls.rs`, numbers and kinds in `content/source/world_finds.json` (`calls`); HUD `hud.rs`, signs in the world `rare_signs` in `crates/client-lib/src/real.rs`, Unreal stand-ins `FFFinds` |
 | Unreal build | `unreal/make.py`, assets from `unreal/Make/` |
 | Free local model that writes tests overnight | `tools/local-ai/` (start in its README) |
 | Land and maps | `world/build_map.py`, `crates/terrain`; solid things at the team start: `world/yard_blocks.py`; 2 km packs: `world/build_extraction.py --packs-only`, mine chambers: `world/abbey/export.py` |
@@ -102,7 +105,5 @@ requests.
 
 Remove a line when it is fixed. These were seen in reviews and have not been rechecked since 2026-12-22.
 
-- Server: writing its messages can block when nobody reads them.
-- Raids: if the computer's clock is set back just after a full hour, that hour may be told again.
 - Saves made before speed and sorters no longer load and are reported as damaged (there are no players' saves yet).
 - Factory: priority mergers are accepted by the content and work as plain mergers.

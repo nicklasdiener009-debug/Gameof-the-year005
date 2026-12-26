@@ -69,6 +69,7 @@ impl Screens {
             "wall_store" => self.wall_store(entity),
             "products" => Some(self.products(question["reach"].as_str().unwrap_or_default())),
             "plan" => self.plan(question),
+            "book" => Some(self.book(question["item"].as_str())),
             "lines" => Some(json!({"lines": self.game.lines.iter()
                 .map(|l| json!({"id": l.id, "name": l.name, "product": l.product})).collect::<Vec<_>>()})),
             "line" => {
@@ -324,7 +325,8 @@ impl Screens {
             .map(|r| {
                 let (inputs, _) = self.price(&r.inputs);
                 let times = r.inputs.iter().map(|i| (f64::from(self.game.carries(&i.item)) / i.amount).floor());
-                json!({"recipe": r.id, "inputs": inputs, "outputs": r.outputs, "seconds": r.duration_ms / 1000.0,
+                let category = r.outputs.first().and_then(|o| self.all.items.get(&o.item)).map(|i| &*i.category);
+                json!({"recipe": r.id, "category": category, "inputs": inputs, "outputs": r.outputs, "seconds": r.duration_ms / 1000.0,
                     "times": times.fold(f64::INFINITY, f64::min)})
             })
             .collect();
@@ -584,6 +586,32 @@ impl Screens {
         list.sort_by_key(|i| (!goals.contains(i.id.as_str()), self.all.stage_order(&i.stage), &i.category, &i.name));
         json!({"products": list.iter().map(|i| json!({"item": i.id, "stage": i.stage, "goal": goals.contains(i.id.as_str())}))
             .collect::<Vec<_>>()})
+    }
+
+    /// Every thing that a recipe makes or takes, by name; or for one thing what makes it and what takes it.
+    fn book(&self, item: Option<&str>) -> Value {
+        let recipes = || self.all.recipes.values();
+        let Some(item) = item else {
+            let all: BTreeSet<&str> =
+                recipes().flat_map(|r| r.inputs.iter().chain(&r.outputs)).map(|a| a.item.as_str()).collect();
+            let mut all: Vec<&str> = all.into_iter().collect();
+            all.sort_by_key(|i| self.all.name("item", i));
+            return json!({"items": all});
+        };
+        let open = self.open("now");
+        let ways = |of: fn(&crate::Recipe) -> &[crate::Amount]| {
+            let mut found: Vec<&crate::Recipe> = recipes().filter(|r| of(r).iter().any(|a| a.item == item)).collect();
+            // What can be done now stands first.
+            found.sort_by_key(|r| (!open.recipes.contains(&r.id), r.alternate));
+            found
+                .iter()
+                .map(|r| {
+                    json!({"recipe": r.id, "machines": r.machines, "inputs": r.inputs, "outputs": r.outputs,
+                        "seconds": r.duration_ms / 1000.0, "by_hand": r.by_hand, "locked": !open.recipes.contains(&r.id)})
+                })
+                .collect::<Vec<_>>()
+        };
+        json!({"made": ways(|r| &r.outputs), "used": ways(|r| &r.inputs)})
     }
 
     fn made(r: &crate::Recipe) -> &str {

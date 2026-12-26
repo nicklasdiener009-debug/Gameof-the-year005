@@ -11,7 +11,7 @@ use crate::fights::{Body, Wish};
 use crate::watch::is_watch;
 use crate::ways::MOST_CORNERS;
 use crate::World;
-use ff_api::{Audience, Axis, Box3, Event, PlayerId, Solids, Stack};
+use ff_api::{Audience, Axis, Box3, Event, PlayerId, Solids};
 use ff_base::{cos, isqrt, sin, wire_struct, Pos, STEPS_PER_SECOND};
 use ff_combat::{maths, Field, Fighter, Gear, BOW, LOOSED};
 use ff_terrain::Spot;
@@ -669,19 +669,6 @@ impl World {
             let on = |a: i32, b: i32| (i64::from(a) + (i64::from(b) - i64::from(a)) * away as i64 / long as i64) as i32;
             other != id && away < long && flat(at, Pos::new(on(from.x, to.x), at.y, on(from.z, to.z))) < 600
         })
-    }
-
-    /// What a captain leaves when it falls for the first time: a chest's worth of its building.
-    pub(crate) fn captain_leaves(&self, id: PlayerId) -> Option<Stack> {
-        if self.guard_kind(id) != Kind::Captain {
-            return None;
-        }
-        let (_, spot) = self.guard_places().find(|(other, _)| *other == id)?;
-        let stage = self.content.stages.iter().min_by_key(|s| s.order)?;
-        let tiers = self.content.expedition_loot(&stage.id)?;
-        let choices = tiers.get(&spot.tier)?;
-        let (item, amount) = choices[id.0 as usize % choices.len()];
-        Some(Stack { item, amount })
     }
 }
 

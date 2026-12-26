@@ -188,7 +188,49 @@ def goods_post():
         rod("oak_dark", (0, 0, .5), (0, y, .86), .035, 8)
 
 
+def rail_track():
+    """A metre of iron rail on oak sleepers, laid one after the other along y. Low enough that everything drives over it,
+    with the heads of the rails where the wheels of the carts run."""
+    from kit import box
+    from parts.shared import nail
+    for x in (-.47, .47):
+        # Foot, web and head, open at the ends so that one metre meets the next without a seam.
+        for wide, low, high in ((.11, .060, .074), (.035, .074, .114), (.064, .114, .140)):
+            box("iron_forged" if high < .14 else "steel", (wide, 1.0, high - low), (x, 0, (low + high) / 2), edge=0)
+    d = random.Random(5)
+    for y in (-.25, .25):
+        box("oak_dark", (1.5, .22, .06), (d.uniform(-.015, .015), y, .030), edge=.008)
+        for x in (-.47, .47):
+            box("iron_cast", (.22, .17, .008), (x, y, .064), edge=.002)
+            for s in (-1, 1):
+                for t in (-.055, .055):
+                    nail((x + s * .08, y + t, .068), (0, 0, 1), .016)
+    # The plate that holds two lengths of rail together, with its bolts.
+    for x in (-.47, .47):
+        for s in (-1, 1):
+            box("iron_cast", (.008, .16, .030), (x + s * .022, 0, .094), edge=.002)
+            for y in (-.045, .045):
+                nail((x + s * .026, y, .094), (s, 0, 0), .010)
+
+
+def _clock(part):
+    def make():
+        importlib.import_module("great_clock.body").PARTS[part]()
+        import kit
+        for thing, _ in kit.parts:      # thousands of stones: their flat faces are not divided for the shade of the wear
+            thing["coarse"] = True
+            if hasattr(thing.data, "shade_flat"):      # or a large stone face would take its shade from its rounded edges
+                thing.data.shade_flat()
+    return make
+
+
+# The one house at the town: larger pictures and more triangles than a small piece.
+CLOCK = [f"great_clock_{p}" for p in ("ruin", "dials", "foundations", "hall", "windows", "bells", "heavens")]
+
+
 PIECES = {
+    **{name: _clock(name.removeprefix("great_clock_")) for name in CLOCK},
+    "rail_track": rail_track, "stock_pen": lambda: importlib.import_module("stock_pen.body").make(),
     "stone_belt_wall": _wall_belt_stone, "timber_belt_wall": _wall_belt_timber,
     "stone_belt_floor": lambda: _floor(True), "plank_belt_floor": lambda: _floor(False),
     "bound_wall": bound_wall, "gravel_path": gravel_path,
@@ -257,7 +299,7 @@ def one(work, to, name, coarse):
 
     if name == "clutch":
         movement = importlib.import_module("gearbox.moves")
-    elif name in ("sorter", "programmable_sorter", "priority_merger"):
+    elif name in ("sorter", "programmable_sorter", "priority_merger", "stock_pen"):
         movement = belt_moves
     else:
         movement = types.ModuleType("pieces.moves")
@@ -274,7 +316,7 @@ def one(work, to, name, coarse):
         from parts import far_shapes
         setattr(shapes, name.upper(), far_shapes.SPLITTER if "sorter" in name else far_shapes.MERGER)
     else:
-        shapes.__dict__.update(SIZE=1024 if name in ("bound_wall", "gravel_path") else 512, GRID=.5, OWN={}, INSIDE={}, POINTS={}, MARKS=Marks(), near=auto_far.near,
+        shapes.__dict__.update(SIZE=1024 if name in ("bound_wall", "gravel_path", "stock_pen", *CLOCK) else 512, GRID=.5, OWN={}, INSIDE={}, POINTS={}, MARKS=Marks(), near=auto_far.near,
                                LEVELS=auto_far.levels())
     sys.modules["pieces.far_shapes"] = shapes
 
@@ -323,7 +365,7 @@ def main():
             with open(log, "w", encoding="utf-8") as file:
                 good = subprocess.run([sys.executable, __file__, "--one", str(work / name), str(to), name, str(coarse)], cwd=HERE,
                                       stdout=file, stderr=subprocess.STDOUT, env=os.environ).returncode == 0
-            if not good or game.near_triangles(to / name / f"{name}.glb") <= 30_000:
+            if not good or game.near_triangles(to / name / f"{name}.glb") <= (120_000 if name in CLOCK or name == "stock_pen" else 30_000):
                 break
         print(name, "ok" if good else f"FAILED, see {log}", flush=True)
         failed += [] if good else [name]

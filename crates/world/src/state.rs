@@ -95,7 +95,9 @@ const VILLAGES: u32 = 41;
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 37] = [
+/// The chests of a round and how far its teams are. Rounds from before that have goods in the round itself.
+const SPOILS: u32 = 43;
+const LAYOUTS: [(u32, u16); 38] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -132,6 +134,7 @@ const LAYOUTS: [(u32, u16); 37] = [
     (VILLAGES, 1),
     (REPORTS, 1),
     (WHARF, 1),
+    (SPOILS, 1),
     (SKILLS, 1),
 ];
 /// The place of `SITE` in `LAYOUTS`.
@@ -215,6 +218,7 @@ impl World {
             !self.villages.is_empty(),
             !self.reports.is_empty(),
             !self.contracts.books.is_empty() || self.market.as_ref().is_some_and(|m| !m.spot_rows().is_empty()),
+            self.expedition.is_some(),
             !self.learners.is_empty(),
         ];
         (SITES_FROM + 1..).zip(there).filter_map(|(entry, there)| there.then_some(entry)).collect()
@@ -254,6 +258,7 @@ impl World {
             ROUND => self.expedition.as_ref().expect("round section").write(out),
             GUESTS => self.guests.put(out),
             ALARM => self.expedition.as_ref().expect("round section").alarm.put(out),
+            SPOILS => self.expedition.as_ref().expect("round section").spoils.put(out),
             TRIPS => self.travel.as_ref().expect("trips section").write(out),
             PARCELS => self.parcels.put(out),
             MARKET => out.extend(self.market_state().expect("market section")),
@@ -297,6 +302,7 @@ impl World {
         let round = parts.remove(&(ROUND, 0));
         let trips = parts.remove(&(TRIPS, 0));
         let alarm = parts.remove(&(ALARM, 0));
+        let spoils = parts.remove(&(SPOILS, 0));
         let parcels = parts.remove(&(PARCELS, 0));
         let guests = parts.remove(&(GUESTS, 0));
         let market = parts.remove(&(MARKET, 0));
@@ -390,6 +396,13 @@ impl World {
                 return Err("alarm: it doesn't fit to the round".into());
             }
             world.expedition.as_mut().expect("checked").alarm = alarm;
+        }
+        if let Some(bytes) = spoils {
+            let spoils = read("chests", bytes, names, Wire::get)?;
+            if world.expedition.is_none() || !world.spoils_fit(&spoils) {
+                return Err("chests: they don't fit to the round".into());
+            }
+            world.expedition.as_mut().expect("checked").spoils = spoils;
         }
         if let Some(bytes) = guests {
             world.guests = read("guests", bytes, names, |r| crate::guests::Guests::read(&world, r))?;
