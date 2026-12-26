@@ -341,10 +341,10 @@ THIN = [.009, .020, .036]
 TWIGS = [1.0, 1.0, .70]
 # The triangles of a whole tree at each step, a little under the budget of docs/plan/DRAWING.md, and of those
 # what the wood may have (close by it takes what the leaves leave over).
-TREE = [99000, 9800, 1490]
+TREE = [60000, 9800, 1490]
 WOOD = [None, 3600, 420]
 # Further off a branch has no more sides than this, and fewer rings.
-WOOD_CLOSE = 46000
+WOOD_CLOSE = 24000
 SIDES = [12, 6, 4]
 TRUNKS = [48, 10, 6]
 RINGS = [1, 4, 6]
@@ -424,43 +424,62 @@ def oak(one, each=11, step=None):
     return {"Bark": bark, "Leaf": leaf, "Beard": beard(rng, at, r, one)}
 
 
+def comb(start, way, size, pairs, reach, rng):
+    """Twigs of needles seen from close by, each a row of slim teeth to both sides: the corners
+    (tooth, 3, 3), the twig of each tooth and how far out on it the tooth stands, 0 to 1. `reach`: metres of a needle."""
+    who = np.repeat(np.arange(len(size)), pairs * 2)
+    first = np.repeat(np.cumsum(pairs * 2) - pairs * 2, pairs * 2)
+    k = np.arange(len(who)) - first
+    t, sign = (k // 2) / pairs[who], np.where(k % 2, 1.0, -1.0)
+    each = size[who] / pairs[who]
+    side = unit(np.cross(UP, way))
+    roll = rng.normal(0, .35, len(size))[:, None]
+    side = (side * np.cos(roll) + np.cross(way, side) * np.sin(roll))[who]
+    each = np.minimum(each, .034 + .10 * each)                             # slim, whatever the twig is long
+    foot = start[who] + way[who] * (t * size[who])[:, None] - UP * (t ** 2 * size[who] * .14)[:, None]
+    long = np.broadcast_to(reach, len(size))[who] * (1.1 - .55 * t) * rng.uniform(.75, 1.25, len(who))
+    tip = foot + unit(way[who] * .85 + side * sign[:, None] + UP * rng.normal(.10, .16, len(who))[:, None]) * (long + each * .5)[:, None]
+    return np.stack([foot, foot + way[who] * each[:, None] - UP * (each * .1)[:, None], tip], 1), who, t
+
+
 def sprays(start, way, size, step, most):
-    """A fir's twigs from afar, each a pointed flat shape as wide as its needles: three close by, one further off.
+    """A fir's twigs from afar: combs close by, further off a pointed flat shape as wide as its needles.
     `most` triangles at most."""
+    if step == 0:
+        rng = np.random.default_rng(0)
+        pairs = np.maximum(2, size / size.mean() * (most / len(size) / 2 - .55)).astype(int)
+        pairs = np.minimum(pairs, 12)
+        p, who, t = comb(start, way, size, pairs, .125, rng)
+        normal = np.repeat(unit(UP * .8 + unit(p.mean(1) * [1, 0, 1]) * .6), 3, 0)
+        deep = np.stack([.35 + .5 * t, .4 + .5 * t, np.ones(len(p))], 1).ravel()
+        tone = np.repeat(rng.random(len(size))[who] * .8 + rng.random(len(who)) * .2, 3)
+        p = p.reshape(-1, 3)
+        return dict(p=p, n=normal, uv=np.tile([[.45, .9], [.55, .9], [.5, .1]], (len(who), 1)), i=np.arange(len(p)).reshape(-1, 3),
+                    c=np.stack([tone, deep, np.zeros(len(p)), np.full(len(p), .7)], 1))
     rng = np.random.default_rng(step)
     pick = np.sort(rng.permutation(len(size))[:int(len(size) * TWIGS[step])])
     more = TWIGS[step] ** -.45
-    long_, broad = 1.0, 1.0
-    if step:
-        # What one triangle each, or fewer twigs, would leave bare is made up: more in width than in length.
-        was = (size[pick] * more).sum() * (1 if step == 1 else .88)
-        if len(pick) > most:
-            pick = spread(start, most)
-        much = was / ((size[pick] * more).sum() * .88)
-        long_, broad = much ** .3, much ** .7
+    # What one triangle each, or fewer twigs, would leave bare is made up: more in width than in length.
+    was = (size[pick] * more).sum() * (1 if step == 1 else .88)
+    if len(pick) > most:
+        pick = spread(start, most)
+    much = was / ((size[pick] * more).sum() * .88)
+    long_, broad = much ** .3, much ** .7
     start, way, size = start[pick], way[pick], size[pick] * more * long_
     roll = rng.normal(0, .35, len(pick))[:, None]
     side = unit(np.cross(UP, way))
     side = side * np.cos(roll) + np.cross(way, side) * np.sin(roll)
-    p = []
-    for at, long, wide in ((0, .50, .100), (.28, .48, .088), (.60, .48, .070)) if step == 0 else ((0, 1.12, .125 * more * broad),):
-        foot = start + way * (at * size)[:, None]
-        tip = foot + way * (long * size)[:, None] - UP * (size * long * .14)[:, None]
-        mid = foot + (tip - foot) * (.42 if step == 0 else .12)
-        p.append(np.stack([foot, mid + side * wide, tip, mid - side * wide], 1))
-    p = np.stack(p, 1)
-    tufts = p.shape[1]
-    p = p.reshape(-1, 4, 3)
+    wide = .125 * more * broad
+    tip = start + way * (1.12 * size)[:, None] - UP * (size * 1.12 * .14)[:, None]
+    mid = start + (tip - start) * .12
+    p = np.stack([start, mid + side * wide, tip, mid - side * wide], 1)
     many = len(p)
     normal = np.repeat(unit(UP * .8 + unit(p.mean(1) * [1, 0, 1]) * .6), 4, 0)
-    tone, deep = np.repeat(rng.random(len(pick)), 4 * tufts), np.tile([.35, .7, 1.0, .7], many)
-    uv, tri = np.tile([[.5, .1], [.6, .5], [.5, .9], [.4, .5]], (many, 1)), np.array([(0, 3, 1), (3, 2, 1)])
-    p = p.reshape(-1, 3)
-    if step:
-        keep = np.arange(len(p)) % 4 > 0                  # one triangle: side, tip, side
-        p, normal, tone, deep, uv, tri = p[keep], normal[keep], tone[keep], deep[keep], uv[keep], np.array([(2, 1, 0)])
-    i = tri[None] + np.arange(many)[:, None, None] * (len(p) // many)
-    return dict(p=p, n=normal, uv=uv, i=i.reshape(-1, 3), c=np.stack([tone, deep, np.zeros(len(p)), np.full(len(p), .7)], 1))
+    tone, deep = np.repeat(rng.random(len(pick)), 4), np.tile([.35, .7, 1.0, .7], many)
+    # One triangle: side, tip, side.
+    p, normal, tone, deep = p[:, 1:].reshape(-1, 3), normal.reshape(-1, 4, 3)[:, 1:].reshape(-1, 3), tone.reshape(-1, 4)[:, 1:].ravel(), deep.reshape(-1, 4)[:, 1:].ravel()
+    uv, i = np.tile([[.6, .5], [.5, .9], [.4, .5]], (many, 1)), np.arange(many * 3).reshape(-1, 3)[:, ::-1]
+    return dict(p=p, n=normal, uv=uv, i=i, c=np.stack([tone, deep, np.zeros(len(p)), np.full(len(p), .7)], 1))
 
 
 def fir(one, step=None):

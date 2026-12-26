@@ -50,18 +50,23 @@ namespace FFGrowth
 
 	constexpr Plant Plants[] = {
 		// name            many  near  half  far   size          sunk  slope lean   meadow under heath bank water swamp bare bloom shore   drift low  high   iron stone dye tar wood
-		{"turf",           1.70f, {.55f, .32f, .13f}, .80f, 1.25f, .02f, .92f, .03f, {1, .05f, .35f, .5f, 0, .55f, 0, .75f, 0}, 7, .02f, .30f, {.75f, .95f, 1, .45f, .8f}, AsGrass},
-		{"turf_high",      .50f, {.38f, .34f, .28f}, .80f, 1.35f, .02f, .80f, .05f, {1, .03f, .5f, .9f, 0, .5f, 0, .5f, .15f}, 13, .46f, .74f, {.7f, .8f, 1, .8f, .7f}, AsGrass},
-		{"fern",           .42f, {.40f, .35f, .25f}, .80f, 1.70f, .02f, .5f, .10f, {.02f, 1, .05f, .25f, 0, 0, .05f, 0, 0}, 11, .28f, .62f, {.8f, .9f, .8f, .4f, 1.5f}, AsGrass},
+		{"turf",           2.10f, {.52f, .33f, .15f}, 1.05f, 1.70f, .02f, .92f, .03f, {1, .16f, .40f, .6f, 0, .6f, 0, .8f, 0}, 7, -.10f, .22f, {.85f, 1, 1, .6f, .95f}, AsGrass},
+		{"turf_high",      .85f, {.38f, .34f, .28f}, .95f, 1.70f, .02f, .80f, .05f, {1, .06f, .6f, 1, 0, .6f, 0, .5f, .15f}, 13, .30f, .66f, {.8f, .9f, 1, .9f, .8f}, AsGrass},
+		{"fern",           .95f, {.40f, .35f, .25f}, .80f, 1.80f, .02f, .5f, .10f, {.02f, 1, .08f, .30f, 0, 0, .05f, 0, 0}, 11, .16f, .52f, {.8f, .9f, .8f, .4f, 1.5f}, AsGrass},
 		{"nettle",         .30f, {.6f, .4f, 0}, 1.5f, 2.9f, .01f, .3f, .08f, {.35f, .15f, 0, 1, 0, .2f, 0, .1f, 0}, 9, .72f, .92f, {.6f, .8f, 1, .8f, .8f}, AsGrass},
 		{"celandine",      1.10f, {1, 0, 0}, .9f, 1.5f, .005f, .9f, .08f, {.5f, .35f, 0, .5f, 0, 0, 0, 1, 0}, 5, .60f, .86f, {.3f, .8f, 1, .1f, .9f}, AsGrass},
 		{"blossom",        1.60f, {.55f, .30f, .15f}, .8f, 1.5f, .01f, .7f, .10f, {.07f, 0, .05f, .05f, 0, 0, 0, 1, 0}, 8, .36f, .66f, {.4f, .8f, 1.3f, 0, .6f}, AsWood},
 		{"heather",        1.30f, {.45f, .32f, .23f}, .75f, 1.35f, .03f, .8f, .05f, {.01f, .03f, 1, 0, 0, 0, .12f, 0, 0}, 9, .22f, .55f, {1.2f, .8f, .6f, .5f, .7f}, AsWood},
 		{"reed",           .95f, {.34f, .33f, .33f}, .55f, 1.05f, .10f, 0, .05f, {0, 0, 0, .30f, .55f, .6f, 0, 0, 0}, 10, .48f, .74f, {.5f, .6f, .9f, 1.3f, .7f}, AsGrass},
-		{"shrub",          .020f, {.2f, .4f, .4f}, .7f, 1.5f, .04f, .2f, .05f, {.8f, .8f, .8f, .8f, 0, .3f, .25f, .6f, 0}, 17, .46f, .74f, {.6f, 1.1f, 1, .4f, 1.1f}, AsLeaf},
-		{"sapling",        .016f, {.2f, .4f, .4f}, .07f, .26f, .10f, 0, .04f, {.2f, 1, .5f, 0, 0, 0, .15f, .1f, 0}, 21, .42f, .72f, {1, .7f, .5f, .3f, 1.1f}, AsWood},
+		{"shrub",          .030f, {0, .4f, .6f}, .8f, 1.6f, .04f, .2f, .05f, {.8f, .8f, .8f, .8f, 0, .3f, .25f, .6f, 0}, 17, .40f, .70f, {.6f, 1.1f, 1, .4f, 1.1f}, AsLeaf},
+		// Bushes and young trees, simpler with distance: they close the view between the trees, stop nobody, and
+		// give way to whatever is built. Their clumps keep to the same drifts, so that open ground stays between.
+		{"sapling",        .060f, {0, 0, 1}, .55f, 1.45f, .10f, 0, .04f, {.10f, 1, .5f, 0, 0, .1f, .15f, .05f, 0}, 21, .38f, .70f, {1.2f, .7f, .5f, .4f, 1}, AsWood},
+		{"hazel",          .080f, {0, 0, 1}, .65f, 1.35f, .05f, .2f, .05f, {.32f, 1, .30f, .7f, 0, .15f, 0, .3f, 0}, 26, .48f, .74f, {.8f, 1.1f, 1.1f, .4f, 1.2f}, AsLeaf},
+		{"bramble",        .085f, {0, 0, 1}, .75f, 1.60f, .04f, .7f, .05f, {.30f, 1, .7f, .8f, 0, .3f, .15f, .2f, 0}, 15, .46f, .74f, {.9f, 1, .9f, .7f, 1.2f}, AsLeaf},
+		{"young_tree",     .024f, {0, 0, 1}, .60f, 1.30f, .05f, 0, .05f, {.16f, 1, .35f, .6f, 0, .3f, 0, .2f, 0}, 31, .45f, .72f, {.7f, 1.1f, 1.1f, .5f, 1.2f}, AsLeaf},
 		{"pebble",         1.10f, {1, 0, 0}, .04f, .13f, .16f, .5f, .4f, {.05f, .04f, .15f, .8f, 1, 0, 1, 0, .4f}, 4, .30f, .70f, {1.3f, 1.2f, .8f, .6f, .7f}, AsRock},
-		{"rock",           .075f, {.3f, .4f, .3f}, .16f, .45f, .20f, .6f, .25f, {.04f, .10f, .35f, .55f, .5f, 0, 1, .05f, .3f}, 14, .34f, .72f, {1.5f, 1.3f, .7f, .6f, .9f}, AsRock},
+		{"rock",           .11f, {.3f, .4f, .3f}, .16f, .45f, .20f, .6f, .25f, {.04f, .10f, .35f, .55f, .5f, 0, 1, .05f, .3f}, 14, .34f, .72f, {1.5f, 1.3f, .7f, .6f, .9f}, AsRock},
 		{"crag",           .010f, {0, .3f, .7f}, .9f, 2.4f, .30f, .6f, .20f, {.01f, .02f, .06f, .02f, 0, 0, 1, 0, .02f}, 24, .30f, .70f, {1.4f, 1.3f, .7f, .6f, .9f}, AsRock, 1000.f, 1.05f},
 		{"branches",       .060f, {.7f, .3f, 0}, .6f, 1.2f, -.02f, .95f, .05f, {.02f, 1, .02f, .1f, 0, .1f, 0, 0, .1f}, 8, .40f, .80f, {.8f, .8f, .8f, 1.2f, 1.2f}, AsWood},
 		{"log",            .0022f, {0, .4f, .6f}, .7f, 1.1f, .05f, .95f, .02f, {.05f, 1, .1f, .3f, 0, .5f, 0, 0, .1f}, 30, .30f, .70f, {.8f, .7f, .7f, 1.4f, 1.6f}, AsWood},
@@ -101,6 +106,10 @@ namespace FFGrowth
 		{"feathers",     .012f, {.7f, .3f, 0}, .7f, 1.3f, .0f, 1, .02f, {.7f, .8f, .4f, .6f, 0, 0, 0, .3f, .6f, .4f}, 9, .45f, .80f, {1, 1, 1, 1, 1}, AsWood, .6f, 0, FFOre::Nothing, true},
 		{"nest",         .008f, {.7f, .3f, 0}, .8f, 1.2f, .015f, .8f, .03f, {.5f, .3f, .8f, 1, 0, .3f, 0, .3f, 0, 0}, 11, .45f, .75f, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
 		{"seep",           .060f, {0, .3f, .7f}, 1.10f, 3.00f, 0, 1, 0, {}, 7, -1, 0, {1, 1, 1, 1, 1}, AsWood, .12f, 0, FFOre::Seep},
+		// Small animals of the air: a few to a shape, over flowers, by the water, and at night.
+		{"butterfly",    .010f, {1, 0, 0}, .8f, 1.2f, 0, 0, 0, {.45f, 0, .5f, .25f, 0, 0, 0, 1, 0, 0}, 15, .42f, .70f, {.7f, 1, 1.3f, .2f, 1}, AsWood, .6f, 0, FFOre::Nothing, true},
+		{"dragonfly",    .014f, {1, 0, 0}, .9f, 1.2f, 0, 0, 0, {0, 0, 0, 1, .8f, .5f, 0, 0, 0, 0}, 13, .30f, .60f, {1, 1, 1, .7f, 1}, AsWood, .6f, 0, FFOre::Nothing, true},
+		{"firefly",      .012f, {1, 0, 0}, .9f, 1.1f, 0, 0, 0, {.35f, .8f, .2f, 1, 0, .8f, 0, .7f, 0, 0}, 18, .35f, .65f, {.8f, 1, 1, .6f, 1.2f}, AsWood, .6f, 0, FFOre::Nothing, true},
 		// What a team leaves about its start. Likes: ..., trodden, used, verge (the last two only at the start).
 		// Nothing of it is higher than a step.
 		//                 name          many  near  half  far   size        sunk  slope lean  likes                                        drift low  high

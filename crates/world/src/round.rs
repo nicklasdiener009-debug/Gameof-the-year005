@@ -1,11 +1,12 @@
 //! One short-lived world. Round owns admission and settlement, Players owns bags.
-use crate::{commands::HAND_REACH_MM, guards, World};
+use crate::{commands::HAND_REACH_MM, guards, spoils::Spoils, World};
 use ff_api::{Arrival, EntityId, Event, Ground, PlayerId, Refusal, Stack, TripId};
 use ff_base::{Bad, Pos, Reader, Wire};
-use ff_content::{Content, ItemId};
+use ff_content::{Content, ItemId, Loot};
 use ff_expeditions::{Bags, Goods, Outcome, Pile, PileId, Round, Rules, Settle, Size};
 use ff_players::{Bag, Players};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// What lies at one spot: the number it is taken by, where it is, and how much of each item.
 pub type Heap = (EntityId, Pos, BTreeMap<ItemId, u32>);
@@ -17,7 +18,9 @@ const PILES: u32 = 1 << 31;
 pub(crate) struct Expedition {
     pub round: Round,
     rules: Rules,
-    pub chests: crate::abbey::Chests,
+    pub loot: Arc<Loot>,
+    /// Saved in a section of its own.
+    pub spoils: Spoils,
     /// Those that still stand.
     pub guards: guards::Guards,
     /// What they have in mind, and the danger. Saved in a section of its own.
@@ -46,14 +49,15 @@ impl Expedition {
     pub fn write(&self, out: &mut Vec<u8>) {
         self.round.write(out);
         self.stock.put(out);
-        self.chests.put(out);
+        // where the chests were before they had a section of their own
+        BTreeMap::<EntityId, Stack>::new().put(out);
         self.guards.put(out);
     }
     pub fn read(w: &World, r: &mut Reader) -> Result<Self, Bad> {
         let rules = Rules::read(&w.content).map_err(|_| Bad::Value)?;
         let round = Round::read(r)?;
         let stock: BTreeMap<ItemId, u64> = Wire::get(r)?;
-        let chests: crate::abbey::Chests = Wire::get(r)?;
+        let chests: BTreeMap<EntityId, Stack> = Wire::get(r)?;
         let guards: guards::Guards = Wire::get(r)?;
         let spot = |id: PlayerId| {
             let n = id.0.checked_sub(guards::GUARDS)?;
@@ -62,14 +66,12 @@ impl Expedition {
         if guards.iter().any(|(id, g)| spot(*id).is_none_or(|s| s.pos != g.home) || !w.map.inside(g.pos.x, g.pos.z)) {
             return Err(Bad::Value);
         }
-        if chests.iter().any(|(id, s)| {
-            id.0 == 0
-                || s.amount == 0
-                || w.content.item(s.item).is_none()
-                || w.map.blocks().spots.get(id.0 as usize - 1).is_none_or(|spot| spot.kind != "chest")
-        }) {
+        let open = chests.into_iter().map(|(id, s)| (id, vec![s])).collect();
+        let spoils = Spoils { open, ..Spoils::default() };
+        if !w.spoils_fit(&spoils) {
             return Err(Bad::Value);
         }
+        let loot = Arc::new(w.content.expedition_loot().ok_or(Bad::Value)?);
         if w.travel.is_some()
             || stock.keys().any(|i| w.content.item(*i).is_none())
             || round.inside_players().any(|id| w.players.get(id).is_none_or(|p| p.put_away))
@@ -77,10 +79,10 @@ impl Expedition {
         {
             return Err(Bad::Value);
         }
-        Ok(Self { round, rules, stock, chests, guards, alarm: Default::default() })
+        Ok(Self { round, rules, stock, loot, spoils, guards, alarm: Default::default() })
     }
     pub fn count(&self, mut add: impl FnMut(ItemId, u64, &[u64], &[u64])) {
-        for s in self.chests.values() {
+        for s in self.spoils.open.values().flatten() {
             add(s.item, s.amount.into(), &[], &[]);
         }
         for (i, n) in &self.stock {
@@ -96,6 +98,10 @@ impl Expedition {
                 }
             }
         }
+    }
+    /// Something of the place itself is there from now on.
+    pub fn found(&mut self, item: ItemId, amount: u32) {
+        *self.stock.entry(item).or_default() += u64::from(amount);
     }
     pub fn settled(&mut self, trip: TripId) {
         for (t, s) in self.round.to_settle() {
@@ -123,15 +129,12 @@ impl World {
         }
         let rules = Rules::read(&self.content).map_err(|_| Refusal::Invalid {})?;
         let round = Round::new(&rules, self.tick(), size);
-        let chests = self.stock_chests()?;
-        let mut stock = BTreeMap::new();
-        for s in chests.values() {
-            *stock.entry(s.item).or_default() += u64::from(s.amount);
-        }
+        let loot = Arc::new(self.content.expedition_loot().ok_or(Refusal::Invalid {})?);
+        let spoils = self.seal_chests(&loot)?;
         let guards = self.new_guards();
         let ids: Vec<PlayerId> = guards.keys().copied().collect();
-        let alarm = crate::danger::Alarm { chest: self.chest_worth(&chests), ..Default::default() };
-        self.expedition = Some(Expedition { round, rules, stock, chests, guards, alarm });
+        let alarm = crate::danger::Alarm { chest: self.plain_chest_worth(&loot), ..Default::default() };
+        self.expedition = Some(Expedition { round, rules, stock: BTreeMap::new(), loot, spoils, guards, alarm });
         ids.into_iter().for_each(|id| self.arm_guard(id));
         Ok(())
     }
@@ -300,13 +303,15 @@ impl World {
 
     /// It lies there for the rest of the round, unless hunters are sent: see `danger.rs`.
     fn guard_falls(&mut self, id: PlayerId) {
-        let left = self.captain_leaves(id);
+        let left = self.guard_leaves(id);
         let Some(e) = &mut self.expedition else { return };
         let Some(guard) = e.guards.remove(&id) else { return };
         e.alarm.minds.remove(&id);
-        if let Some(s) = left.filter(|_| e.alarm.paid.insert(id)) {
-            e.round.leave(s.item, s.amount, guard.pos);
-            *e.stock.entry(s.item).or_default() += u64::from(s.amount);
+        if e.alarm.paid.insert(id) {
+            for s in left {
+                e.round.leave(s.item, s.amount, guard.pos);
+                e.found(s.item, s.amount);
+            }
         }
         self.fights.forget(id);
         self.fights.gear.remove(&id);

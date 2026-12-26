@@ -293,6 +293,21 @@ class StandIns(unittest.TestCase):
             volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6
         self.assertAlmostEqual(volume, 6 + 3 * 12 * 0.25 * math.sin(math.tau / 24), 6)
 
+    def test_what_is_round_is_lit_as_round(self):
+        for shape in ("lump", "bar", "gear", "log", "roll", "barrel", "sack", "box"):
+            for level in range(4):
+                for m in standin.good(shape, level).out.values():
+                    for i in range(0, len(m["index"]), 3):
+                        a, b, c = (m["at"][k] for k in m["index"][i:i + 3])
+                        u, v = ([q[k] - a[k] for k in range(3)] for q in (b, c))
+                        face = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+                        for k in m["index"][i:i + 3]:
+                            self.assertAlmostEqual(math.hypot(*m["normal"][k]), 1, 5)
+                            self.assertGreater(sum(x * y for x, y in zip(face, m["normal"][k])), 0, (shape, level))
+        p = standin.Piece()
+        p.rod("oak", (0, 0, 0), (0, 1, 0), 0.5, 8)
+        self.assertEqual(len({tuple(round(x, 4) for x in n) for n in p.out["plain_oak"]["normal"]}), 8 + 2)
+
     def test_the_world_has_their_surfaces(self):
         sys.path.insert(0, str(Path(__file__).parents[2] / "assets/style"))
         import unreal_style
