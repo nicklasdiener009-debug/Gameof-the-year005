@@ -1,9 +1,9 @@
-# Handover: people and animals (2026-12-25)
+# Handover: people and animals (2026-12-26)
 
 Bodies, own arms, fighters with weapon, armour and team cloth, villagers and animals are in `unreal/Source/FFPeople` and
 `unreal/Make/people.py`. The pack `people-1` (shared folder `packs/people-1/`) holds all models. The scripts that make armour
 and weapons are in `characters/person/src/gear/`, those for animals in `characters/person/src/beasts/` (`beasts.py` makes
-the models, `look.py` pictures of them). After changing the pack run `builds/art/publish.py`.
+the models and with `--bones` the test's `beasts.txt`; `flesh.py` holds legs, eyes and locks; `look.py` pictures of them). After changing the pack run `builds/art/publish.py`.
 
 Animals: `FFBeast` moves the bones (walk, trot, gallop, hop, graze, look up, fall), `FFAnimals` decides which animal does
 what, in the wild and in the yards. `beasts.txt` in `unreal/Make/people_test/` holds the bones of the models for the test;

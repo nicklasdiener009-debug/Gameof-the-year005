@@ -91,3 +91,8 @@ way at once, which keeps them the same for everybody; the picture lets them walk
 rounds and lies down: a sheep on its knees first, a goose straight down, a dog sits, then lies and lays its head down. A dog
 that lies sits up when somebody comes near. `FFBeast::Seen::Rest` is 0 on its feet, 0.5 halfway and 1 down; `LiesOf` holds
 the two poses of each kind, and getting up is the same way back. Up again, sheep and dogs shake themselves.
+
+2026-12-26: Animals are sculpted, not haired. Measured on photographs (trunk, neck, legs, head), then drawn in few clean
+forms in the style of the rest of the game: long hair is carved locks, wool is round knots, colours lie in broad zones on the
+points. Strips with hair pictures were tried and dropped: neither real nor ours. One model has 17,000 to 51,000 triangles close
+by; Unreal makes three simpler ones of it for afar.
