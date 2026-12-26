@@ -4,14 +4,12 @@
 #include "Engine/StaticMesh.h"
 #include "GameFramework/Actor.h"
 
-/// Further off, in cm, nobody sees the wind.
-static constexpr int32 Windless = 9000;
-
 static TAutoConsoleVariable<float> CVarPlants(TEXT("ff.Land.Plants"), 1.f, TEXT("Share of grass and small plants that is put up, 0 to 1."), ECVF_Scalability);
 static TAutoConsoleVariable<float> CVarReach(TEXT("ff.Land.Reach"), 1.f, TEXT("How far small plants are drawn, 1 as made."), ECVF_Scalability);
 static TAutoConsoleVariable<int32> CVarPlantShadows(TEXT("ff.Land.PlantShadows"), 1, TEXT("0: ferns, reeds and other small plants throw no shadow."), ECVF_Scalability);
 static TAutoConsoleVariable<int32> CVarSimpleShades(TEXT("ff.Land.SimpleShades"), 0, TEXT("1: trees throw the shadow of a simpler shape."), ECVF_Scalability);
 static TAutoConsoleVariable<int32> CVarClutter(TEXT("ff.Land.Clutter"), 1, TEXT("0: no straw, mushrooms, daisies, camps and the like."), ECVF_Scalability);
+static TAutoConsoleVariable<float> CVarWind(TEXT("ff.Land.Wind"), 1.f, TEXT("How far off grass and leaves are seen to move in the wind, 1 as made; 0: nothing moves."), ECVF_Scalability);
 static TAutoConsoleVariable<int32> CVarPlainWater(TEXT("ff.Land.PlainWater"), 0, TEXT("1: water that can't be looked into."), ECVF_Scalability);
 
 FFFSpare FFFSpare::Now()
@@ -22,6 +20,7 @@ FFFSpare FFFSpare::Now()
 	Out.Shadows = CVarPlantShadows.GetValueOnGameThread() != 0;
 	Out.SimpleShades = CVarSimpleShades.GetValueOnGameThread() != 0;
 	Out.PlainWater = CVarPlainWater.GetValueOnGameThread() != 0;
+	Out.Wind = FMath::Clamp(CVarWind.GetValueOnGameThread(), 0.f, 2.f);
 	Out.Clutter = CVarClutter.GetValueOnGameThread() != 0;
 	return Out;
 }
@@ -93,7 +92,11 @@ UInstancedStaticMeshComponent* FFFCopies::Add(AActor* Owner, UStaticMesh* Shape,
 	{
 		Copies->ComponentTags.Add(OnlyShade ? Shaded : Seen);
 	}
-	Copies->SetWorldPositionOffsetDisableDistance(Windless);
+	// Whatever stands still is drawn the cheaper way. The kept shadows are not drawn anew for a few cm of wind.
+	const bool Swaying = Sway > 0.f && !OnlyShade;
+	Copies->SetEvaluateWorldPositionOffset(Swaying);
+	Copies->SetWorldPositionOffsetDisableDistance(Swaying ? FMath::Max(1, FMath::RoundToInt32(Sway)) : 0);
+	Copies->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid;
 	Copies->SetNumCustomDataFloats(3);
 	if (Reach > 0.f)
 	{

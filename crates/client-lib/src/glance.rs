@@ -3,6 +3,7 @@
 
 use crate::real::{metres, standing};
 use ff_api::{BuildKind, EntityId};
+use ff_base::Pos;
 use ff_client_core::{Beginning, Client, MachineState, Shape, Traces, Why};
 use ff_content::{ItemId, MachineKind, TransportKind};
 use serde_json::{json, Value};
@@ -31,15 +32,40 @@ fn id_of(client: &Client, entity: EntityId) -> Option<(&'static str, String)> {
     })
 }
 
-/// Its name, and how far off in which direction from the player.
+/// Its name, and how far off in which direction from the player. Null for walls and what else is a structure.
 pub fn place(client: &Client, entity: EntityId) -> Value {
-    let Some((kind, id)) = id_of(client, entity) else { return Value::Null };
+    id_of(client, entity).map_or(Value::Null, |named| placed(client, entity, named))
+}
+
+/// Like [`place`], also for structures: what the news are about is mostly a wall or a trap.
+pub fn place_of_any(client: &Client, entity: EntityId) -> Value {
+    let structure = || match client.building().get(entity)?.shape {
+        Shape::Block { kind: BuildKind::Structure { id }, .. } => {
+            Some(("structure", client.content().structure(id)?.id.clone()))
+        }
+        _ => None,
+    };
+    let named = id_of(client, entity).or_else(structure);
+    named.map_or(Value::Null, |named| placed(client, entity, named))
+}
+
+/// How far off in which direction from the player this place is.
+pub fn place_at(client: &Client, at: Pos) -> Value {
+    let (m, eighth) = way_to(client, metres(at.x), metres(at.z));
+    json!({"m": m, "eighth": eighth})
+}
+
+fn way_to(client: &Client, x: f64, z: f64) -> (f64, u8) {
+    let feet = client.me().feet;
+    let (east, north) = (x - feet[0] / FEET, z - feet[2] / FEET);
+    let eighth = (east.atan2(north) / std::f64::consts::FRAC_PI_4).round().rem_euclid(8.0);
+    (east.hypot(north), eighth as u8)
+}
+
+fn placed(client: &Client, entity: EntityId, (kind, id): (&'static str, String)) -> Value {
     let there = client.building().solid(entity).map(|b| {
-        let feet = client.me().feet;
         let middle = |a: i32, b: i32| (metres(a) + metres(b)) / 2.0;
-        let (east, north) = (middle(b.low.x, b.high.x) - feet[0] / FEET, middle(b.low.z, b.high.z) - feet[2] / FEET);
-        let eighth = (east.atan2(north) / std::f64::consts::FRAC_PI_4).round().rem_euclid(8.0);
-        (east.hypot(north), eighth as u8)
+        way_to(client, middle(b.low.x, b.high.x), middle(b.low.z, b.high.z))
     });
     json!({"entity": entity.0, "kind": kind, "id": id, "m": there.map(|t| t.0), "eighth": there.map(|t| t.1)})
 }

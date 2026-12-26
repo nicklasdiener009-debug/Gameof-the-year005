@@ -4,7 +4,7 @@
 
 use ff_api::*;
 use ff_content::*;
-use ff_factory::{Aid, Flows, Power, State, View};
+use ff_factory::{Aid, BedView, Flows, Line, Power, State, View};
 use std::collections::{BTreeMap, BTreeSet};
 
 type Bag = BTreeMap<ItemId, u32>;
@@ -49,6 +49,8 @@ struct Node {
     guild: Option<Guild>,
     extras: u32,
     aid: Aid,
+    bed: Bed,
+    beside: BTreeSet<EntityId>,
     feeds: Vec<Feed>,
     /// Runs since the by-products last came out even, ticks of warmth, and the work of this run.
     trays: u32,
@@ -90,6 +92,16 @@ struct Node {
 }
 
 type Bags = BTreeMap<PortRef, u32>;
+
+/// The ground of a bed counted from 500, what is still to be added, and of each crop how much it bears and endures.
+#[derive(Clone, Default)]
+struct Bed {
+    soil: [i32; 3],
+    owed: [i32; 3],
+    bees: bool,
+    grown: BTreeSet<ItemId>,
+    lines: BTreeMap<ItemId, (i32, i32)>,
+}
 
 struct Tree {
     main: Vec<PortRef>,
@@ -516,14 +528,102 @@ impl Slow {
             power = (power * part.power_pct).div_ceil(100);
         }
         if m.id == "seed_field" {
-            if let Some(r) = n.recipe.and_then(|id| self.content.recipe(id)) {
-                let crop = &self.content.item(r.outputs[0].0).unwrap().id;
-                let key = format!("grow_{crop}_{}_pct", self.content.season(self.now).id());
-                let pct = self.content.balance.get(&key).copied().unwrap_or(100) as u32;
-                speed = (speed * pct).div_ceil(100);
-            }
+            speed = (speed * self.grows(n)).div_ceil(100);
         }
         (speed, power)
+    }
+
+    fn number(&self, name: &str) -> i32 {
+        self.content.balance.get(name).copied().unwrap_or(0) as i32
+    }
+    fn is_bed(&self, n: &Node) -> bool {
+        self.machine(n).is_some_and(|m| m.id == "seed_field")
+    }
+    /// The crop of a recipe, what it does to the three strengths, and how it likes the season.
+    fn crop(&self, recipe: Option<RecipeId>, now: u64) -> Option<(ItemId, [i32; 3], i32)> {
+        let item = self.content.recipe(recipe?)?.outputs[0].0;
+        let id = &self.content.item(item)?.id;
+        let likes = self.number(&format!("grow_{id}_{}_pct", self.content.season(now).id()));
+        let does = ["leaf", "root", "bloom"].map(|s| self.number(&format!("soil_{id}_{s}")));
+        (likes > 0).then_some((item, does, likes))
+    }
+    fn grows(&self, n: &Node) -> u32 {
+        let up = |a: i32, b: i32| (a * b + 99) / 100;
+        let Some((crop, does, mut likes)) = self.crop(n.recipe, self.now) else { return 100 };
+        let (bears, endures) = n.bed.lines.get(&crop).copied().unwrap_or_default();
+        if likes < 100 {
+            likes += (100 - likes) * endures * 2 / 100;
+        }
+        let (poor, rich) = (self.number("field_poor_pct"), self.number("field_rich_pct"));
+        let drawn = does.iter().position(|d| *d < 0).unwrap();
+        likes = up(likes, poor + (rich - poor) * (500 + n.bed.soil[drawn]) / 1000);
+        up(likes, 100 + bears) as u32
+    }
+    fn harvested(&mut self, n: &mut Node) {
+        let r = self.content.recipe(n.recipe.unwrap()).unwrap().clone();
+        let mut add = [0; 3];
+        if self.is_bed(n) {
+            let Some((crop, does, _)) = self.crop(n.recipe, self.now) else { return };
+            let compost = self.content.find_item("compost");
+            let compost: u32 = r.inputs.iter().filter(|a| Some(a.0) == compost).map(|a| a.1).sum();
+            for (i, d) in does.iter().enumerate() {
+                add[i] = d + compost as i32 * self.number("field_compost");
+            }
+            n.bed.grown.insert(crop);
+            (0..3).for_each(|i| n.bed.owed[i] += add[i]);
+        } else if self.machine(n).is_some_and(|m| m.id == "stock_pen") {
+            let id = self.content.item(r.outputs[0].0).unwrap().id.clone();
+            let (dung, bees) = (self.number(&format!("dung_{id}")), self.number(&format!("bees_{id}")) > 0);
+            for other in &n.beside {
+                let bed = &mut self.nodes.get_mut(other).unwrap().bed;
+                bed.owed.iter_mut().for_each(|o| *o += dung);
+                bed.bees |= bees;
+            }
+        }
+    }
+    /// All beds at once, each from what it and those beside it were.
+    fn field_day(&mut self) {
+        let old = self.nodes.clone();
+        let is = |bed: &Bed, i: usize| (bed.soil[i] + bed.owed[i]).clamp(-500, 500);
+        for (e, n) in &old {
+            if !self.is_bed(n) {
+                continue;
+            }
+            let beds: Vec<&Bed> = n.beside.iter().map(|b| &old[b]).filter(|b| self.is_bed(b)).map(|b| &b.bed).collect();
+            let mut new = Bed { lines: n.bed.lines.clone(), ..Bed::default() };
+            for i in 0..3 {
+                let was = is(&n.bed, i);
+                let mixed: i32 = beds.iter().map(|b| (is(b, i) - was) / 10).sum();
+                new.soil[i] = (was + mixed - was / if n.bed.grown.is_empty() { 10 } else { 20 }).clamp(-500, 500);
+            }
+            for crop in &n.bed.grown {
+                let recipe = (0..self.content.recipes.len() as u16).map(RecipeId);
+                let does = recipe.filter_map(|r| self.crop(Some(r), self.now - 1)).find(|c| c.0 == *crop);
+                let (_, does, likes) = does.unwrap();
+                let soil = n.bed.soil[does.iter().position(|d| *d < 0).unwrap()];
+                let had = n.bed.lines.get(crop).copied().unwrap_or_default();
+                let step = if n.bed.bees { 2 } else { 1 };
+                let mut line = had;
+                let learn = |(a, b): (i32, i32)| {
+                    let a = (a + step).min(30);
+                    (a, b.min(30 - a))
+                };
+                let turned = |(a, b): (i32, i32)| (b, a);
+                if soil <= -150 || likes < 70 {
+                    line = turned(learn(turned(line)));
+                } else if soil >= 150 {
+                    line = learn(line);
+                }
+                let best = beds.iter().filter_map(|b| b.lines.get(crop)).max_by_key(|l| (l.0 + l.1, l.0));
+                if let Some(best) = best.filter(|b| b.0 + b.1 > had.0 + had.1) {
+                    line = if best.0 >= best.1 { learn(line) } else { turned(learn(turned(line))) };
+                }
+                if line != (0, 0) {
+                    new.lines.insert(*crop, line);
+                }
+            }
+            self.nodes.get_mut(e).unwrap().bed = new;
+        }
     }
 
     /// The parts that don't sleep.
@@ -649,6 +749,10 @@ impl Slow {
     pub fn tick(&mut self) {
         self.reweigh_touched();
         self.now += 1;
+        let day = self.number("field_day_seconds") as u64 * 20;
+        if day > 0 && self.now.is_multiple_of(day) {
+            self.field_day();
+        }
         for e in self.nodes.keys().copied().collect::<Vec<_>>() {
             if let Some((.., most)) = self.store(&self.nodes[&e]) {
                 let n = self.nodes.get_mut(&e).unwrap();
@@ -1356,6 +1460,9 @@ impl Slow {
                         *if n.deposit.is_some() { &mut f.extracted } else { &mut f.made } += u64::from(made);
                     }
                     n.blocked = false;
+                    if n.recipe.is_some() {
+                        self.harvested(n);
+                    }
                 }
                 let ready = n.on && (watts == 0 || n.net.is_some());
                 if ready && !n.blocked && n.left.is_none() && inputs.iter().all(|(i, per)| count(&n.input, *i) >= *per)
@@ -1839,6 +1946,24 @@ impl Slow {
                 let ready: u32 = ready.map(|f| self.stack(*item).saturating_sub(f.have)).sum();
                 (1..=limit.saturating_sub(count(&n.input, *item)) + ready).contains(amount)
             }
+            SiteChange::Beside { entity, others } => {
+                let field = |e: &EntityId| {
+                    let n = self.nodes.get(e).filter(|n| self.machine(n).is_some())?;
+                    (self.is_bed(n) || self.machine(n).unwrap().id == "stock_pen").then_some(n)
+                };
+                let Some(own) = field(entity) else { return false };
+                let distinct: BTreeSet<_> = others.iter().collect();
+                !others.is_empty()
+                    && distinct.len() == others.len()
+                    && own.beside.len() + others.len() <= 8
+                    && others.iter().all(|o| {
+                        o != entity
+                            && !own.beside.contains(o)
+                            && field(o).is_some_and(|n| {
+                                n.beside.len() < 8 && n.team == own.team && (self.is_bed(n) || self.is_bed(own))
+                            })
+                    })
+            }
             SiteChange::Pour { entity, item, litres, out } => {
                 let Some(n) = self.nodes.get(entity).filter(|n| self.is_tank(n)) else { return false };
                 let m = self.machine(n).unwrap();
@@ -1904,6 +2029,8 @@ impl Slow {
                         guild: n.guild,
                         extras: n.extras,
                         aid: n.aid,
+                        bed: n.bed,
+                        beside: n.beside,
                         feeds: n.feeds,
                         trays: n.trays,
                         heat: n.heat,
@@ -2010,6 +2137,7 @@ impl Slow {
                 out = self.empty(entity);
                 self.pipes.remove(&entity);
                 self.nodes.remove(&entity);
+                self.nodes.values_mut().for_each(|n| _ = n.beside.remove(&entity));
                 self.belts.remove(&entity);
                 if let Some((a, b)) = self.shafts.remove(&entity) {
                     self.touched.extend([a.entity, b.entity]);
@@ -2204,6 +2332,12 @@ impl Slow {
                 self.nodes.insert(entity, n);
                 self.flow(item).put += u64::from(amount);
             }
+            SiteChange::Beside { entity, others } => {
+                for other in others {
+                    self.nodes.get_mut(&entity).unwrap().beside.insert(other);
+                    self.nodes.get_mut(&other).unwrap().beside.insert(entity);
+                }
+            }
             SiteChange::Pour { entity, item, litres, out } => {
                 let tank = &mut self.nodes.get_mut(&entity).unwrap().input;
                 if out {
@@ -2294,6 +2428,21 @@ impl Slow {
         };
         Some(View {
             pattern: vec![],
+            bed: self.is_bed(n).then(|| {
+                let crop = self.crop(n.recipe, self.now);
+                let place = |up: bool| crop?.1.iter().position(|d| if up { *d > 0 } else { *d < 0 }).map(|i| i as u8);
+                let line = crop.and_then(|c| n.bed.lines.get(&c.0)).copied().unwrap_or_default();
+                let beds = n.beside.iter().filter(|b| self.is_bed(&self.nodes[b])).count();
+                BedView {
+                    soil: n.bed.soil.map(|s| (s + 500) as u16),
+                    pace: self.grows(n),
+                    draws: place(false),
+                    gives: place(true),
+                    line: Line { bounty: line.0 as u8, hardy: line.1 as u8 },
+                    beds: beds as u8,
+                    pens: (n.beside.len() - beds) as u8,
+                }
+            }),
             warm_pct: self.machine(n).and_then(|m| m.warms).map(|w| (n.heat * 100 / w.ticks) as u8),
             hungry: self.hungry(n),
             tier: n.tier as u8,

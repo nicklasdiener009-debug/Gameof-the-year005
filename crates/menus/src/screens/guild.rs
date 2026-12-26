@@ -109,23 +109,15 @@ impl Guild {
             if !machines.is_empty() {
                 ui.add_space(4.0);
                 kit.text(ui, kit.say("guild.machines"), SMALL, HEAD, Weight::Bold);
-                let names: Vec<String> = machines.iter().map(|m| kit.words.name("machine", text_of(m))).collect();
-                kit.text(ui, names.join(", "), SMALL, TEXT, Weight::Regular);
+                // Pictures rather than a list of names; each says its name when pointed at.
+                pictures(ui, kit, "machine", machines);
             }
             let hand = list(&guild["hand"]);
             if !hand.is_empty() {
                 ui.add_space(4.0);
                 let n = kit.words.number(gain("hand_speed_pct"), 0);
                 kit.text(ui, kit.words.with("guild.hand", &[("n", &n)]), SMALL, HEAD, Weight::Bold);
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing = Vec2::splat(4.0);
-                    for item in hand {
-                        let item = text_of(item);
-                        let (place, response) = ui.allocate_exact_size(Vec2::splat(34.0), egui::Sense::hover());
-                        kit.draw_icon(ui.painter(), &format!("item.{item}"), place, Color32::WHITE);
-                        kit.tip(response, &kit.words.name("item", item));
-                    }
-                });
+                pictures(ui, kit, "item", hand);
             }
         });
 
@@ -155,4 +147,16 @@ impl Guild {
         self.asked.clear();
         Some(json!({"do": "choose_guild", "guild": id}))
     }
+}
+
+fn pictures(ui: &mut Ui, kit: &Kit, kind: &str, ids: &[Value]) {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = Vec2::splat(4.0);
+        for id in ids {
+            let id = text_of(id);
+            let (place, response) = ui.allocate_exact_size(Vec2::splat(36.0), egui::Sense::hover());
+            kit.draw_icon(ui.painter(), &format!("{kind}.{id}"), place, Color32::WHITE);
+            kit.tip(response, &kit.words.name(kind, id));
+        }
+    });
 }

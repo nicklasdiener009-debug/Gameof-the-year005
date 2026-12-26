@@ -649,3 +649,102 @@ fn split_belts_equal_the_slow_reference() {
     }
     assert!(split > 50 && full > 10, "{split} {full}");
 }
+
+/// Beds and pens side by side through many field days and all seasons, with new crops, harvests taken out, some torn
+/// down and saves read in between.
+#[test]
+fn beds_equal_the_slow_reference() {
+    let mut c = content();
+    c.balance.insert("field_day_seconds".into(), 45);
+    c.balance.insert("season_minutes".into(), 5);
+    let kinds = ["seed_field", "stock_pen"].map(|k| c.find_machine(k).unwrap());
+    // Without water and drive, which other tests are for.
+    let water = c.find_item("water").unwrap();
+    for r in &mut c.recipes {
+        r.inputs.retain(|i| i.0 != water);
+        r.ticks = r.ticks.div_ceil(4);
+    }
+    kinds.iter().for_each(|k| c.machines[usize::from(k.0)].power_w = 0);
+    let recipes: Vec<Vec<RecipeId>> = kinds
+        .iter()
+        .map(|k| {
+            (0..c.recipes.len() as u16).map(RecipeId).filter(|r| c.recipe(*r).unwrap().machines.contains(k)).collect()
+        })
+        .collect();
+    let compost = c.find_item("compost").unwrap();
+    let (mut soils, mut learnt) = ([1000, 0], ff_factory::Line::default());
+    for seed in 0..6 {
+        let mut rng = Rng::new(seed, "beds");
+        // Every other time without compost, which would keep the ground from ever getting poor.
+        let sown: Vec<Vec<RecipeId>> = recipes
+            .iter()
+            .map(|list| {
+                let bare =
+                    |r: &&RecipeId| seed % 2 == 0 || c.recipe(**r).unwrap().inputs.iter().all(|i| i.0 != compost);
+                list.iter().filter(bare).copied().collect()
+            })
+            .collect();
+        let (mut f, mut s) = (Factory::new(&c, 1), Slow::new(&c));
+        let team = TeamId(0);
+        let mut standing: Vec<(EntityId, usize)> = vec![];
+        let mut next = 0;
+        for tick in 0..30_000u32 {
+            if standing.len() < 7 && tick % 50 == 0 {
+                next += 1;
+                let (entity, kind) = (EntityId(next), usize::from(rng.below(4) == 0));
+                let add = SiteChange::AddMachine { entity, kind: kinds[kind], deposit: None, team };
+                change_both(&mut f, &mut s, &c, &add, "beds").unwrap();
+                standing.push((entity, kind));
+            }
+            if tick % 15 == 0 {
+                let [(entity, kind), (other, _)] = [0; 2].map(|_| standing[rng.below(standing.len() as u64) as usize]);
+                let change = match rng.below(1200) {
+                    0 => {
+                        standing.retain(|t| t.0 != entity);
+                        SiteChange::Remove { entity }
+                    }
+                    1..=60 => SiteChange::Beside { entity, others: vec![other] },
+                    61..=90 => {
+                        // Mostly the crop it is used to.
+                        let list = &sown[kind];
+                        let at =
+                            if rng.below(3) == 0 { rng.below(list.len() as u64) } else { u64::from(entity.0) + seed };
+                        SiteChange::SetRecipe { entity, recipe: Some(list[at as usize % list.len()]) }
+                    }
+                    n => match (n % 2, f.view(&c, entity).unwrap()) {
+                        (0, v) if !v.inside.is_empty() => {
+                            let i = v.inside[rng.below(v.inside.len() as u64) as usize];
+                            SiteChange::Take { entity, item: i.item, amount: i.amount }
+                        }
+                        (_, v) => {
+                            let Some(r) = v.recipe else { continue };
+                            let inputs = &c.recipe(r).unwrap().inputs;
+                            let (item, per) = inputs[rng.below(inputs.len() as u64) as usize];
+                            SiteChange::Put { entity, item, amount: 8 * per }
+                        }
+                    },
+                };
+                change_both(&mut f, &mut s, &c, &change, &format!("seed {seed} tick {tick}"));
+            }
+            if tick % 7000 == 6999 {
+                let saved = bytes(&f, 0);
+                f = Factory::new(&c, 1);
+                f.read_site(&c, SiteId(0), &mut Reader::new(&saved)).unwrap();
+                assert_eq!(bytes(&f, 0), saved);
+            }
+            f.tick(&c);
+            s.tick();
+            for (e, _) in &standing {
+                let view = f.view(&c, *e);
+                assert_eq!(view, s.view(*e), "seed {seed}, {e:?} at tick {tick}");
+                if let Some(bed) = view.unwrap().bed {
+                    let (low, high) = (*bed.soil.iter().min().unwrap(), *bed.soil.iter().max().unwrap());
+                    soils = [soils[0].min(low), soils[1].max(high)];
+                    learnt.bounty = learnt.bounty.max(bed.line.bounty);
+                    learnt.hardy = learnt.hardy.max(bed.line.hardy);
+                }
+            }
+        }
+    }
+    assert!(soils[0] < 350 && soils[1] > 700 && learnt.bounty > 3 && learnt.hardy > 3, "{soils:?} {learnt:?}");
+}

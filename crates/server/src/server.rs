@@ -15,6 +15,7 @@ use crate::hours;
 use crate::owner::Owner;
 use crate::place::{Place, ROOM_FOR_PARTS};
 use crate::rounds::Rounds;
+pub(crate) use crate::say::say;
 use crate::talk::Talk;
 use ff_api::{Axis, PlayerCommand, PlayerId, ServerCommand, TeamId};
 use ff_base::{StateHash, STEPS_PER_SECOND, STEPS_PER_TICK};
@@ -27,7 +28,6 @@ use ff_protocol::{
 use ff_save::{Head, Recovery, State, Store};
 use ff_terrain::Map;
 use std::collections::{BTreeMap, VecDeque};
-use std::io::Write;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
@@ -82,6 +82,9 @@ pub struct Options {
     /// `ADDRESS#FINGERPRINT` of the lobby, which finds raids with other worlds and keeps
     /// the ledger of the trips there. Without one, the teams here raid each other.
     pub lobby: Option<String>,
+    /// Each `host:port` where players find this server from outside: for raiders of other worlds, and
+    /// for the lists of its own players. Empty: only at `listen`.
+    pub found_at: Vec<String>,
     /// The time since 1970. Tests bring their own.
     pub clock: fn() -> Duration,
     pub limits: Limits,
@@ -108,6 +111,7 @@ impl Default for Options {
             shut: false,
             round_maps: vec![],
             lobby: None,
+            found_at: vec![],
             clock: hours::clock,
             limits: Limits::server(),
         }
@@ -196,15 +200,14 @@ pub struct Server {
     pub last_flush: Duration,
 }
 
-/// For the person who runs the server. Never a token, never a message as a whole.
-pub(crate) fn say(text: &str) {
-    // Whoever reads along may be gone. The world goes on.
-    let _ = writeln!(std::io::stderr(), "{text}");
-}
-
 impl Server {
     /// Opens the world in `folder`: recovers it from save and log, or makes a new one.
     pub fn open(folder: &Path, content: Arc<Content>, map: Arc<Map>, options: Options) -> Result<Self, String> {
+        if options.found_at.len() > ff_protocol::MOST_PLACES
+            || !options.found_at.iter().all(|p| ff_protocol::is_place(p))
+        {
+            return Err("the places where this server is found are not up to 8 HOST:PORT".into());
+        }
         let make = |_: Head, sections| Game::from_sections(content.clone(), map.clone(), sections);
         let how = Recovery {
             accept_other_build: options.accept_other_build,
@@ -262,8 +265,8 @@ impl Server {
             fingerprint: identity.fingerprint(),
             shut: options.shut,
             leaves_at: None,
-            places: vec![],
-            way: 0,
+            places: options.found_at.clone(),
+            way: options.found_at.len().min(1) as u64,
             options,
             breakdowns: (0, 0),
             bytes_out: 0,
@@ -302,6 +305,7 @@ impl Server {
         self.step_ahead()?;
         let start = Instant::now();
         while !self.rest(Duration::from_secs(1))? {}
+        self.rounds.wait()?;
         self.last_flush = start.elapsed();
         Ok(())
     }
@@ -336,6 +340,9 @@ impl Server {
     /// time until the next one.
     pub fn step_ahead(&mut self) -> Result<(), String> {
         self.rest(Duration::ZERO)?;
+        for place in std::iter::once(&mut self.home).chain(self.rounds.places.values_mut()) {
+            place.safe = place.store.flushed_up_to();
+        }
         for (id, event) in self.listener.poll() {
             match event {
                 Event::Connected => {
@@ -380,6 +387,7 @@ impl Server {
             self.let_in_the_waiting()?;
             self.serve_owner()?;
             self.tell_way_in();
+            self.forget_noted();
         }
         Ok(())
     }
@@ -577,12 +585,24 @@ impl Server {
     /// From now on every flush of the worlds that are open takes this much longer. For tests.
     pub fn slow_disk(&mut self, by: Duration) {
         self.home.store.slow_down(by);
-        self.rounds.places.values_mut().for_each(|p| p.store.slow_down(by));
+        self.rounds.slow_down(by, true);
+    }
+
+    /// The same, but the disks of the ledger stay fast. For tests.
+    pub fn slow_worlds(&mut self, by: Duration) {
+        self.home.store.slow_down(by);
+        self.rounds.slow_down(by, false);
     }
 
     /// Ends a connection and says why.
     pub(crate) fn part(&mut self, id: ConnectionId, reason: &str, again: bool, end: End) {
-        self.send(id, &ServerMessage::Bye { reason: reason.into(), again, end });
+        self.part_after(id, reason, again, end, None);
+    }
+
+    /// The same, once that step of the home world is on disk.
+    pub(crate) fn part_after(&mut self, id: ConnectionId, reason: &str, again: bool, end: End, step: Option<u64>) {
+        let bye = ServerMessage::Bye { reason: reason.into(), again, end };
+        self.tell(id, &bye, step.map(|step| (None, step)));
         match self.held.get(&id).and_then(|list| list.back()).map(|h| (h.at, h.step)) {
             Some((at, step)) => self.hold(id, Held { at, step, bytes: None }),
             None => self.listener.disconnect(id),
@@ -913,6 +933,7 @@ impl Server {
     /// Stops in good order: everybody leaves, a last save is written, and the log is closed.
     pub fn stop(mut self) -> Result<(), String> {
         while !self.rest(Duration::from_secs(1))? {}
+        self.rounds.finish()?;
         let all: Vec<ConnectionId> = self.clients.keys().copied().collect();
         for id in all {
             if matches!(self.clients.get(&id), Some(Client::New { .. })) {
