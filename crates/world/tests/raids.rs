@@ -1611,7 +1611,10 @@ mod here {
 
     /// Ada's fed kennel north of her start, and Eve on her land, not yet near it.
     fn with_hounds(more: &[(&str, i64)]) -> (Game, Vec<PlayerId>, EntityId, Pos) {
-        let (mut g, all) = at_war_with(&[("Eve", 1)], |c| {
+        with_hounds_and(&[("Eve", 1)], more)
+    }
+    fn with_hounds_and(names: &[(&str, u16)], more: &[(&str, i64)]) -> (Game, Vec<PlayerId>, EntityId, Pos) {
+        let (mut g, all) = at_war_with(names, |c| {
             for (id, value) in more {
                 assert!(c.balance.insert((*id).into(), *value).is_some(), "{id} is not in the balance files");
             }
@@ -1712,7 +1715,7 @@ mod here {
             let (x, z) = (i64::from(h.x - at.x), i64::from(h.z - at.z));
             Some(PlayerCommand::Fight {
                 seen: g.w.step() + 1,
-                yaw: if step / 90 % 2 == 0 { -70_000 } else { 70_000 },
+                yaw: if (step / 90).is_multiple_of(2) { -70_000 } else { 70_000 },
                 pitch: 30_000,
                 turn: ff_combat::Field::looks(ff_combat::maths::atan2(-x, z)),
                 reach: 0,
@@ -1765,6 +1768,37 @@ mod here {
         seconds(&mut g, 15);
         assert_eq!(g.w.hounds().all().count(), 0, "asleep");
         g.assert_balanced();
+    }
+
+    #[test]
+    fn hounds_leave_one_they_have_held_enough_for_another() {
+        // The longest rests and the largest pack are saved and loaded, too.
+        let slow = [("hound_rest_seconds", 50), ("hound_pack", 6)];
+        let (mut g, all, ..) = with_hounds(&slow);
+        let a = home(&g, 0);
+        go(&mut g, all[1], a.x - 6000, a.z + 1000);
+        g.run(30);
+        assert_eq!(g.w.hounds().all().count(), 6);
+        loaded(&g.w, &g.w.sections()).unwrap();
+
+        let (mut g, all, _, a) = with_hounds_and(&[("Eve", 1), ("Zoe", 1), ("Bea", 0)], &[]);
+        let (eve, zoe) = (all[1], all[2]);
+        go(&mut g, zoe, a.x - 9000, a.z - 6000);
+        assert!(g.w.hounds().is_empty());
+        go(&mut g, eve, a.x - 6000, a.z + 1000);
+        g.w.take_events();
+        let mut held = [0, 0];
+        for _ in 0..150 {
+            seconds(&mut g, 1);
+            for e in g.w.take_events() {
+                if let Event::Struck { by: PlayerId(by), who, .. } = e {
+                    assert_eq!(by, BEASTS + 4);
+                    held[usize::from(who == zoe)] += 1;
+                }
+            }
+        }
+        // Eve may have been held on her way there.
+        assert!(held[0] >= 3 && held[1] == 4, "Eve is no decoy: {held:?}");
     }
 
     #[test]

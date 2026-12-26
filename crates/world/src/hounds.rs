@@ -16,8 +16,9 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(crate) const HOUND: u8 = 4;
 /// Hounds have numbers of their own, above those of the wolves.
 const HOUNDS: u16 = 61_000;
-/// So many at most in the whole world, and for one kennel.
-const MOST: usize = 24;
+/// So many at most in the whole world, for one team and for one kennel.
+const MOST: usize = 96;
+const MOST_OF_A_TEAM: usize = 12;
 const LITTER: u8 = 6;
 /// It chooses its way so often, in steps.
 const LOOK: u64 = STEPS_PER_SECOND / 4;
@@ -27,6 +28,8 @@ const REACH_MM: u64 = 1500;
 const DOOR_MM: i32 = 3800;
 const HOME_MM: u64 = 4800;
 /// One that finds no way home for so long is let in all the same.
+/// No hold and no rest is longer than this, whatever the balance says.
+const SOONEST: u64 = 7500;
 const HOMEWARD_STEPS: u64 = 60 * STEPS_PER_SECOND;
 
 wire_struct! {
@@ -45,6 +48,8 @@ wire_struct! {
         pub grips_at: u64,
         /// Since when it is on its way home.
         pub homeward: u64,
+        /// It found no way when it last looked for one.
+        pub stuck: bool,
     }
 }
 
@@ -81,7 +86,7 @@ impl Hounds {
     pub(crate) fn read(step: u64, r: &mut Reader) -> Result<Self, Bad> {
         let new = Self { all: Wire::get(r)?, struck: Wire::get(r)?, held: Wire::get(r)? };
         let far = |v: i32| v.unsigned_abs() > 100_000_000;
-        let soon = step.saturating_add(3600);
+        let soon = step.saturating_add(SOONEST);
         let wrong = |(id, h): (&u16, &Hound)| {
             *id < HOUNDS
                 || [h.x, h.z, h.goal.0, h.goal.1].into_iter().any(far)
@@ -103,6 +108,8 @@ struct Thief {
     pos: Pos,
     soft: bool,
     carries: bool,
+    /// Hounds may still take hold of them.
+    free: bool,
 }
 
 impl World {
@@ -154,7 +161,7 @@ impl World {
         let there = raids.visitors().filter_map(|(id, _, team)| {
             let p = self.players.get(id).filter(|p| p.here && !self.fights.has_fallen(id))?;
             let soft = boots.is_some_and(|b| p.bag.count(b) > 0);
-            Some(Thief { id, team, pos: p.pos, soft, carries: raids.carries(id).is_some() })
+            Some(Thief { id, team, pos: p.pos, soft, carries: raids.carries(id).is_some(), free: self.may_hold(id) })
         });
         there.collect()
     }
@@ -173,7 +180,7 @@ impl World {
             };
             t.team == team && flat(from, t.pos) <= reach
         };
-        thieves.iter().filter(near).min_by_key(|t| (!t.carries, flat(from, t.pos), t.id))
+        thieves.iter().filter(near).min_by_key(|t| (worth(t), flat(from, t.pos), t.id))
     }
 
     fn hounds_come(&mut self, team: TeamId, thieves: &[Thief]) {
@@ -181,7 +188,9 @@ impl World {
         for (home, pos) in self.kennels(team) {
             let struck = usize::from(self.hounds.struck.get(&home).copied().unwrap_or(0));
             let out = self.hounds.all.values().filter(|h| h.home == home).count();
-            let room = pack.saturating_sub(struck + out).min(MOST.saturating_sub(self.hounds.all.len()));
+            let of_team = self.hounds.all.values().filter(|h| h.team == team).count();
+            let most = MOST_OF_A_TEAM.saturating_sub(of_team).min(MOST.saturating_sub(self.hounds.all.len()));
+            let room = pack.saturating_sub(struck + out).min(most);
             let Some(thief) = self.smelt(pos, team, thieves).filter(|_| room > 0) else { continue };
             let (who, to) = (thief.id, thief.pos);
             let Some(door) = self.kennel_door(pos, to) else { continue };
@@ -199,6 +208,7 @@ impl World {
                     // The second comes a little later, so that they take turns.
                     grips_at: self.step + n as u64 * self.hound_rest() / 2,
                     homeward: 0,
+                    stuck: false,
                 };
                 self.hounds.all.insert(free, hound);
             }
@@ -238,20 +248,28 @@ impl World {
         }
         let after = h.prey.and_then(|p| thieves.iter().find(|t| t.id == p && t.team == h.team));
         let after = after.filter(|t| flat(home_at, t.pos) <= follows);
-        if h.prey.is_some() && after.is_none() {
+        if let Some(t) = after.filter(|_| look && self.step >= h.holds) {
+            // It leaves one it can do nothing with for another, and anybody for a thief.
+            let better = self.smelt(pos, h.team, thieves).filter(|b| worth(b) < worth(t));
+            if let Some(b) = better.filter(|b| flat(home_at, b.pos) <= follows) {
+                h.prey = Some(b.id);
+            }
+        } else if h.prey.is_some() && after.is_none() {
             // Another one, if there is one near, or home.
             h.prey = self.smelt(pos, h.team, thieves).filter(|t| flat(home_at, t.pos) <= follows).map(|t| t.id);
             h.holds = 0;
             if h.prey.is_none() {
                 self.hound_turns(&mut h);
             }
-        } else if let Some(t) = after {
+        }
+        let after = after.filter(|t| h.prey == Some(t.id));
+        if let Some(t) = after {
             if self.step < h.holds {
                 h.heading = towards(pos, t.pos);
             } else if !self.grips(&mut h, pos, t) {
                 self.hound_runs(&mut h, pos, t.pos, look, REACH_MM - 500);
             }
-        } else {
+        } else if h.prey.is_none() {
             let late = self.step > h.homeward + HOMEWARD_STEPS;
             if late || flat(pos, home_at) <= HOME_MM {
                 self.hounds.all.remove(&id);
@@ -267,11 +285,16 @@ impl World {
         (h.prey, h.holds, h.homeward) = (None, 0, self.step);
     }
 
+    /// Each raider is held only so often, and never on a horse.
+    fn may_hold(&self, who: PlayerId) -> bool {
+        let held = self.hounds.held.get(&who).map_or(0, |(_, n)| *n);
+        u64::from(held) < self.number("hound_holds_per_raid", 4) && !self.is_mounted(who)
+    }
+
     /// It takes hold of a leg, if it can and may.
     fn grips(&mut self, h: &mut Hound, pos: Pos, thief: &Thief) -> bool {
-        let often = self.number("hound_holds_per_raid", 4);
         let held = self.hounds.held.get(&thief.id).map_or(0, |(_, n)| *n);
-        let may = self.step >= h.grips_at && u64::from(held) < often && !self.is_mounted(thief.id);
+        let may = self.step >= h.grips_at && self.may_hold(thief.id);
         // Whoever lays bait at the kennel has their minds on something better.
         let may = may && self.hours.raids.beating(thief.id) != Some(h.home);
         let near = flat(pos, thief.pos) <= REACH_MM && thief.pos.y.abs_diff(pos.y) <= UP_MM / 2;
@@ -305,11 +328,12 @@ impl World {
             h.heading = towards(pos, to);
             return;
         }
-        if look || h.goal == (pos.x, pos.z) {
+        if look || (h.goal == (pos.x, pos.z) && !h.stuck) {
             let solids = (&*self.map, &self.building);
             let land = Land { ground: &*self.map, solids: &solids };
             let way = Ways::default().find(land, (pos.x, pos.z), (to.x, to.z));
             let corner = way.iter().flatten().find(|c| flat(pos, Pos::new(c.0, 0, c.1)) > 200);
+            h.stuck = corner.is_none();
             h.goal = corner.copied().unwrap_or((pos.x, pos.z));
         }
         let at = Pos::new(h.goal.0, pos.y, h.goal.1);
@@ -324,11 +348,17 @@ impl World {
         }
     }
 
+    /// Whether this is a hound that somebody does no harm: one of their own, or one that is on its way home. Their
+    /// arrows fly past it.
+    pub(crate) fn is_spared(&self, id: u16, by: PlayerId) -> bool {
+        let Some(h) = self.hounds.all.get(&id) else { return false };
+        h.prey.is_none() || !self.hours.raids.visitors().any(|(p, _, team)| p == by && team == h.team)
+    }
+
     /// A raider's blade or arrow met one: it yelps, runs home and stays there. False: no hound has this number.
     pub(crate) fn hound_struck(&mut self, id: u16, by: PlayerId) -> bool {
         let Some(mut h) = self.hounds.all.get(&id).cloned() else { return false };
-        // Its own people do it no harm.
-        if h.prey.is_some() && self.hours.raids.visitors().any(|(p, _, team)| p == by && team == h.team) {
+        if !self.is_spared(id, by) {
             let struck = self.hounds.struck.entry(h.home).or_default();
             *struck = struck.saturating_add(1);
             self.hound_turns(&mut h);
@@ -352,6 +382,11 @@ impl World {
             }
         }
     }
+}
+
+/// Whom hounds go for first: the least.
+fn worth(t: &Thief) -> (bool, bool) {
+    (!t.free, !t.carries)
 }
 
 /// So far on from a place, that way.

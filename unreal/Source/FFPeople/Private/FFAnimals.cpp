@@ -64,6 +64,7 @@ struct AFFAnimals::FWild
 	double Yaw = 0.0;
 	FFAnimal::Aside Beside;
 	bool bAlert = false;
+	bool bHound = false;
 	/// Where a hound has come from; 0 for the game.
 	uint32 Kennel = 0;
 	/// Seconds since it was shot, or below 0.
@@ -442,6 +443,7 @@ void AFFAnimals::DrawWild(const FfFrame& Frame, const FVector& Eyes, float Time)
 			const FFBeast::Kind Which = Is.kind == 1 ? FFBeast::Kind::Boar : Is.kind == 2 ? FFBeast::Kind::Hare : bWolf || bHound ? FFBeast::Kind::Dog : Place == 0 ? FFBeast::Kind::Stag : FFBeast::Kind::Hind;
 			Make(One.Beast, int32(Which), Is.id, bWolf ? 1.45 : (bHound ? 1.0 : bYoung ? 0.76 : 0.94) + 0.12 * FFAnimal::Chance(Is.id, 3, 7));
 			// A hound has just left the nearest kennel, and one dog fewer lies there.
+			One.bHound = bHound;
 			One.Kennel = bHound ? NearestKennel(At) : 0;
 			One.At = At;
 			One.Yaw = 360.0 * FFAnimal::Chance(Is.id, 5, 7);
@@ -464,7 +466,7 @@ void AFFAnimals::DrawWild(const FfFrame& Frame, const FVector& Eyes, float Time)
 		if (!There.Contains(One.Key()))
 		{
 			// A hound that is gone is in its kennel again.
-			if (One.Value().Kennel == 0 && FVector::Dist(One.Value().At, Eyes) < Shot)
+			if (!One.Value().bHound && FVector::Dist(One.Value().At, Eyes) < Shot)
 			{
 				One.Value().Gone = 0.f;
 				In->Shot.Add(MoveTemp(One.Value()));
