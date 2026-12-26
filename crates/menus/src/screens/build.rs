@@ -16,12 +16,17 @@ pub struct Build {
     group: String,
     search: String,
     chosen: usize,
+    /// What the player has put together on the page of parts.
+    parts: Vec<String>,
 }
+
+/// The page that finds a machine by the parts it is put together from.
+const PARTS: &str = "parts";
 
 impl Build {
     pub fn refresh(&mut self, door: &dyn Door) {
         self.groups = door.ask(&json!({"ask": "build_menu"}))["groups"].take();
-        let known = list(&self.groups).iter().any(|g| g["id"] == self.group.as_str());
+        let known = self.group == PARTS || list(&self.groups).iter().any(|g| g["id"] == self.group.as_str());
         if !known {
             self.group = text_of(&self.groups[0]["id"]).to_owned();
         }
@@ -29,6 +34,7 @@ impl Build {
 
     pub fn opened(&mut self) {
         self.search.clear();
+        self.parts.clear();
         self.chosen = 0;
     }
 
@@ -37,9 +43,18 @@ impl Build {
         let mut next = if w.closed { Next::Close } else { Next::Stay };
         self.head(ui, kit, w.top);
         let words = self.search.trim().to_lowercase();
-        let entries: Vec<Value> = if words.is_empty() { self.of_group() } else { self.fitting(kit, &words) };
-        self.chosen = self.chosen.min(entries.len().saturating_sub(1));
         let mut room = w.room;
+        let by_parts = words.is_empty() && self.group == PARTS;
+        if by_parts {
+            let row = cut_top(&mut room, 74.0);
+            self.put_together(ui, kit, row);
+        }
+        let entries: Vec<Value> = match (by_parts, words.is_empty()) {
+            (true, _) => self.of_parts(),
+            (_, true) => self.of_group(),
+            _ => self.fitting(kit, &words),
+        };
+        self.chosen = self.chosen.min(entries.len().saturating_sub(1));
         if entries.is_empty() {
             self.nothing(ui, kit, room);
             return next;
@@ -90,7 +105,7 @@ impl Build {
         if let Some(e) = take.map(|i| &entries[i]) {
             next = if !text_of(&e["locked_by"]).is_empty() {
                 Next::Refused("not_unlocked".into())
-            } else if !yes(&e["can_pay"]) {
+            } else if !ready(e) {
                 Next::Refused("not_enough_items".into())
             } else {
                 Next::Want(Want::Hold { kind: text_of(&e["kind"]).into(), id: text_of(&e["id"]).into() })
@@ -102,11 +117,13 @@ impl Build {
     /// The groups as tabs, and the search.
     fn head(&mut self, ui: &mut Ui, kit: &Kit, mut top: Rect) {
         let field = cut_right(&mut top, 240.0);
-        let ids: Vec<&str> = list(&self.groups).iter().map(|g| text_of(&g["id"])).collect();
+        let mut ids: Vec<&str> = list(&self.groups).iter().map(|g| text_of(&g["id"])).collect();
+        ids.push(PARTS);
         let names: Vec<String> = ids.iter().map(|id| kit.say(&format!("build.group.{id}"))).collect();
         let open = ids.iter().position(|id| self.search.is_empty() && self.group == *id);
         if let Some(i) = kit.tabs(ui, top, &names, open) {
             self.group = ids[i].to_owned();
+            self.parts.clear();
             self.search.clear();
             self.chosen = 0;
         }
@@ -132,6 +149,65 @@ impl Build {
         }
         if ui.put(inside, edit).changed() {
             self.chosen = 0;
+        }
+    }
+
+    fn machines(&self) -> impl Iterator<Item = &Value> {
+        let all = list(&self.groups).iter().flat_map(|g| list(&g["entries"]));
+        all.filter(|e| e["kind"] == "machine" && text_of(&e["locked_by"]).is_empty())
+    }
+
+    /// The machines that all chosen parts go into. What the bag is nearest to comes first.
+    fn of_parts(&self) -> Vec<Value> {
+        let fits = |e: &&Value| self.parts.iter().all(|part| needs(e, part).is_some());
+        let mut found: Vec<Value> = self.machines().filter(fits).cloned().collect();
+        found.sort_by_key(|e| (missing(e), list(&e["cost"]).len()));
+        found
+    }
+
+    /// The parts to put together: the chosen ones, then what still goes with them, the player's own first.
+    fn put_together(&mut self, ui: &mut Ui, kit: &Kit, row: Rect) {
+        const SLOT: f32 = 46.0;
+        let mut others: Vec<(String, f64)> = vec![];
+        for c in self.of_parts().iter().flat_map(|e| list(&e["cost"])) {
+            let item = text_of(&c["item"]);
+            if !self.parts.iter().any(|p| p == item) && !others.iter().any(|(id, _)| id == item) {
+                others.push((item.to_owned(), num(&c["have"])));
+            }
+        }
+        others.sort_by_key(|(_, have)| *have <= 0.0);
+        let key = if self.parts.is_empty() { "build.parts_hint" } else { "build.parts_more" };
+        kit.write(ui.painter(), row.left_top(), Align2::LEFT_TOP, &kit.say(key), BODY, SOFT, Weight::Medium);
+        let line = Rect::from_min_max(pos2(row.left(), row.bottom() - SLOT), row.max);
+        let fit = ((row.width() + 6.0) / (SLOT + 6.0)) as usize;
+        let all: Vec<(String, f64)> = self.parts.iter().map(|p| (p.clone(), -1.0)).chain(others).take(fit).collect();
+        let pressed = inside(ui, line, "parts", |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                let mut pressed = None;
+                for (i, (item, have)) in all.iter().enumerate() {
+                    let slot = kit.slot(ui, item, Some(*have), SLOT, "slot");
+                    if i < self.parts.len() {
+                        let edge = egui::Stroke::new(2.0, HEAD);
+                        ui.painter().rect_stroke(slot.rect, 3.0, edge, egui::StrokeKind::Inside);
+                    } else if *have <= 0.0 {
+                        ui.painter().rect_filled(slot.rect, 3.0, Color32::from_black_alpha(120));
+                    }
+                    if kit.tip(slot, &kit.words.name("item", item)).clicked() {
+                        pressed = Some(i);
+                    }
+                }
+                pressed
+            })
+            .inner
+        });
+        if let Some(i) = pressed {
+            self.chosen = 0;
+            if i < self.parts.len() {
+                self.parts.remove(i);
+            } else {
+                self.parts.push(all[i].0.clone());
+            }
         }
     }
 
@@ -164,6 +240,21 @@ impl Build {
             self.search.clear();
         }
     }
+}
+
+/// Whether it can be placed now: what is raised by hand gets its goods later.
+fn ready(e: &Value) -> bool {
+    yes(&e["can_pay"]) || yes(&e["raised"])
+}
+
+/// The line of its price for this part.
+fn needs<'a>(e: &'a Value, part: &str) -> Option<&'a Value> {
+    list(&e["cost"]).iter().find(|c| text_of(&c["item"]) == part)
+}
+
+/// How many sorts of its price are not in the bag yet.
+fn missing(e: &Value) -> usize {
+    list(&e["cost"]).iter().filter(|c| num(&c["have"]) < num(&c["need"])).count()
 }
 
 fn name(kit: &Kit, e: &Value) -> String {
@@ -242,8 +333,9 @@ fn about(ui: &mut Ui, kit: &Kit, place: Rect, e: &Value) -> bool {
     let facts = &e["facts"];
     let cost = list(&e["cost"]);
     let locked = text_of(&e["locked_by"]);
-    let can = locked.is_empty() && yes(&e["can_pay"]);
-    let reason = if can { 0.0 } else { 46.0 };
+    let can = locked.is_empty() && ready(e);
+    let pays = yes(&e["can_pay"]);
+    let reason = if can && pays { 0.0 } else { 46.0 };
     let foot = cut_bottom(&mut room, 38.0 + cost.len() as f32 * 31.0 + reason + 48.0);
     // Lower where the price is long, so that what it does stays in sight.
     let niche = (room.height() - 150.0).clamp(130.0, 208.0);
@@ -315,8 +407,10 @@ fn about(ui: &mut Ui, kit: &Kit, place: Rect, e: &Value) -> bool {
         for c in cost {
             kit.price_line(ui, c);
         }
-        if !can {
-            let words = if locked.is_empty() {
+        if !can || !pays {
+            let words = if can {
+                kit.say("build.fitted_later")
+            } else if locked.is_empty() {
                 kit.say("build.cannot_pay")
             } else {
                 w.with("build.locked", &[("unlock", &w.name("unlock", locked))])
@@ -328,7 +422,11 @@ fn about(ui: &mut Ui, kit: &Kit, place: Rect, e: &Value) -> bool {
         }
     });
     let key = if can {
-        "build.do"
+        if pays {
+            "build.do"
+        } else {
+            "build.do_outline"
+        }
     } else if locked.is_empty() {
         "build.do_poor"
     } else {

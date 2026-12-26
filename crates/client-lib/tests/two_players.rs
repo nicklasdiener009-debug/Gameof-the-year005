@@ -83,8 +83,13 @@ impl Game {
     }
 
     /// Lets both play on for so many steps, with their menus open.
+    /// The players hear of nothing that is not on disk yet. So that a slow one changes nothing here, the server waits
+    /// for it shortly before the end, and what it holds back still arrives.
     fn run(&mut self, steps: usize) {
-        for _ in 0..steps {
+        for left in (0..steps).rev() {
+            if left == steps.min(20) / 2 {
+                self.stage.server.iter_mut().for_each(|s| while !s.rest(std::time::Duration::from_secs(1)).unwrap() {});
+            }
             self.stage.frame();
             (0..2).for_each(|who| self.draw(who, vec![]));
         }
@@ -1204,8 +1209,13 @@ fn the_look_one_chooses_is_the_one_the_other_sees() {
     assert!(g.desks[0].refused.is_empty());
     g.run(20);
     let ada = g.stage.players[0].client.player().expect("in the game");
-    let seen = g.stage.players[1].client.others().iter().find(|o| o.player == ada).expect("in sight").does.look;
-    assert_eq!(seen.choices(), [2, 1, 1, 1, 2, 2, 2, 0]);
+    g.until("look of Ada's choice in Bob's sight", |g| {
+        g.stage.players[1]
+            .client
+            .others()
+            .iter()
+            .any(|o| o.player == ada && o.does.look.choices() == [2, 1, 1, 1, 2, 2, 2, 0])
+    });
     assert_eq!(g.ask(0, json!({"ask": "character"}))["look"], json!([2, 1, 1, 1, 2, 2, 2, 0]));
 }
 

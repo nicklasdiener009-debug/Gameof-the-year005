@@ -4,8 +4,8 @@ use crate::packed::{self, Packed};
 use crate::snapshot::{MOST_PARTS, PART_BYTES};
 use crate::{Blade, BodyNews, JoinCode, OwnFighter, LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_COMMANDS, MOST_POINTS};
 use ff_api::{
-    Barter, BuildKind, EntityId, Event, GearCode, Guild, Piece, PlayerId, PortRef, Refusal, RouteStop, SiteChange,
-    SiteId, Stack, TeamId, Trade,
+    Barter, BuildKind, EntityId, Event, GearCode, Guild, Piece, PlayerId, PortRef, QuarterTurn, Refusal, RouteStop,
+    SiteChange, SiteId, Stack, TeamId, Trade,
 };
 use ff_base::{wire_enum, wire_struct, Bad, Pos, Reader, StateHash, Wire};
 use ff_content::{ClockId, ItemId, MachineId, StageId, StructureId, TransportId, UnlockId};
@@ -15,6 +15,8 @@ const LIST_BYTES: usize = 64 * 1024;
 /// Three of every kind of piece there is.
 const MOST_PIECES: usize = 48;
 const MOST_ENTRIES: usize = 4096;
+/// Loads of logs of one team in the rivers: a hundred, and all sorts of the last one.
+pub const MOST_DRIFTS: usize = 256;
 /// More bedrolls than any content lets a team have.
 const MOST_BEDS: usize = 32;
 const MOST_BODIES: usize = 128;
@@ -180,6 +182,11 @@ messages! {
         /// Trees and rocks within `FALLEN_MM` that are down: those that fell or came into that reach, and those that
         /// stand again or are out of it. One that is near when it is told for the first time falls just now.
         59 Fallen { list: Vec<Fallen>, up: Vec<Pos> } Reliable LIST_BYTES;
+        /// What the own team is raising, in sight: what is new or had something fitted, and what stands now or was
+        /// taken away.
+        62 Outlines { list: Vec<OutlineSeen>, gone: Vec<EntityId> } Reliable LIST_BYTES;
+        /// All logs of the own team in the rivers, whenever that changes.
+        63 Drifts { list: Vec<DriftSeen> } Reliable 16 * 1024;
         /// What somebody says, as in `ClientMessage::Voice`. `here`: on the same map, so `player` is one of
         /// the bodies there; else it is only a number to tell them apart by. `name` comes with the first ones and then now and again, else it is empty.
         60 Voice { player: PlayerId, here: bool, mate: bool, number: u16, name: String, sound: Vec<u8> } Lossy 320;
@@ -438,6 +445,31 @@ wire_struct! {
         pub place: MountPlace,
         /// Item and amount, in rising order. Only for those who may open it.
         pub luggage: Option<Vec<(ItemId, u32)>>,
+    }
+}
+
+wire_struct! {
+    /// Logs on their way down a river.
+    pub struct DriftSeen {
+        /// The slide where they were let go, or the boom if that slide is gone.
+        pub from: Pos,
+        /// The boom that catches them.
+        pub to: Pos,
+        pub item: ItemId,
+        pub amount: u32,
+        /// The step in which they get there. After it they wait at the boom.
+        pub there: u64,
+    }
+}
+
+wire_struct! {
+    pub struct OutlineSeen {
+        pub entity: EntityId,
+        pub kind: BuildKind,
+        /// The middle of its floor.
+        pub pos: Pos,
+        pub turn: QuarterTurn,
+        pub fitted: Vec<(ItemId, u32)>,
     }
 }
 
@@ -851,6 +883,13 @@ impl ServerMessage {
             .chain(new.map(|list| Self::Parcels { list, gone: Vec::new() }))
     }
 
+    pub fn outlines(list: Vec<OutlineSeen>, gone: Vec<EntityId>) -> impl Iterator<Item = Self> {
+        let gone = split(gone, MOST_ENTRIES, LIST_BYTES - HEAD).into_iter();
+        let new = split(list, MOST_ENTRIES, LIST_BYTES - HEAD).into_iter();
+        gone.map(|gone| Self::Outlines { list: Vec::new(), gone })
+            .chain(new.map(|list| Self::Outlines { list, gone: Vec::new() }))
+    }
+
     pub fn events(list: Vec<Event>) -> impl Iterator<Item = Self> {
         split(list, MOST_ENTRIES, LIST_BYTES - HEAD).into_iter().map(|list| Self::Events { list })
     }
@@ -901,6 +940,10 @@ impl ServerMessage {
             Self::Parcels { list, gone } => {
                 list.len() + gone.len() <= MOST_ENTRIES && list.iter().all(|p| p.items.len() <= MOST_ENTRIES)
             }
+            Self::Outlines { list, gone } => {
+                list.len() + gone.len() <= MOST_ENTRIES && list.iter().all(|o| o.fitted.len() <= MOST_ENTRIES)
+            }
+            Self::Drifts { list } => list.len() <= MOST_DRIFTS,
             Self::TradeOffers { list } => list.len() <= MOST_ENTRIES,
             Self::Rides { list, .. } => list.len() <= MOST_BODIES && list.iter().all(|m| m.health_pct <= 100),
             Self::Events { list } => {

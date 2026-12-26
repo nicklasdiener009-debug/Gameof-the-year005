@@ -5,6 +5,7 @@
   "kinds": {
     "ruin": [["cut_stone", 20], ["brick", 30], ["mortar", 20], ["nail", 30]],
     "cave": [["iron_ore", 40], ["copper_ore", 40], ["coal", 30], ["limestone", 40]],
+    "deepcave": [["silver_bar", 6], ["gold_ore", 8], ["garnet_stone", 3], ["iron_fitting", 10]],
     "shrine": [["linen_cloth", 10], ["rope", 15], ["linen_bandage", 8], ["charcoal", 30]],
     "wreck": [["plank", 30], ["rope", 15], ["copper_bar", 15], ["barrel", 5]],
     "watchtower": [["iron_bar", 20], ["iron_fitting", 8], ["linen_bandage", 8]],

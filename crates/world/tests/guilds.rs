@@ -48,7 +48,9 @@ fn the_first_guild_is_free_and_changing_costs_its_price() {
 /// Two players: each machine shows whose craft it carries, and nobody else takes that away.
 #[test]
 fn a_machine_takes_the_craft_of_who_builds_or_tunes_it() {
-    let mut g = Game::new(easy_content(true));
+    let mut content = easy_content(true);
+    content.balance.insert("raise_by_hand".into(), 1);
+    let mut g = Game::new(content);
     second_stage(&mut g);
     let bea = g.join("Bea", 0);
     g.act(join_guild(SMITHS));
