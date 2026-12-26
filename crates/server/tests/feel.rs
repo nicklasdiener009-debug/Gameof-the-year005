@@ -336,6 +336,7 @@ fn wagons() {
         content.balance.insert(format!("expedition_{number}"), 0);
     }
     content.balance.insert("expedition_wagons_leave_seconds".into(), 20);
+    content.balance.insert("expedition_wagon_halt_seconds".into(), 8);
     let Trip { mut s, home, relays: _relays, .. } = trip_with("feel-wagons", content, HOME, 1, 0, |pack, at| {
         pack.places.push(Place { kind: "wagon_halt".into(), x: at.x, z: at.z + 1500 });
         pack.roads = vec![(0..=12).map(|n| (at.x + (n - 6) * 10_000, at.z + 1500)).collect()];
@@ -377,6 +378,16 @@ fn wagons() {
         }
     }
     s.until(10, "both see it", |s| crates(s, 0).len() < there.len() && crates(s, 0) == crates(s, 1));
+    // when they go on, too
+    let mut last = s.players[0].client.carts().iter().map(|c| c.feet[0]).collect::<Vec<_>>();
+    let begun = last[0];
+    for _ in 0..60 * 12 {
+        s.frame();
+        let now = s.players[0].client.carts().iter().map(|c| c.feet[0]).collect::<Vec<_>>();
+        assert!(last.iter().zip(&now).all(|(a, b)| (-1.0..120.0).contains(&(b - a))), "{last:?} {now:?}");
+        last = now;
+    }
+    assert!(last[0] > begun + 2000.0, "{begun} {last:?}");
     assert!(s.server().rounds().all(|(_, g)| g.world.imbalance().is_empty()));
 }
 

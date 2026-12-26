@@ -998,7 +998,8 @@ impl Guest {
         wagons.retain(|w| {
             self.sees(me, GUARD_TEAM, w.pos, if self.carts.contains_key(&w.entity) { MARGIN_MM } else { 0 })
         });
-        let there = |id: &EntityId| id.0 < ff_api::WAGONS || wagons.iter().any(|w| w.entity == *id);
+        let home = game.world.round().is_none();
+        let there = |id: &EntityId| home || wagons.iter().any(|w| w.entity == *id);
         gone.extend(self.carts.keys().filter(|id| !there(id)));
         self.carts.retain(|id, _| there(id));
         for (w, kind) in wagons.into_iter().filter_map(|w| Some((w, kind?))) {

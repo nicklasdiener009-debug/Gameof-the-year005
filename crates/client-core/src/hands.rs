@@ -757,7 +757,7 @@ fn vehicle_at(view: &View, eye: [f64; 3], direction: [f64; 3]) -> Option<EntityI
 /// A cart on its round that is looked at, within reach: one of our own, or of the others.
 fn cart_at(view: &View, eye: [f64; 3], direction: [f64; 3], own: bool) -> Option<EntityId> {
     // The wagons of an expedition are nobody's to hold up or to ride on.
-    let all = view.carts.iter().filter(|c| c.entity.0 < ff_api::WAGONS && (c.team == view.team) == own);
+    let all = view.carts.iter().filter(|c| view.round.is_none() && (c.team == view.team) == own);
     looked_at(all.map(|c| (c.entity, Pos::new(c.feet[0] as i32, c.feet[1] as i32, c.feet[2] as i32))), eye, direction)
 }
 

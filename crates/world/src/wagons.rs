@@ -16,7 +16,8 @@ const EDGE_MM: u64 = 6_000;
 /// The guards of wagons are numbered from here on, 16 for each.
 const CREWS: u32 = GUARDS + (1 << 20);
 /// The wagon waits for a guard that is further from its place than this.
-pub(crate) const BESIDE_MM: u64 = 3000;
+/// A guard that has to fall in behind is not that far from where it walked.
+pub(crate) const BESIDE_MM: u64 = 6000;
 /// Where they walk: to the right of the front of the wagon, and ahead of it.
 const BESIDE: [(i64, i64); 3] = [(-2300, -500), (2300, -1500), (0, -6500)];
 /// Clients are told of the way this far ahead, and that often.
@@ -31,8 +32,9 @@ wire_struct! {
         /// The halts it has been at, and the tick until which it waits there.
         pub halts: u8,
         pub waits: u64,
-        /// The tick since when it stands. `None` while it drives.
-        pub stands: Option<u64>,
+        /// Whether it stands, and the first tick in which it stood, or drove.
+        pub stands: bool,
+        pub since: u64,
     }
 }
 
@@ -154,7 +156,7 @@ impl World {
             let last = new.len() as u64;
             for (n, _) in &new {
                 let at = EDGE_MM + GAP_MM * (last - u64::from(*n));
-                wagons.insert(*n, Wagon { at, halts: 0, waits: 0, stands: None });
+                wagons.insert(*n, Wagon { at, halts: 0, waits: 0, stands: false, since: now });
             }
         }
         let pace = self.wagon_pace();
@@ -170,12 +172,11 @@ impl World {
                 w.waits = now + wait;
             }
             let free = new.iter().any(|(m, _)| m == n) || self.crew_walks(*n);
-            if now >= w.waits && w.at + pace <= most && free {
-                w.at += pace;
-                w.stands = None;
-            } else if w.stands.is_none() {
-                w.stands = Some(now);
+            let drives = now >= w.waits && w.at + pace <= most && free;
+            if w.stands == drives {
+                (w.stands, w.since) = (!drives, now);
             }
+            w.at += if drives { pace } else { 0 };
             most = w.at.saturating_sub(GAP_MM);
             if w.at + EDGE_MM >= road.end() {
                 gone.push(*n);
@@ -254,8 +255,8 @@ impl World {
     /// Where a crate can be opened. `None` while its wagon drives.
     pub(crate) fn crate_at(&self, chest: EntityId) -> Option<Pos> {
         let w = self.expedition.as_ref()?.wagons.get(&crate_of(chest)?)?;
-        w.stands?;
-        Some(self.on_road(self.expedition.as_ref()?.road.as_ref()?, w.at))
+        let road = self.expedition.as_ref()?.road.as_ref()?;
+        w.stands.then(|| self.on_road(road, w.at))
     }
 
     /// What everybody can see of the wagons.
@@ -265,21 +266,18 @@ impl World {
         let (now, pace) = (self.tick(), self.wagon_pace());
         let seen = |(n, w): (&u8, &Wagon)| {
             let at = |way| self.on_road(road, way);
-            let way = match w.stands {
-                // in the tick before it was there already
-                Some(since) => {
-                    let came = since.saturating_sub(1);
-                    vec![(came.saturating_sub(1), at(w.at.saturating_sub(pace))), (came, at(w.at))]
-                }
-                None => {
-                    // the same for some ticks, so that it is told once
-                    let early = now % TELL_TICKS;
-                    let from = w.at.saturating_sub(early * pace);
-                    vec![(now - early, at(from)), (now - early + AHEAD_TICKS, at(from + AHEAD_TICKS * pace))]
-                }
+            // in the tick before, it was there already
+            let came = w.since.saturating_sub(1);
+            let way = if w.stands {
+                vec![(came.saturating_sub(1), at(w.at.saturating_sub(pace))), (came, at(w.at))]
+            } else {
+                // the same for some ticks, so that it is told once
+                let early = (now % TELL_TICKS).min(now - came);
+                let from = w.at.saturating_sub(early * pace);
+                vec![(now - early, at(from)), (now - early + AHEAD_TICKS, at(from + AHEAD_TICKS * pace))]
             };
             let entity = EntityId(WAGONS + u32::from(*n) * 16);
-            WagonSeen { entity, pos: at(w.at), way, stands: w.stands.is_some() }
+            WagonSeen { entity, pos: at(w.at), way, stands: w.stands }
         };
         e.wagons.iter().map(seen).collect()
     }
@@ -294,7 +292,7 @@ impl World {
                 && w.at <= road.end()
                 && usize::from(w.halts) <= road.halts.len()
                 && w.waits <= latest
-                && w.stands.is_none_or(|s| s <= self.tick())
+                && w.since <= self.tick()
         })
     }
 

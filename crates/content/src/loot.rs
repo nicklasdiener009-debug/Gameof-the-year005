@@ -15,6 +15,7 @@ struct Tables {
     maps: BTreeMap<String, serde_json::Value>,
     weapon_kinds_pct: BTreeMap<String, u32>,
     commission: Commission,
+    #[serde(default)]
     wagons: Vec<Wagon>,
 }
 
