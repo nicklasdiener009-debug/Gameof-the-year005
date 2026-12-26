@@ -103,6 +103,8 @@ private:
 	UPROPERTY() TObjectPtr<USkeletalMesh> HipCloth;
 	/// The bodies without their cap, for those who wear something on the head; or null.
 	UPROPERTY() TArray<TObjectPtr<USkeletalMesh>> Bares;
+	/// The bodies of players with another face than the worker, without the cap, in the order of `FFLook`; or null.
+	UPROPERTY() TArray<TObjectPtr<USkeletalMesh>> OtherFaces;
 	/// The bodies of villagers, a man, a woman and an old man; or null.
 	UPROPERTY() TArray<TObjectPtr<USkeletalMesh>> VillageBodies;
 	/// What villagers wear, in the order of `FFVillage::Folk`; null when the pack has none.

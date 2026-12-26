@@ -193,7 +193,7 @@ fn aimed(w: &World, player: PlayerId, rng: &mut Rng) -> PlayerCommand {
         61 => C::KeepDrawing { clock, unlock: UnlockId(any(rng, c.unlocks.len())) },
         62 => C::Mend { item },
         63 | 64 => C::RobStore { store: entity },
-        65 => C::SetLook { look: Look { skin: small, bare: rng.below(3) as u8, dye: small } },
+        65 => C::SetLook { look: Look::from_bytes([small, rng.below(256) as u8, small]).unwrap_or_default() },
         66 => C::CallHorse {},
         67 => C::Chop { at: pos },
         68 => C::Forge { what: small, parts: u32::from(small) << rng.below(12), work: [small; 6] },

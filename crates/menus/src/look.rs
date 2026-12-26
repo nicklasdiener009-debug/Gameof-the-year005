@@ -72,6 +72,8 @@ pub struct Look {
     /// Pictures of the finished models.
     models: Vec<Models>,
     pub figure: Figure,
+    /// The same person from close by.
+    pub bust: Figure,
 }
 
 /// Pictures of models on one sheet, read when the first of them is seen.
@@ -93,6 +95,7 @@ impl Look {
             icons: Sheet::new(ctx, "icons", icons, cell, cell_of.collect()),
             models: MODELS.chunks(SHEET * SHEET).map(|files| Models { files, sheet: OnceCell::new() }).collect(),
             figure: Figure::default(),
+            bust: Figure::bust(),
         }
     }
 

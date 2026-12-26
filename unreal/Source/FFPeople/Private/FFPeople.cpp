@@ -11,6 +11,7 @@
 #include "EngineUtils.h"
 #include "FFInside.h"
 #include "FFLinkSubsystem.h"
+#include "FFLook.h"
 #include "FFVillagers.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -138,10 +139,15 @@ bool AFFPeople::Load()
 	{
 		Bares.Add(Asset<USkeletalMesh>(Name));
 	}
-	for (const TCHAR* Name : {TEXT("hat"), TEXT("straw"), TEXT("headcloth"), TEXT("coif"), TEXT("hood"), TEXT("cape"), TEXT("shawl"), TEXT("kirtle"), TEXT("basket"), TEXT("bundle"), TEXT("hair"), TEXT("bun"), TEXT("beard"), TEXT("longbeard"), TEXT("tunic")})
+	for (const TCHAR* Name : {TEXT("hat"), TEXT("straw"), TEXT("headcloth"), TEXT("coif"), TEXT("hood"), TEXT("cape"), TEXT("shawl"), TEXT("kirtle"), TEXT("basket"), TEXT("bundle"), TEXT("hair"), TEXT("bun"), TEXT("beard"), TEXT("longbeard"), TEXT("tunic"), TEXT("cropped"), TEXT("bob"), TEXT("braid"), TEXT("moustache"), TEXT("workcap")})
 	{
 		Folk.Add(Asset<USkeletalMesh>(*FString::Printf(TEXT("SK_folk_%s"), Name)));
 	}
+	for (const TCHAR* Name : {TEXT("SK_player_woman"), TEXT("SK_player_old"), TEXT("SK_player_round"), TEXT("SK_player_matron")})
+	{
+		OtherFaces.Add(Asset<USkeletalMesh>(Name));
+	}
+	check(OtherFaces.Num() == FFLook::Faces - 1);
 	for (const TCHAR* Name : {TEXT("SK_villager"), TEXT("SK_villager_soft"), TEXT("SK_villager_old")})
 	{
 		VillageBodies.Add(Asset<USkeletalMesh>(Name));
@@ -434,12 +440,20 @@ void AFFPeople::Dress(FPerson& One, const FfBody& Is, const FFPerson::Fighting* 
 		Piece->SetVisibility(Mesh != nullptr);
 	};
 	const auto Tier = [Wears, bNear](int32 Part) { return bNear && Wears && Wears->Armour[Part] <= 3 ? Wears->Armour[Part] : 0u; };
+	using Cut = FFVillage::Folk;
+	constexpr Cut Hairs[FFLook::Hairs] = {Cut::Hair, Cut::Cropped, Cut::Bob, Cut::Bun, Cut::Braid};
+	constexpr Cut Chins[FFLook::Beards] = {Cut::Moustache, Cut::Beard, Cut::LongBeard};
+	const FFLook::Choices Look = FFLook::Of(Is.look);
+	const uint32 Tint = FFVillage::Dyes + FMath::Min(Look.Tint, FFVillage::Hairs - 1);
+	// The body of the worker has a cap with brown hair of its own, also from afar.
+	const bool bOwnCap = !Look.bBare && !Look.Face && !Look.Tint;
 	for (int32 Part = 0; Part < 3; ++Part)
 	{
-		// Who goes without a cap has hair.
-		if (Part == 0 && !Tier(0) && (Is.look >> 8 & 0xff))
+		if (Part == 0 && !Tier(0) && !bOwnCap)
 		{
-			Wear(Worn[One.Body * 3], int32(FFVillage::Folk::Hair), FFVillage::Dyes);
+			// No braid through a breastplate.
+			const Cut Hair = Hairs[FMath::Min(Look.Hair, FFLook::Hairs - 1)];
+			Wear(Worn[One.Body * 3], int32(!Look.bBare ? Cut::WorkCap : Hair == Cut::Braid && Tier(1) ? Cut::Bun : Hair), Tint);
 			continue;
 		}
 		USkeletalMeshComponent* Piece = Worn[One.Body * 3 + Part];
@@ -464,16 +478,28 @@ void AFFPeople::Dress(FPerson& One, const FfBody& Is, const FFPerson::Fighting* 
 			Paint->SetVectorParameterValue(TEXT("Colour"), FFTeamColours[Is.team % UE_ARRAY_COUNT(FFTeamColours)]);
 		}
 	}
-	Undress(One, Is.look, Tier(0) != 0);
+	// A helmet of iron closes over the chin.
+	const bool bChin = Look.Beard && FFLook::Bearded(Look.Face) && Tier(0) < 2;
+	Wear(Beards[One.Body], bChin ? int32(Chins[Look.Beard - 1]) : INDEX_NONE, Tint);
+	Undress(One, Is.look, Tier(0) || !bOwnCap);
 }
 
 void AFFPeople::Undress(FPerson& One, uint32 Look, bool bHeadwear)
 {
 	USkeletalMeshComponent* Body = Bodies[One.Body];
-	if (USkeletalMesh* Bare = Bares.IsValidIndex(One.Level) ? Bares[One.Level].Get() : nullptr)
+	const int32 Face = FFLook::Of(Look).Face - 1;
+	if (USkeletalMesh* Other = OtherFaces.IsValidIndex(Face) ? OtherFaces[Face].Get() : nullptr)
 	{
-		// No cap under a helmet or a hood, nor on who chose to go without.
-		USkeletalMesh* Under = bHeadwear || (Look >> 8 & 0xff) ? Bare : Meshes[One.Level].Get();
+		// Close by and far off the same: Unreal has simpler ones of it.
+		if (Body->GetSkeletalMeshAsset() != Other)
+		{
+			Body->SetSkeletalMeshAsset(Other);
+		}
+	}
+	else if (USkeletalMesh* Bare = Bares.IsValidIndex(One.Level) ? Bares[One.Level].Get() : nullptr)
+	{
+		// No cap under a helmet, a hood or hair.
+		USkeletalMesh* Under = bHeadwear ? Bare : Meshes[One.Level].Get();
 		if (Body->GetSkeletalMeshAsset() != Under)
 		{
 			Body->SetSkeletalMeshAsset(Under);
@@ -564,8 +590,10 @@ void AFFPeople::Tone(USkeletalMeshComponent* Body, uint32 Look)
 		const FLinearColor A(Chosen), B(Painted);
 		return FLinearColor(A.R / B.R, A.G / B.G, A.B / B.B);
 	};
-	const FLinearColor OnSkin = Times(Skin[FMath::Min<uint32>(Look & 0xff, UE_ARRAY_COUNT(Skin) - 1)], Skin[0]);
-	const FLinearColor OnCloth = Times(Dye[FMath::Min<uint32>(Look >> 16 & 0xff, UE_ARRAY_COUNT(Dye) - 1)], Dye[0]);
+	const FFLook::Choices Chose = FFLook::Of(Look);
+	const FLinearColor OnSkin = Times(Skin[FMath::Min<int32>(Chose.Skin, UE_ARRAY_COUNT(Skin) - 1)], Skin[0]);
+	// The cloth is painted without a hue, so a dye goes over grey.
+	const FLinearColor OnCloth = Chose.Dye ? Times(Dye[FMath::Min<int32>(Chose.Dye, UE_ARRAY_COUNT(Dye) - 1)], FColor(0x7B, 0x7B, 0x7B)) : FLinearColor::White;
 	const TArray<FName> Slots = Body->GetMaterialSlotNames();
 	for (int32 Slot = 0; Slot < Slots.Num(); ++Slot)
 	{
@@ -890,6 +918,16 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 			Bodies[One.Body]->SetWorldScale3D(FVector(One.Wide, One.Wide, One.Tall));
 		}
 		USkeletalMeshComponent* Body = Bodies[One.Body];
+		if (!One.Wears && Is.player < Villagers)
+		{
+			// Slim or broad, as chosen. In a fight as wide as all others: the rules say where the weapon is.
+			const double Built = Sword ? 1.0 : FFLook::Wide[FMath::Min(FFLook::Of(Is.look).Build, FFLook::Builds - 1)];
+			if (One.Wide != Built)
+			{
+				One.Wide = bNew ? Built : FMath::FInterpConstantTo(One.Wide, Built, double(Time), 0.15);
+				Body->SetWorldScale3D(FVector(One.Wide, One.Wide, One.Tall));
+			}
+		}
 		UStaticMeshComponent* Tool = Tools[One.Body];
 		const double Yaw = FFPlace::Yaw(Ride ? (*Ride)->heading : Is.turn);
 

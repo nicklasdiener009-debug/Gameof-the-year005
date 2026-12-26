@@ -757,7 +757,7 @@ fn team_here(client: &Client) -> Vec<ff_screens::Mate> {
             trades: folk.into_iter().flat_map(|f| &f.trades).map(|t| t.id().to_owned()).collect(),
             to: [(at[0] - me.feet[0]) / 1000.0, (at[1] - me.feet[2]) / 1000.0],
             seen: does.is_some(),
-            look: does.map_or([0; 3], |d| d.look.bytes()),
+            look: does.map_or([0; 8], |d| d.look.choices()),
             worn: [make(0), make(1), make(3)],
         }
     };
@@ -1118,7 +1118,7 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
         stack(&Stack { item, amount })
     };
     game.weapon_goods = client.weapon_goods().map(|list| list.into_iter().map(good).collect()).into();
-    game.look = client.me().does.look.bytes();
+    game.look = client.me().does.look.choices();
     let parcel = |(entity, p): (&EntityId, &ff_client_core::Parcel)| {
         let holds = p.items.iter().filter_map(|&(item, amount)| stack(&Stack { item, amount })).collect();
         ff_screens::Parcel { entity: entity.0.into(), holds }
@@ -1581,7 +1581,7 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
     let carries = |i: ItemId| carried.get(&i).copied().unwrap_or(0);
     let one = match text("do") {
         "look" => {
-            let chosen = serde_json::from_value(wish["look"].clone()).ok().and_then(ff_api::Look::from_bytes);
+            let chosen = serde_json::from_value(wish["look"].clone()).ok().and_then(ff_api::Look::of);
             PlayerCommand::SetLook { look: chosen.ok_or("invalid")? }
         }
         "set_recipe" => {

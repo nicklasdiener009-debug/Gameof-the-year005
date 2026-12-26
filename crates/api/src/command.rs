@@ -1,5 +1,5 @@
 use crate::{Arrival, Barter, DepositId, EntityId, Filter, PlayerId, PortRef, RouteStop, Size, TeamId, TripId};
-use ff_base::{wire_enum, wire_struct, Bad, Pos, Reader, Wire};
+use ff_base::{wire_enum, Bad, Pos, Reader, Wire};
 use ff_content::{ClockId, Guild, ItemId, MachineId, RecipeId, StageId, StructureId, Trade, TransportId, UnlockId};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -472,34 +472,70 @@ impl Wire for Marked {
     }
 }
 
-wire_struct! {
-    /// How a player has chosen to look: each a place in its list of choices. Only the picture
-    /// reads it. All zero is how everybody looks who never chose.
-    #[derive(Copy, Default)]
-    pub struct Look { pub skin: u8, pub bare: u8, pub dye: u8 }
+/// How a player has chosen to look, several choices in each byte: see `Look::choices`. Only the picture
+/// reads it. All zero is how everybody looks who never chose.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct Look {
+    head: u8,
+    hair: u8,
+    clothes: u8,
 }
 
+impl Wire for Look {
+    fn put(&self, out: &mut Vec<u8>) {
+        self.bytes().iter().for_each(|b| b.put(out));
+    }
+    /// Whether these choices exist is for the world to say.
+    fn get(r: &mut Reader) -> Result<Self, Bad> {
+        let (head, hair, clothes) = Wire::get(r)?;
+        Ok(Self { head, hair, clothes })
+    }
+}
+
+/// Where each choice of a `Look` lies: which byte, from which bit on, how many bits.
+const PLACES: [(usize, u8, u8); 8] =
+    [(0, 0, 3), (1, 0, 1), (2, 0, 3), (0, 3, 3), (1, 1, 2), (2, 3, 3), (1, 5, 3), (1, 3, 2)];
+
 impl Look {
-    /// How long each list is, in the order of the fields. `bare` 1 is without the cap.
-    pub const CHOICES: [u8; 3] = [5, 2, 6];
+    /// How long each list of choices is: skin, without the cap, dye of the clothes, face, build, hair, its colour, beard.
+    pub const CHOICES: [u8; 8] = [5, 2, 6, 5, 3, 5, 5, 4];
+
+    /// Each a place in its list, in the order of `CHOICES`.
+    pub fn choices(self) -> [u8; 8] {
+        let bytes = self.bytes();
+        PLACES.map(|(byte, from, bits)| bytes[byte] >> from & ((1 << bits) - 1))
+    }
+
+    pub fn of(choices: [u8; 8]) -> Option<Self> {
+        let mut bytes = [0; 3];
+        for ((n, of), (byte, from, _)) in choices.into_iter().zip(Self::CHOICES).zip(PLACES) {
+            if n >= of {
+                return None;
+            }
+            bytes[byte] |= n << from;
+        }
+        let [head, hair, clothes] = bytes;
+        Some(Self { head, hair, clothes })
+    }
 
     pub fn bytes(self) -> [u8; 3] {
-        [self.skin, self.bare, self.dye]
+        [self.head, self.hair, self.clothes]
     }
 
-    pub fn from_bytes([skin, bare, dye]: [u8; 3]) -> Option<Self> {
-        let good = [skin, bare, dye].iter().zip(Self::CHOICES).all(|(n, of)| *n < of);
-        good.then_some(Self { skin, bare, dye })
+    /// Only what `of` can give.
+    pub fn from_bytes([head, hair, clothes]: [u8; 3]) -> Option<Self> {
+        let told = Self { head, hair, clothes };
+        Self::of(told.choices()).filter(|look| *look == told)
     }
 
-    /// In one number, as the engine has it: skin | bare << 8 | dye << 16.
+    /// In one number, as the engine has it: the three bytes, the first one lowest.
     pub fn packed(self) -> u32 {
-        u32::from_le_bytes([self.skin, self.bare, self.dye, 0])
+        u32::from_le_bytes([self.head, self.hair, self.clothes, 0])
     }
 
     pub fn from_packed(packed: u32) -> Option<Self> {
-        let [skin, bare, dye, 0] = packed.to_le_bytes() else { return None };
-        Self::from_bytes([skin, bare, dye])
+        let [head, hair, clothes, 0] = packed.to_le_bytes() else { return None };
+        Self::from_bytes([head, hair, clothes])
     }
 }
 
