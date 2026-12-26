@@ -133,6 +133,8 @@ class Works(Player):
 
     def watts(self, kind, speed):
         m = self.d["machines"][kind]
+        if "speed_curve" not in m:          # needs no turning (the Bedded Field): any speed, no power
+            return 0
         (v0, p0), (v1, p1) = next((a, b) for a, b in zip([[0, 0], *m["speed_curve"]], m["speed_curve"]) if a[0] < speed <= b[0])
         return m["power_w"] * (p0 + (p1 - p0) * (speed - v0) / (v1 - v0)) / 100
 
@@ -161,6 +163,9 @@ class Works(Player):
 
     def build_group(self, cells, side, row, slot):
         hz = self.home[2]
+        # What needs no turning stands west of the rest, so that the shaft only runs between those that do.
+        driven = lambda k: "speed_curve" in self.d["machines"][k]
+        cells = sorted(cells, key=lambda c: driven(c.recipe["machines"][0]))
         kinds = [c.recipe["machines"][0] for c in cells]
         chests = sum(len(c.fed) for c in cells) + sum(len(self.belts(k, "out")) for k in kinds) + 1
         self.afford([*kinds, "horse_mill", *["chest"] * chests], {"plank": 4 * chests + 12 * len(cells), "peg": 6 * len(cells), "rope": 2 * chests})
@@ -180,12 +185,15 @@ class Works(Player):
             self.go(x + PITCH // 2, z - 5 * M, 500)
             self.begin(machine, cell)
             self.go(x + PITCH // 2, z - 12 * M, 500)
-            if last:
-                self.join_up("shaft_1", last, "drive_2", machine, "drive")
-            last, cell.front, cell.back = machine, (x, z - 12 * M), (x, z + 12 * M)
+            if driven(kind):
+                if last:
+                    self.join_up("shaft_1", last, "drive_2", machine, "drive")
+                last = machine
+            cell.front, cell.back = (x, z - 12 * M), (x, z + 12 * M)
         x = first + len(cells) * PITCH
         self.to_aisle(x, z - 12 * M)
-        self.mills.append((self.mill_at(x, z, last), (x, z - 12 * M)))
+        if last:
+            self.mills.append((self.mill_at(x, z, last), (x, z - 12 * M)))
 
     def mill_at(self, x, z, machine):
         mill = ("horse_mill", self.put_up("horse_mill", x, z))

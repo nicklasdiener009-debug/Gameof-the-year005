@@ -174,6 +174,8 @@ keys = {f"{kind}.{k}.description": e for kind, t in (("item", I), ("machine", M)
 want = {k for k in keys if not k.startswith("item.barrel_of_")}
 want |= {f"unlock.{k}.{w}" for k, u in U.items() if u["how"] != "found" for w in ("lesson", "story", "task_1")} | {f"stage.{k}.{w}" for k in S for w in ("goal", "done")}
 for k in sorted(want-set(src)): bad.append(f"text missing: {k}")
+for k, u in U.items():  # the screen shows one text for each thing that ticks off
+    if "tasks" in u and sum(f"unlock.{k}.task_{n}" in src for n in range(1, 10)) != len(u["tasks"]): bad.append(f"lesson {k}: {len(u['tasks'])} task texts wanted")
 for k, v in src.items():
     if k in keys: 
         if len(v) > 160: bad.append(f"text too long ({len(v)}): {k}")

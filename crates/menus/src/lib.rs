@@ -11,7 +11,7 @@ pub mod relief;
 pub mod screens;
 pub mod words;
 
-pub use screens::fight::{Blow, Fight};
+pub use screens::fight::{Blow, Fight, Rival, Spell};
 
 use egui::{pos2, vec2, Align2, Color32, Rect, Ui};
 use kit::Kit;
