@@ -1113,6 +1113,8 @@ UStaticMeshComponent* AFFLand::Build(const FFTileShape::Shape& Shape, FIntPoint 
 #if WITH_EDITORONLY_DATA
 	Look.ImportedMaterialSlotName = Slot;
 #endif
+	// How large a picture lies on it (a metre for each step); the engine asks for that before it draws, and else keeps pictures coarse.
+	Look.UVChannelData = FMeshUVChannelInfo(100.f);
 	Model->GetStaticMaterials().Add(Look);
 	UStaticMesh::FBuildMeshDescriptionsParams How;
 	How.bMarkPackageDirty = false;

@@ -146,12 +146,14 @@ def rock(k, name, size, tint):
     band = plus(1.0, down, *(times(sine(plus(times(tier, 6.2832 / long), times(sine(times(tier, .11)), float(j)))), much) for j, (long, much) in enumerate(looks.BANDS)))
     far = k.mix("MULTIPLY", 1.0, (*looks.ROCK_MEAN, 1), grey(k, plus(looks.ROCK_DEPTH[0], times(wide[2], looks.ROCK_DEPTH[1]))))
     b = k.split(sides("b"))
-    near = k.mix("MULTIPLY", 1.0, sides("a"), grey(k, plus(looks.ROCK_CRACKS[0], times(b[2], looks.ROCK_CRACKS[1]))))
+    cracks = plus(looks.ROCK_CRACKS[0], times(b[2], looks.ROCK_CRACKS[1]))
+    far = k.mix("MULTIPLY", 1.0, far, grey(k, plus(1 - looks.ROCK_CRISP, times(cracks, looks.ROCK_CRISP))))
+    near = k.mix("MULTIPLY", 1.0, sides("a"), grey(k, cracks))
     c = k.mix("MULTIPLY", 1.0, k.mix("MIX", away, near, far), (*tint, 1))
     # The one bump at the end is ten centimetres deep; stone that many times larger is that much deeper.
     turn = plus(.5, times(sine(plus(times(tier, 6.2832 / looks.STONE_TURN), times(sine(times(tier, .043)), 1.6))), .5))
     c = k.mix("MULTIPLY", 1.0, c, k.mix("MIX", turn, (*looks.STONE_COLD, 1), (*looks.STONE_WARM, 1)))
-    return k.mix("MULTIPLY", 1.0, c, grey(k, band)), [b[0], b[1], k.blend(away, b[2], wide[2])], times(times(wide[2], away), float(looks.ROCK_WIDE))
+    return k.mix("MULTIPLY", 1.0, c, grey(k, band)), [b[0], b[1], k.blend(away, b[2], plus(wide[2], times(plus(b[2], -.5), looks.ROCK_CRISP / 2)))], times(times(wide[2], away), float(looks.ROCK_WIDE))
 
 
 def soil():
@@ -160,7 +162,7 @@ def soil():
     lies = [*k.split(k.add("VertexColor", layer_name="low").outputs[0])[:3], *k.split(k.add("VertexColor", layer_name="top").outputs[0])[:2]]
     damp = k.split(k.add("VertexColor", layer_name="top").outputs[0])[2]
     colour = north = east = high = rough = None
-    green = 1.0
+    green, layers = 1.0, []
     for i, name in enumerate(about["soil"]):
         size, tint, turn, dull = looks.SOIL[i]
         # x east and y north here are Unreal's Y and X.
@@ -169,9 +171,18 @@ def soil():
         k.join(place, turned.inputs[0])
         if i == looks.ROCK:
             c, b, deep = rock(k, name, size, tint)
+            # On level ground it is worn down to gravel and earth, as brook.py says it.
+            low, full = looks.ROCK_WORN
+            worn = k.held(k.maths("DIVIDE", k.maths("SUBTRACT", k.apart(k.add("NewGeometry").outputs["Normal"])[2], low), full - low))
+            earth, gravel = layers[2], layers[3]
+            rubble = k.held(k.maths("DIVIDE", k.maths("SUBTRACT", gravel[1][2], .35), .3))
+            c = k.mix("MIX", worn, c, k.mix("MIX", rubble, earth[0], gravel[0]))
+            b = [k.blend(worn, one, k.blend(rubble, e, g)) for one, e, g in zip(b, earth[1], gravel[1])]
+            deep = k.maths("MULTIPLY", deep, k.maths("SUBTRACT", 1.0, worn))
         else:
             c = k.mix("MULTIPLY", 1.0, k.picture(f"soil_{name}_a.jpg", False, turned.outputs[0]).outputs[0], (*tint, 1))
             b = k.split(k.picture(f"soil_{name}_b.jpg", True, turned.outputs[0]).outputs[0])
+        layers.append((c, b))
         if colour is None:
             colour, east, north, high, rough = c, b[0], b[1], b[2], dull
             continue
@@ -223,7 +234,7 @@ def scanned(name):
 
 def leafy(k, colour, much):
     glow, both = k.add("BsdfTranslucent"), k.add("MixShader")
-    k.join(k.mix("MULTIPLY", 1.0, colour, (1.6, 1.7, .8, 1)), glow.inputs[0])
+    k.join(k.mix("MULTIPLY", 1.0, colour, (*looks.THROUGH, 1)), glow.inputs[0])
     both.inputs[0].default_value = much
     k.join(k.b.outputs[0], both.inputs[1]), k.join(glow.outputs[0], both.inputs[2])
     cut = k.b.inputs["Alpha"].links
@@ -289,7 +300,8 @@ def tones(name):
     light = k.maths("ADD", low, k.maths("MULTIPLY", paint[1], 1 - low))
     c = k.mix("MULTIPLY", 1.0, c, grey(k, light))
     k.join(c, k.b.inputs["Base Color"])
-    k.b.inputs["Roughness"].default_value = .55
+    k.b.inputs["Roughness"].default_value = looks.LEAF_DULL
+    k.b.inputs["Specular IOR Level"].default_value = looks.LEAF_SHINE
     leafy(k, c, much * .9)
     return k.m
 
@@ -393,7 +405,7 @@ def card(name):
     k.join(f[1], lit.inputs[2]), k.join(lit.outputs[0], k.b.inputs["Normal"])
     k.join(c, k.b.inputs["Base Color"]), k.join(k.maths("MULTIPLY", k.maths("MULTIPLY", faces, turns), k.maths("GREATER_THAN", colour.outputs[1], .4)), k.b.inputs["Alpha"])
     # As brook.far_tree has them.
-    k.b.inputs["Roughness"].default_value, k.b.inputs["Specular IOR Level"].default_value = .55, .15
+    k.b.inputs["Roughness"].default_value, k.b.inputs["Specular IOR Level"].default_value = looks.LEAF_DULL, looks.LEAF_SHINE
     leafy(k, c, .30)
     return k.m
 

@@ -161,3 +161,10 @@ which costs more for every pixel of a wood.
 **2026-12-26, young trees have branches.** A young oak or birch was a trunk with sprays of leaves all around it, a solid
 column with a black core. Now it has 21 or 24 branches with leaves on their outer part and sky between them
 (`undergrowth.limbs`), a broader crown and smaller leaves, for at most 2600 triangles close by.
+
+**2026-12-26, ground without stripes, leaves without sheen.** The first real pictures of Unreal showed three faults that
+the test pictures hide. Rock has its picture from the side, so level rocky ground was drawn out into stripes: from a slope
+of about 33 degrees down it now wears to earth and gravel, laid from above (`ROCK_WORN`). The ground is made while playing, so
+the engine did not know how fine its pictures must be: they no longer stream. And leaves and needles mirrored the sky: a
+crown is lit as one round thing, so that sheen lay over all of it, mint in the light and white against the sun
+(`LEAF_SHINE`, `THROUGH`). Rock also keeps its cracks from afar (`ROCK_CRISP`).
