@@ -51,6 +51,9 @@ fn client_messages() -> Vec<(ClientMessage, Channel, Vec<u8>)> {
         (Ready { yes: true, map: StateHash([7; 16]) }, Reliable, [vec![9, 1], vec![7; 16]].concat()),
         (Say { text: "hi".into() }, Reliable, vec![10, 2, 104, 105]),
         (Point { pos: Pos::new(1, -1, 2) }, Reliable, vec![11, 2, 1, 4]),
+        (Emote { kind: 8 }, Reliable, vec![12, 8]),
+        (Voice { number: 300, sound: vec![9, 8] }, Lossy, vec![13, 172, 2, 2, 9, 8]),
+        (Hears { team: true, others: false }, Reliable, vec![14, 1, 0]),
     ]
 }
 
@@ -192,6 +195,8 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
                         trades: vec![Trade::Porter {}],
                         meal: Some((ItemId(5), 30)),
                         drink: None,
+                        skills: vec![1, 12],
+                        ranks: vec![(1, 4)],
                     }],
                     stage: StageId(2),
                     finished: false,
@@ -240,7 +245,7 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             vec![
                 14, 2, 0, 172, 2, 1, 4, 200, 1, 5, 1, 6, 1, 7, 8, 1, 9, 10, 11, 5, 6, 1, 7, 110, 8, 1, 3, 2, 2, 5, 0,
                 3, 200, 1, 1, 1, 4, 2, 1, 0, 1, 0, 0, 1, 2, 1, 1, 1, 4, 5, 1, 6, 1, 2, 9, 3, 1, 2, 60, 1, 4, 1, 1, 1,
-                5, 30, 0, 1, 4, 4, 1, 8, 6, 5, 9, 1, 7,
+                5, 30, 0, 2, 1, 12, 1, 1, 4, 1, 4, 4, 1, 8, 6, 5, 9, 1, 7,
             ],
         ),
         (Doors { list: vec![(EntityId(200), true), (EntityId(3), false)] }, Reliable, vec![15, 2, 200, 1, 1, 3, 0]),
@@ -477,6 +482,11 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
                 56, 1, 172, 2, 1, 1, 97, 1, 1, 2, 1, 4, 1, 0, 0, 5, 6, 7, 1, 172, 2, 1, 3, 1, 1, 4, 1, 2, 1, 4, 9, 1,
                 7, 80,
             ],
+        ),
+        (
+            Voice { player: PlayerId(4), here: true, mate: false, number: 2, name: "a".into(), sound: vec![9] },
+            Lossy,
+            vec![60, 4, 1, 0, 2, 1, 97, 1, 9],
         ),
     ]
 }

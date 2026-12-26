@@ -9,7 +9,7 @@
 	"bloom": 0.35,
 	"vignette": 0.2,
 	"rays": 0,
-	"hours_about": "Going round the clock, smoothly from one to the next. The sun rises at 5 and sets at 21; at night `sun` and `lux` are the moon's. light and sky: the sky's light on things and its colour. air: how thick the haze is, 1 as above. The rest as above. overcast takes over when clouds close and it rains, by day. under_roof is added to the exposure where a roof is overhead.",
+	"hours_about": "Going round the clock, smoothly from one to the next. The sun rises at 5 and sets at 21; at night `sun` and `lux` are the moon's. light and sky: the sky's light on things and its colour. air: how thick the haze is, 1 as above. The rest as above. overcast takes over when clouds close and it rains, by day. under_roof is added to the exposure where a roof is overhead, under_leaves where trees stand close around.",
 	"hours": [
 		{ "hour": 1, "sun": [0.55, 0.72, 1.0], "lux": 1.5, "light": 1.0, "sky": [0.72, 0.90, 1.20], "fog": [0.030, 0.050, 0.085], "glow": [0.012, 0.0204, 0.03], "air": 1.2, "exposure": 0.45, "contrast": 1.02, "shadows": [0.90, 1.08, 1.29], "lights": [1.06, 1.0, 0.90], "colour": 0.95 },
 		{ "hour": 4.3, "sun": [0.55, 0.72, 1.0], "lux": 1.1, "light": 1.05, "sky": [0.78, 0.90, 1.16], "fog": [0.055, 0.070, 0.115], "glow": [0.018, 0.018, 0.027], "air": 1.6, "exposure": 0.4, "contrast": 1.02, "shadows": [0.93, 1.06, 1.29], "lights": [1.04, 1.0, 0.94], "colour": 0.95 },
@@ -21,5 +21,6 @@
 		{ "hour": 21.6, "sun": [0.55, 0.72, 1.0], "lux": 1.1, "light": 1.1, "sky": [0.78, 0.90, 1.18], "fog": [0.085, 0.090, 0.150], "glow": [0.036, 0.024, 0.024], "air": 1.2, "exposure": 0.35, "contrast": 1.02, "shadows": [0.90, 1.06, 1.31], "lights": [1.06, 1.0, 0.92], "colour": 0.98 }
 	],
 	"overcast": { "sun": [0.90, 0.95, 1.0], "lux": 4.5, "light": 2.4, "sky": [0.90, 0.97, 1.05], "fog": [0.27, 0.33, 0.39], "glow": [0.036, 0.036, 0.03], "air": 1.8, "exposure": 0.05, "contrast": 1.04, "shadows": [0.99, 1.09, 1.18], "lights": [1.02, 1.0, 0.96], "colour": 0.88 },
-	"under_roof": 0.55
+	"under_roof": 0.55,
+	"under_leaves": 0.6
 }

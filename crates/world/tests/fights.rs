@@ -1211,3 +1211,131 @@ fn a_bow_goes_down_when_its_archer_leaves() {
     d.run(120);
     assert!(!d.events.iter().any(|e| matches!(e, Event::Loosed { .. })), "{:?}", d.events);
 }
+
+/// A duel in which `player` knows these skills, `a` to the south.
+fn skilled_duel(of_a: &[&str], of_b: &[&str]) -> Duel {
+    let mut c = easy_content(true);
+    skilled(&mut c);
+    let mut d = Duel::with(c);
+    learns(&mut d.w, d.a, of_a);
+    let (at, home) = (pos(&d.w, d.b), d.w.map().start(TeamId(1)));
+    walk(&mut d.w, d.b, home.x, home.z);
+    learns(&mut d.w, d.b, of_b);
+    walk(&mut d.w, d.b, at.x, at.z);
+    d.w.take_events();
+    d
+}
+
+fn breath(d: &Duel, who: PlayerId) -> i64 {
+    d.w.fights().fighter(who).unwrap().stamina
+}
+
+#[test]
+fn a_deadly_blow_leaves_a_last_bit_of_life_once() {
+    let mut d = skilled_duel(&[], &["not_today", "up_again"]);
+    let b = d.b;
+    d.act(d.a, PlayerCommand::Draw {}).unwrap();
+    let mut spared = 0;
+    for _ in 0..16 {
+        d.near();
+        let events = d.strike(None);
+        if events.iter().any(|e| matches!(e, Event::SkillUsed { by, .. } if *by == b)) {
+            spared += 1;
+            assert!(d.life(b) > 0 && d.life(b) <= 1000 && !d.w.fights().has_fallen(b));
+            // the save knows that it is used up
+            d.w = World::from_sections(d.w.content().clone(), d.w.map().clone(), &d.w.sections()).unwrap();
+            assert!(d.w.learner(b).unwrap().rests.len() == 1);
+        }
+        if d.w.fights().has_fallen(b) {
+            break;
+        }
+    }
+    assert!(d.w.fights().has_fallen(b) && spared == 1, "{spared}");
+    d.run(4 * 60);
+    assert!(!d.w.fights().has_fallen(b), "back in half the time");
+}
+
+#[test]
+fn a_weapon_is_thrown_at_whom_it_is_aimed_at_and_a_cry_gives_breath() {
+    let mut d = skilled_duel(&["hurled_blade", "war_cry"], &[]);
+    let at = pos(&d.w, d.a);
+    walk(&mut d.w, d.b, at.x, at.z + 6000);
+    let used = |d: &mut Duel, yaw: i32| {
+        d.run(1);
+        let command = wish(&d.w, 0, (yaw, 0), 0, 0);
+        d.act(d.a, command).unwrap();
+        let done = d.act(d.a, PlayerCommand::UseSkill {});
+        d.events.clear();
+        d.run(40);
+        (done, std::mem::take(&mut d.events))
+    };
+    assert_eq!(d.act(d.a, PlayerCommand::UseSkill {}), Err(Refusal::NotPossibleHere {}), "no weapon in the hand");
+    d.act(d.a, PlayerCommand::Draw {}).unwrap();
+    d.act(d.b, PlayerCommand::Draw {}).unwrap();
+    d.run(150);
+    let (done, events) = used(&mut d, 0);
+    done.unwrap();
+    assert!(events.iter().any(|e| matches!(e, Event::Struck { who, .. } if *who == d.b)), "{events:?}");
+    let life = d.life(d.b);
+    assert!(life < 100_000 && life > 50_000, "{life}");
+    // to the side of where the body faces, on either side
+    let ready = d.w.sections();
+    for side in [-1500, 1500] {
+        let mut d = Duel {
+            w: World::from_sections(d.w.content().clone(), d.w.map().clone(), &ready).unwrap(),
+            a: d.a,
+            b: d.b,
+            events: vec![],
+        };
+        d.run(30 * 60);
+        d.act(d.b, PlayerCommand::Sheathe {}).unwrap();
+        d.run(60);
+        let at = pos(&d.w, d.a);
+        walk(&mut d.w, d.b, at.x + side, at.z + 5000);
+        let (done, events) = used(&mut d, side.signum() * 16_700);
+        done.unwrap();
+        assert!(events.iter().any(|e| matches!(e, Event::Struck { who, .. } if *who == d.b)), "{side}: {events:?}");
+    }
+    // the throw rests: the same key is a cry
+    d.strike(Some((LEFT, 0)));
+    let tired = breath(&d, d.a);
+    assert!(tired < 100_000);
+    used(&mut d, 0).0.unwrap();
+    assert_eq!(breath(&d, d.a), 100_000);
+    assert_eq!(used(&mut d, 0).0, Err(Refusal::Busy {}));
+    d.run(30 * 60);
+    assert_eq!(used(&mut d, 0).0, Ok(()), "the throw is back before the cry");
+}
+
+#[test]
+fn a_blow_stopped_in_time_gives_breath() {
+    let parried = |skills: &[&str]| {
+        let mut d = skilled_duel(&[], skills);
+        d.act(d.a, PlayerCommand::Draw {}).unwrap();
+        d.act(d.b, PlayerCommand::Draw {}).unwrap();
+        d.run(60);
+        let ready = d.w.sections();
+        // the blade is beaten away at another moment each time, until it is the right one
+        for beat in (22..100).step_by(3) {
+            d.w = World::from_sections(d.w.content().clone(), d.w.map().clone(), &ready).unwrap();
+            for n in 0..110 {
+                let command = wish(&d.w, 0, LEFT, if n < 20 { POWER } else { 0 }, 0);
+                d.act(d.a, command).unwrap();
+                let buttons = if (beat..beat + 3).contains(&n) { BRACE | POWER } else { BRACE };
+                let command = wish(&d.w, SOUTH, (70_000, 30_000), buttons, 0);
+                d.act(d.b, command).unwrap();
+                let before = d.w.fights().fighter(d.b).map(|f| f.stamina);
+                d.events.clear();
+                d.run(1);
+                if d.events.iter().any(|e| matches!(e, Event::Blocked { parry: true, .. })) {
+                    return (before.unwrap(), breath(&d, d.b));
+                }
+            }
+        }
+        panic!("no parry");
+    };
+    let (before, plain) = parried(&[]);
+    let (same, more) = parried(&["answering_blade"]);
+    assert_eq!(before, same);
+    assert!(more == 100_000 || more >= plain + 30_000, "{plain} {more}");
+}

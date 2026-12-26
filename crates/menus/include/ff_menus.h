@@ -92,7 +92,7 @@ typedef struct FfmPlay {
 
 enum { FFM_LEFT = 0, FFM_RIGHT = 1, FFM_MIDDLE = 2 };
 
-/* Letters are their capital in ASCII: 'A' to 'Z'. */
+/* Letters are their capital in ASCII: 'A' to 'Z', and digits '0' to '9'. */
 enum {
     FFM_ENTER = 1, FFM_ESCAPE, FFM_TAB, FFM_BACKSPACE, FFM_DELETE, FFM_ARROW_LEFT, FFM_ARROW_RIGHT,
     FFM_ARROW_UP, FFM_ARROW_DOWN, FFM_HOME, FFM_END, FFM_PAGE_UP, FFM_PAGE_DOWN, FFM_SPACE

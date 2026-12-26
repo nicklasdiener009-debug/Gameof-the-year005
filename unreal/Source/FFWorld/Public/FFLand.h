@@ -32,6 +32,8 @@ public:
 private:
 	/// Passes the season on to the land's materials, see Make/brook.py.
 	void TellSeason(float Seconds);
+	/// How thick the crowns of trees stand around and above the eyes, 0 to 1. valley.py has the same.
+	float LeavesOver(const FVector& Eyes);
 
 	UPROPERTY()
 	TObjectPtr<UMaterialParameterCollection> Year;
@@ -110,6 +112,8 @@ private:
 	FFCover::RegionMap Where;
 	/// The nearest is last.
 	TArray<TPair<FIntPoint, int32>> Todo;
+	/// Seconds until the leaves above the eyes are looked at again.
+	float LeavesIn = 0.f;
 	FIntPoint Around = FIntPoint(MIN_int32, MIN_int32);
 
 	struct FGroup
