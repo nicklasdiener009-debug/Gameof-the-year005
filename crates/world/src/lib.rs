@@ -13,6 +13,7 @@
 mod abbey;
 mod aid;
 mod arrows;
+mod beasts;
 mod blueprints;
 mod caches;
 mod calls;
@@ -111,6 +112,7 @@ pub struct World {
     factory: Factory,
     animals: Animals,
     wild: ff_animals::Wild,
+    beasts: beasts::Beasts,
     carts: Carts,
     fights: Fights,
     folk: folk::AllFolk,
@@ -208,6 +210,7 @@ impl World {
             expedition: None,
             sparring,
             stray_comes: None,
+            beasts: Default::default(),
             looks: BTreeMap::new(),
             travel: None,
             marks: BTreeMap::new(),
@@ -302,6 +305,7 @@ impl World {
         }
         self.hunt_blueprints();
         self.tick_wild();
+        self.beasts_step();
     }
 
     pub fn step(&self) -> u64 {

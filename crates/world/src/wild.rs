@@ -101,11 +101,22 @@ impl World {
     /// The game that may be within `reach` of one of the places, where it is at a step.
     pub fn game_near<'a>(&'a self, step: u64, places: &'a [(i32, i32)], reach: u64) -> Vec<Seen> {
         let solids = (&*self.map, &self.building);
-        self.wild.near(Land { ground: &*self.map, solids: &solids }, step, places, reach).collect()
+        let game = self.wild.near(Land { ground: &*self.map, solids: &solids }, step, places, reach);
+        // A boar that is angry is where its anger has it.
+        let calm = game.filter(|a| self.beasts.get(a.id).is_none());
+        let close = |b: &Seen| {
+            let at = Pos::new(b.x, 0, b.z);
+            places.iter().any(|p| at.within(Pos::new(p.0, 0, p.1), reach))
+        };
+        let beasts = self.beasts.all().filter_map(|(id, _)| self.beast_seen(id, step)).filter(close);
+        calm.chain(beasts).collect()
     }
 
     /// One animal at a step, unless it is gone for now.
     pub fn game(&self, id: u16, step: u64) -> Option<Seen> {
+        if self.beasts.get(id).is_some() {
+            return self.beast_seen(id, step);
+        }
         let solids = (&*self.map, &self.building);
         self.wild.look(Land { ground: &*self.map, solids: &solids }, id, step)
     }
@@ -142,8 +153,11 @@ impl World {
         let step = self.step;
         let places: Vec<(i32, i32)> = people.iter().map(|(p, _)| (p.x, p.z)).collect();
         let farthest = people.iter().map(|(_, wary)| *wary).max().unwrap_or(0);
-        let calm: Vec<Seen> =
-            self.game_near(step, &places, farthest + ALARM_MM).into_iter().filter(|a| !a.fleeing).collect();
+        let calm: Vec<Seen> = self
+            .game_near(step, &places, farthest + ALARM_MM)
+            .into_iter()
+            .filter(|a| !a.fleeing && self.beasts.get(a.id).is_none())
+            .collect();
         let mut scared: Vec<(u16, (i32, i32))> = calm
             .iter()
             .filter_map(|a| {
@@ -192,6 +206,7 @@ impl World {
         let sign = self
             .game_near(when, &[(at.x, at.z)], range)
             .into_iter()
+            .filter(|a| a.kind < 3 && self.beasts.get(a.id).is_none())
             .filter(|a| foot(a).within(here, range) && self.game(a.id, self.step).is_some())
             .min_by_key(|a| (foot(a).distance2(here), a.id))?;
         let kind = ff_animals::wild::KINDS[usize::from(sign.kind)];
@@ -202,16 +217,25 @@ impl World {
     pub(crate) fn hit_game(&mut self, id: u16, by: PlayerId) {
         let Some(player) = self.players.get(by) else { return };
         let who = Who { id: by, team: player.team, pos: player.pos };
+        if self.arrow_in_beast(id, by) {
+            return;
+        }
         let step = self.step;
         let solids = (&*self.map, &self.building);
         let land = Land { ground: &*self.map, solids: &solids };
         match self.wild.hit(land, id, step) {
             None => {}
+            // A boar may turn on the archer; all other game runs.
             Some(Shot::Hit) => {
-                let map = &self.map;
-                self.wild.scare(land, id, step, (who.pos.x, who.pos.z), |x, z| fit(map, x, z));
+                if !self.boar_shot(id, by) {
+                    let solids = (&*self.map, &self.building);
+                    let land = Land { ground: &*self.map, solids: &solids };
+                    let map = &self.map;
+                    self.wild.scare(land, id, step, (who.pos.x, who.pos.z), |x, z| fit(map, x, z));
+                }
             }
             Some(Shot::Killed { meat, hide }) => {
+                self.beasts.remove(id);
                 let meat = if self.tracking(by) {
                     (u64::from(meat) * self.number("track_meat_pct", 100) / 100).min(u64::from(u32::MAX)) as u32
                 } else {

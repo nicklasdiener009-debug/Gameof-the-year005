@@ -1,0 +1,199 @@
+//! Wolves and angry boar: two players see them, light keeps wolves off, blades kill them, and whom they strike down
+//! loses only the way back.
+
+mod common;
+
+use common::*;
+use ff_api::*;
+use ff_base::{Pos, STEPS_PER_SECOND};
+use ff_combat::{maths, Field, BOW, POWER};
+
+const WOLF: u8 = 3;
+const BOAR: u8 = 1;
+
+/// Ada and Bo of one team, in a night that has always been there, with no strays and no wait.
+fn night(more: &[(&str, i64)]) -> (Game, PlayerId) {
+    let mut c = easy_content(true);
+    let ours = [("stray_dark_permille", 0), ("stray_first_played_minutes", 0), ("stray_most_per_player", 0)];
+    for (id, value) in ours.iter().chain([("wolf_every_seconds", 1), ("boar_charge_mm", 0)].iter()).chain(more) {
+        assert!(c.balance.insert((*id).into(), *value).is_some(), "{id} is not in the balance files");
+    }
+    let mut g = Game::new(c);
+    let bo = g.join("Bo", 0);
+    (g, bo)
+}
+
+/// The beasts of a kind that are told to who stands here.
+fn seen(g: &Game, who: PlayerId, kind: u8) -> Vec<(u16, Pos)> {
+    let at = g.w.players().get(who).unwrap().pos;
+    let near = g.w.game_near(g.w.step(), &[(at.x, at.z)], 100_000);
+    let angry = near.into_iter().filter(|a| a.kind == kind && g.w.beasts().get(a.id).is_some());
+    angry.map(|a| (a.id, Pos::new(a.x, at.y, a.z))).collect()
+}
+
+fn flat(a: Pos, b: Pos) -> f64 {
+    f64::from(a.x - b.x).hypot(f64::from(a.z - b.z))
+}
+
+fn until(g: &mut Game, seconds: u64, what: &str, mut done: impl FnMut(&Game) -> bool) {
+    for _ in 0..seconds * STEPS_PER_SECOND {
+        if done(g) {
+            return;
+        }
+        g.run(1);
+    }
+    panic!("{what}: {:?} at {:?}", g.w.beasts(), g.pos());
+}
+
+/// The world goes on in the same way after it was saved and loaded here.
+fn same_after_loading(g: &mut Game, steps: u32) {
+    let mut again = loaded(&g.w, &g.w.sections()).unwrap();
+    for _ in 0..steps {
+        again.advance();
+        g.w.advance();
+    }
+    assert!(again.sections() == g.w.sections());
+}
+
+#[test]
+fn wolves_come_at_night_both_see_them_and_they_strike_down() {
+    let (mut g, bo) = night(&[]);
+    let (me, home) = (g.me, g.pos());
+    let bag = g.w.players().get(me).unwrap().bag.clone();
+    g.w.take_events();
+    until(&mut g, 30, "none comes", |g| !seen(g, g.me, WOLF).is_empty());
+    let first = seen(&g, me, WOLF);
+    assert_eq!(first.len(), 2, "two together");
+    assert!(first.iter().all(|(_, at)| flat(*at, home) >= 25_000.0), "{first:?}");
+    assert_eq!(seen(&g, bo, WOLF), first);
+    let wolf = PlayerId(BEASTS + u32::from(WOLF));
+    assert!(g.w.take_events().iter().any(|e| matches!(e, Event::Noticed { by, .. } if *by == wolf)));
+    same_after_loading(&mut g, 120);
+    until(&mut g, 60, "they never bite", |g| g.w.fights().hurt(g.me).is_some() || g.w.fights().hurt(bo).is_some());
+    same_after_loading(&mut g, 60);
+    until(&mut g, 120, "they never strike anybody down", |g| g.w.fights().fallen().next().is_some());
+    let down = g.w.fights().fallen().next().unwrap().0;
+    assert!(g.w.take_events().iter().any(|e| matches!(e, Event::Fell { by, .. } if *by == wolf)));
+    same_after_loading(&mut g, 60);
+    until(&mut g, 60, "never up again", |g| !g.w.fights().has_fallen(down));
+    assert_eq!(g.w.players().get(me).unwrap().bag, bag, "nothing is lost at home");
+    g.assert_balanced();
+}
+
+#[test]
+fn a_blade_kills_a_wolf_and_it_leaves_a_hide() {
+    let (mut g, _) = night(&[("wolf_pack", 1), ("wolf_bite_pct", 0)]);
+    until(&mut g, 30, "none comes", |g| !seen(g, g.me, WOLF).is_empty());
+    let first = seen(&g, g.me, WOLF)[0].0;
+    g.act(PlayerCommand::Draw {});
+    let before = g.has("hide");
+    for step in 0..180 * STEPS_PER_SECOND {
+        let Some(at) = seen(&g, g.me, WOLF).into_iter().find(|(id, _)| *id == first).map(|(_, at)| at) else { break };
+        let (x, z) = (i64::from(at.x - g.pos().x), i64::from(at.z - g.pos().z));
+        let near = maths::hyp(x, z) < 2400;
+        let wish = PlayerCommand::Fight {
+            seen: g.w.step() + 1,
+            yaw: if step / 90 % 2 == 0 { -70_000 } else { 70_000 },
+            pitch: 30_000,
+            turn: Field::looks(maths::atan2(-x, z)),
+            reach: 0,
+            buttons: if near && step % 90 < 40 { POWER } else { 0 },
+            right: Axis::new(0),
+            forward: Axis::new(0),
+        };
+        let _ = g.attempt(wish);
+        g.run(1);
+    }
+    assert!(g.w.beasts().get(first).is_none(), "it still stands: {:?}", g.w.beasts());
+    assert_eq!(g.has("hide"), before + 2);
+    g.assert_balanced();
+}
+
+#[test]
+fn light_keeps_wolves_off() {
+    let (mut g, _) = night(&[]);
+    g.conjure(&["iron_bar", "plank"]);
+    let at = g.pos();
+    let lamp = g.place("lamp_post", at.x + 2000, at.z, 0);
+    let stands = g.w.building().solid(lamp).unwrap().low;
+    let mut came = false;
+    for _ in 0..180 {
+        g.run(STEPS_PER_SECOND as u32);
+        for (_, pos) in seen(&g, g.me, WOLF) {
+            came = true;
+            assert!(flat(pos, stands) > 13_000.0, "into the light: {pos:?}");
+        }
+    }
+    assert!(came);
+    assert!(g.w.fights().hurt(g.me).is_none());
+}
+
+#[test]
+fn a_boar_warns_charges_who_comes_too_near_and_runs_off() {
+    let (mut g, bo) = night(&[("wolf_every_seconds", 0), ("boar_charge_mm", 8000)]);
+    let step = g.w.step();
+    let me = g.pos();
+    let boar = g.w.game_near(step, &[(me.x, me.z)], 2_000_000).into_iter().filter(|a| a.kind == BOAR);
+    let boar = boar.min_by_key(|a| (flat(Pos::new(a.x, 0, a.z), Pos::new(me.x, 0, me.z)) as u64, a.id)).unwrap();
+    g.walk(boar.x, boar.z);
+    until(&mut g, 120, "no charge", |g| !seen(g, g.me, BOAR).is_empty());
+    let angry = seen(&g, g.me, BOAR)[0].0;
+    assert!(seen(&g, bo, BOAR).iter().all(|(id, _)| *id == angry));
+    same_after_loading(&mut g, 30);
+    until(&mut g, 20, "it never hits", |g| g.w.fights().hurt(g.me).is_some());
+    assert!(g.w.beasts().get(angry).is_none(), "after its charge it is calm");
+    let at = g.w.game(angry, g.w.step()).unwrap();
+    assert!(at.fleeing);
+    same_after_loading(&mut g, 600);
+    g.assert_balanced();
+}
+
+#[test]
+fn an_arrow_turns_a_boar_on_the_archer() {
+    let (mut g, _) = night(&[("wolf_every_seconds", 0), ("boar_charge_pct", 5)]);
+    g.conjure(&["arrow"]);
+    g.act(PlayerCommand::Equip { gear: [BOW, 0, 0, 0] });
+    let me = g.pos();
+    let near = g.w.game_near(g.w.step(), &[(me.x, me.z)], 2_000_000).into_iter().filter(|a| a.kind == BOAR);
+    let boar = near.min_by_key(|a| (flat(Pos::new(a.x, 0, a.z), Pos::new(me.x, 0, me.z)) as u64, a.id)).unwrap().id;
+    let at = g.w.game(boar, g.w.step()).unwrap();
+    g.walk(at.x, at.z - 12_000);
+    g.act(PlayerCommand::Draw {});
+    g.run(150);
+    for (shot, pitch) in [0, -4000, 4000, -8000, 8000, -12_000, 12_000, 0, -4000, 4000].into_iter().enumerate() {
+        for n in 0..150 {
+            if g.w.beasts().get(boar).is_some() {
+                same_after_loading(&mut g, 30);
+                until(&mut g, 20, "it never comes", |g| g.w.fights().hurt(g.me).is_some());
+                g.assert_balanced();
+                return;
+            }
+            let Some(a) = g.w.game(boar, g.w.step()) else { panic!("gone after {shot} shots") };
+            let wish = PlayerCommand::Fight {
+                seen: g.w.step() + 1,
+                yaw: 0,
+                pitch,
+                turn: Field::looks(maths::atan2(-i64::from(a.x - g.pos().x), i64::from(a.z - g.pos().z))),
+                reach: 0,
+                buttons: if n < 100 { POWER } else { 0 },
+                right: Axis::new(0),
+                forward: Axis::new(0),
+            };
+            let _ = g.attempt(wish);
+            g.run(1);
+        }
+    }
+    panic!("never hit: {:?}", g.w.game(boar, g.w.step()));
+}
+
+#[test]
+fn a_beast_takes_no_armour_and_the_world_still_loads() {
+    let (mut g, _) = night(&[("wolf_bite_pct", 100)]);
+    g.conjure(&["plate_helm", "plate_legs"]);
+    g.act(PlayerCommand::Equip { gear: [0, 3, 0, 3] });
+    let worn = g.w.pieces(g.me).to_vec();
+    assert_eq!(worn.len(), 2);
+    until(&mut g, 120, "never struck down", |g| g.w.fights().has_fallen(g.me));
+    assert_eq!(g.w.pieces(g.me).len(), 2);
+    same_after_loading(&mut g, 30);
+}

@@ -23,6 +23,8 @@ pub const LONGEST_NAME: usize = 24;
 pub const BASE_GUARDS: u32 = 3 << 30;
 /// From here up to `BASE_GUARDS` are the strays: clockwork guards that walk the home world at night.
 pub const STRAYS: u32 = 5 << 29;
+/// Who struck or came, when it was a wild beast: this plus its kind (1 a boar, 3 a wolf).
+pub const BEASTS: u32 = 1 << 30;
 
 ff_base::id! {
     /// A player of this world. Given out by the world, never by a client. 0 is never given

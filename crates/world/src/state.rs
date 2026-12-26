@@ -93,11 +93,13 @@ const ALARM: u32 = 35;
 const VILLAGES: u32 = 41;
 /// The chests of a round and how far its teams are. Rounds from before that have goods in the round itself.
 const SPOILS: u32 = 43;
+/// Wolves and angry boar. Only there while some are.
+const BEASTS: u32 = 52;
 /// Each section with the version of its layout, in the order in which they are written; one
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 38] = [
+const LAYOUTS: [(u32, u16); 39] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -136,6 +138,7 @@ const LAYOUTS: [(u32, u16); 38] = [
     (WHARF, 1),
     (SPOILS, 1),
     (WAKING, 1),
+    (BEASTS, 1),
 ];
 /// The place of `SITE` in `LAYOUTS`.
 const SITES_FROM: usize = 9;
@@ -220,6 +223,7 @@ impl World {
             !self.contracts.books.is_empty() || self.market.as_ref().is_some_and(|m| !m.spot_rows().is_empty()),
             self.expedition.is_some(),
             !self.waking.is_empty(),
+            !self.beasts.is_empty(),
         ];
         (SITES_FROM + 1..).zip(there).filter_map(|(entry, there)| there.then_some(entry)).collect()
     }
@@ -255,6 +259,7 @@ impl World {
             ARROWS => self.fights.write_arrows(out),
             SPELLS => self.fights.write_spells(out),
             WILD => self.wild.write(out),
+            BEASTS => self.beasts.write(out),
             ROUND => self.expedition.as_ref().expect("round section").write(out),
             GUESTS => self.guests.put(out),
             ALARM => self.expedition.as_ref().expect("round section").alarm.put(out),
@@ -321,6 +326,7 @@ impl World {
         let marks = parts.remove(&(MARKS, 0));
         let carried = parts.remove(&(CARRIED, 0));
         let wild = parts.remove(&(WILD, 0));
+        let beasts = parts.remove(&(BEASTS, 0));
         let tending = parts.remove(&(TENDING, 0));
         let calls = parts.remove(&(CALLS, 0));
         let wharf = parts.remove(&(WHARF, 0));
@@ -368,6 +374,9 @@ impl World {
         if let Some(bytes) = wild {
             let fresh = world.wild.clone();
             world.wild = read("wild", bytes, None, |r| fresh.read(step, r))?;
+        }
+        if let Some(bytes) = beasts {
+            world.beasts = read("beasts", bytes, None, |r| crate::beasts::Beasts::read(step, r))?;
         }
         if let Some(bytes) = arrows {
             read("arrows", bytes, None, |r| world.fights.read_arrows(step, r))?;

@@ -236,19 +236,31 @@ impl Wild {
     /// Sends an animal away from a place. `fit` says where it may run.
     pub fn scare(&mut self, land: Land, id: u16, step: u64, away_from: (i32, i32), fit: impl Fn(i32, i32) -> bool) {
         let Some(seen) = self.look(land, id, step) else { return };
-        let (mut dx, dz) = (i64::from(seen.x) - i64::from(away_from.0), i64::from(seen.z) - i64::from(away_from.1));
+        self.run_off(land, id, step, (seen.x, seen.z), away_from, fit);
+    }
+
+    /// The same for one that is at `from` just now, wherever its wander would have it.
+    pub fn run_off(
+        &mut self,
+        land: Land,
+        id: u16,
+        step: u64,
+        from: (i32, i32),
+        away_from: (i32, i32),
+        fit: impl Fn(i32, i32) -> bool,
+    ) {
+        let (mut dx, dz) = (i64::from(from.0) - i64::from(away_from.0), i64::from(from.1) - i64::from(away_from.1));
         if (dx, dz) == (0, 0) {
             dx = 1;
         }
         let far = length(dx, dz).max(1) as i64;
         let flee = self.rules.flee_mm as i64;
-        let from = (seen.x, seen.z);
         let home = self.homes.get(usize::from(id)).and_then(|h| way::free_near(land, *h, HOME_GIVES_MM));
         let Some(home) = home else { return };
         // Away if there is a way there, else to the side, else it stays.
         let ways = [(dx, dz), (-dz, dx), (dz, -dx)];
         let to = ways.into_iter().find_map(|(x, z)| {
-            let to = ((i64::from(seen.x) + x * flee / far) as i32, (i64::from(seen.z) + z * flee / far) as i32);
+            let to = ((i64::from(from.0) + x * flee / far) as i32, (i64::from(from.1) + z * flee / far) as i32);
             let to = way::free_near(land, to, REST_GIVES_MM).filter(|to| fit(to.0, to.1))?;
             let path = self.ways.find(land, from, to)?;
             // Not into a place that it could not come back from.
@@ -264,7 +276,7 @@ impl Wild {
     pub fn size(kind: u8) -> (i32, i32) {
         match kind {
             0 => (450, 1500),
-            1 => (450, 900),
+            1 | 3 => (450, 900),
             _ => (200, 450),
         }
     }

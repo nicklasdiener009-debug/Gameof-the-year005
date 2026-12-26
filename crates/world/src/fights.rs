@@ -24,7 +24,7 @@ const NEAR_MM: u32 = 12_000;
 /// Everybody looks around for others this often.
 const LOOK_STEPS: u64 = 10;
 /// Where the spikes of a trap go: the left leg.
-const LEG: usize = 5;
+pub(crate) const LEG: usize = 5;
 /// A fight reaches this far from its middle when it begins, and goes on until somebody is `FAR_MM` away from there.
 const WIDE_MM: u32 = 120_000;
 const FAR_MM: u32 = 130_000;

@@ -3,7 +3,7 @@
 
 use crate::glance::{place_at, place_of_any as place};
 use crate::real::no_raids;
-use ff_api::{Event, PlayerId, RaidSide, TeamId, BASE_GUARDS, STRAYS};
+use ff_api::{Event, PlayerId, RaidSide, TeamId, BASE_GUARDS, BEASTS, STRAYS};
 use ff_client_core::Client;
 use ff_content::ItemId;
 use serde_json::{json, Value};
@@ -77,6 +77,12 @@ pub fn news(client: &Client, event: &Event) -> Option<Value> {
         }
         Event::Noticed { by, who, .. } if Some(*who) == client.player() && (STRAYS..BASE_GUARDS).contains(&by.0) => {
             json!({"what": "stray"})
+        }
+        Event::Noticed { by, who, .. } if Some(*who) == client.player() && *by == PlayerId(BEASTS + 3) => {
+            json!({"what": "wolf"})
+        }
+        Event::Noticed { by, who, .. } if Some(*who) == client.player() && *by == PlayerId(BEASTS + 1) => {
+            json!({"what": "boar"})
         }
         Event::FindForetold { kind, pos } => {
             json!({"what": "find_foretold", "find": find(*kind)?, "at": place_at(client, *pos)})
