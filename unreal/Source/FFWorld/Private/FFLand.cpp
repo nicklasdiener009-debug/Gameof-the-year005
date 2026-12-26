@@ -29,6 +29,9 @@ namespace
 	constexpr double Budget = 0.004;
 	/// And while the game opens, until all that is near stands: a player waits a moment, but never sees bare land.
 	constexpr double OpeningBudget = 0.4;
+	/// Trees within so many metres shade the eyes; together they count so much when no more light comes through. Looked at so often (s).
+	constexpr double LeavesWide = 14.0;
+	constexpr float LeavesFull = 2.4f, LeavesEvery = 0.3f;
 	/// Tiles this near come before plants and trees, and trees this near (cm) before the tiles beyond.
 	constexpr int32 NearTiles = 5;
 	constexpr double NearTrees = 150000.0;
@@ -179,6 +182,27 @@ void AFFLand::TellSeason(float Seconds)
 	}
 }
 
+float AFFLand::LeavesOver(const FVector& Eyes)
+{
+	const double North = (Eyes.X - Corner) / 100.0, East = (Eyes.Y - Corner) / 100.0;
+	float Sum = 0.f;
+	for (int32 Row = FMath::FloorToInt32((North - LeavesWide) / FF_TILE); Row <= FMath::FloorToInt32((North + LeavesWide) / FF_TILE); ++Row)
+	{
+		for (int32 Column = FMath::FloorToInt32((East - LeavesWide) / FF_TILE); Column <= FMath::FloorToInt32((East + LeavesWide) / FF_TILE); ++Column)
+		{
+			if (const FRaw* Raw = Read(FIntPoint(Column, Row)))
+			{
+				for (const FFCover::Tree& Tree : Raw->Trees)
+				{
+					const double Away = FMath::Sqrt(FMath::Square(Tree.North + double(Row) * FF_TILE - North) + FMath::Square(Tree.East + double(Column) * FF_TILE - East));
+					Sum += float(FMath::Max(0.0, 1.0 - Away / LeavesWide)) * Tree.Dark;
+				}
+			}
+		}
+	}
+	return FMath::Clamp(Sum / LeavesFull, 0.f, 1.f);
+}
+
 void AFFLand::EndPlay(const EEndPlayReason::Type Reason)
 {
 	FFReady::Wait(this, 0);
@@ -254,6 +278,12 @@ void AFFLand::Tick(float Seconds)
 	if (Middle != Around)
 	{
 		Plan(Middle);
+	}
+	LeavesIn -= Seconds;
+	if (LeavesIn <= 0.f)
+	{
+		LeavesIn = LeavesEvery;
+		Link->Leaves = LeavesOver(Eyes);
 	}
 	const double Until = FPlatformTime::Seconds() + (Opening ? OpeningBudget : Budget);
 	const auto InTime = [Until] { return FPlatformTime::Seconds() < Until; };

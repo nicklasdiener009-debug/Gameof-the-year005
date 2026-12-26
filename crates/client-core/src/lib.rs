@@ -29,6 +29,7 @@ mod swords;
 mod texts;
 mod times;
 mod view;
+mod voices;
 mod walker;
 mod why;
 mod work;
@@ -53,6 +54,7 @@ pub use view::{
     Alarm, AlarmKind, Animal, Cart, Happened, Me, Note, Other, Parcel, Party, Point, RoundNews, Said, State, TeamMap,
     Vehicle, POINT_US,
 };
+pub use voices::{Speaker, VoicePiece};
 
 use crate::view::DrawnCart;
 use ff_animals::way::{self, Land, Spot, Ways};
@@ -502,6 +504,7 @@ impl Client {
     pub fn update(&mut self, microseconds: u64) -> u32 {
         let before = self.view.notes.len();
         self.view.talk.pass(microseconds);
+        self.view.voices.pass(microseconds);
         match &mut self.source {
             Source::Offline(s) => s.update(&mut self.view, microseconds),
             Source::Online(s) => s.update(&mut self.view, microseconds),
@@ -769,12 +772,14 @@ impl Client {
     pub fn can(&self, command: &PlayerCommand) -> Result<Amounts, Refusal> {
         use PlayerCommand::{
             AssignCart, CallHorse, Draw, Equip, Fight, Forge, Mend, OfferTrade, RobCart, RobStore, SetRoute, Sheathe,
+            UseSkill,
         };
         let needs_server = matches!(
             command,
             SetRoute { .. }
                 | AssignCart { .. }
                 | CallHorse {}
+                | UseSkill {}
                 | OfferTrade { .. }
                 | RobCart { .. }
                 | RobStore { .. }
@@ -862,6 +867,59 @@ impl Client {
         self.tell(&ClientMessage::Point { pos })
     }
 
+    /// Shows a gesture to all around: one of `EMOTES`, counted from 1, or 0 to end it.
+    pub fn emote(&mut self, kind: u8) -> bool {
+        self.tell(&ClientMessage::Emote { kind })
+    }
+
+    /// Sends 40 ms of the own voice, or that it ended if `sound` is empty. Lost while the line is down.
+    pub fn speak(&mut self, number: u16, sound: Vec<u8>) -> bool {
+        let ends = sound.is_empty();
+        let told = self.state() == &State::Playing && self.tell(&ClientMessage::Voice { number, sound });
+        self.view.voices.own_us = (told && !ends).then_some(0);
+        told
+    }
+
+    /// Whether the own voice goes out right now.
+    pub fn speaks(&self) -> bool {
+        self.view.voices.own_us.is_some()
+    }
+
+    /// Whether the player talks into a microphone that gives nothing.
+    pub fn microphone_deaf(&mut self, deaf: bool) {
+        self.view.voices.deaf = deaf;
+    }
+
+    pub fn is_microphone_deaf(&self) -> bool {
+        self.view.voices.deaf
+    }
+
+    /// Whose voices are wanted: of the own team, and of others nearby. Those who are not let in don't hear
+    /// this player either. It holds for every server from then on.
+    pub fn hears(&mut self, team: bool, others: bool) {
+        if let Source::Online(online) = &mut self.source {
+            online.hears = (team, others);
+        }
+    }
+
+    /// What was said since the last call, in the order in which it came.
+    pub fn voices(&mut self) -> Vec<VoicePiece> {
+        std::mem::take(&mut self.view.voices.pieces)
+    }
+
+    /// Who spoke lately, the latest first, also those who are muted.
+    pub fn speakers(&self) -> &[Speaker] {
+        &self.view.voices.speakers
+    }
+
+    pub fn mute(&mut self, name: &str, yes: bool) {
+        self.view.voices.mute(name, yes);
+    }
+
+    pub fn is_muted(&self, name: &str) -> bool {
+        self.view.voices.muted.contains(name)
+    }
+
     fn tell(&mut self, message: &ClientMessage) -> bool {
         let Source::Online(online) = &mut self.source else { return false };
         let fits = message.encode().is_ok();
@@ -884,6 +942,11 @@ impl Client {
     /// The places the own team points at right now.
     pub fn points(&self) -> &[Point] {
         &self.view.talk.points
+    }
+
+    /// The own skills that rest, by number, with the microseconds left.
+    pub fn rests(&self) -> &BTreeMap<u8, u64> {
+        &self.view.talk.rests
     }
 
     /// The maker's mark on what a team makes, 1 to `ff_api::CRESTS`.

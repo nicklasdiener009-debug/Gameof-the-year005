@@ -12,7 +12,7 @@ THIRD_PARTY_INCLUDES_END
 	F(near) F(land) F(tile) F(buildings) F(catalogue) F(hold) F(swap) F(hands) F(eyes) \
 	F(prepare) F(draw_models) F(draw) F(draw_raise) F(draw_missing) F(weather) F(cover) F(empty_chests) F(fallen) \
 	F(start_open) F(start_update) F(start_first) F(start_problem) F(start_leave) F(start_close) \
-	F(sound_open) F(sound_hear) F(sound_play) F(sound_close) F(speaker_fill) F(speaker_close)
+	F(sound_open) F(sound_hear) F(sound_play) F(sound_speak) F(sound_close) F(speaker_fill) F(speaker_close)
 
 /// The Rust library, loaded while running.
 struct FFLINK_API FFFLibrary

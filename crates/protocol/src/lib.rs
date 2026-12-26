@@ -21,9 +21,11 @@ mod packed;
 mod server;
 mod snapshot;
 
-pub use client::{ClientMessage, Move, Numbered, Token, ANY_TEAM, LAST_MOVES, MOST_COMMANDS, MOST_SAID_BYTES};
+pub use client::{
+    ClientMessage, Move, Numbered, Token, ANY_TEAM, LAST_MOVES, MOST_COMMANDS, MOST_SAID_BYTES, MOST_VOICE_BYTES,
+};
 pub use code::JoinCode;
-pub use doing::{BodyNews, Doing, Worn, LOOK_UP_DEGREES, MOST_LOOK_UP, ONE_ACT_TICKS};
+pub use doing::{BodyNews, Doing, Worn, EMOTES, LOOK_UP_DEGREES, MOST_LOOK_UP, ONE_ACT_TICKS};
 pub use fight::{Blade, OwnFighter, Swing, SwordDoing, PARTS};
 pub use inbox::{MoveInbox, Stride};
 pub use kinds::{Channel, Kind, Unfit, LARGEST_LOSSY};

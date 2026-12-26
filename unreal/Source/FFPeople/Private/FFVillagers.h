@@ -176,41 +176,49 @@ namespace FFVillage
 	/// Seconds to get up to speed, and to turn to where one goes next.
 	constexpr double Ramp = 0.5, Turns = 1.2;
 
-	/// What they wear over the worker's clothes, in the order of the models that AFFPeople loads.
-	enum class Folk : int { Hat, Straw, Headcloth, Coif, Hood, Cape, Shawl, Skirt, Basket, Bundle, Hair, Bun, Beard, LongBeard, Many };
+	/// What they wear over their shirts, in the order of the models that AFFPeople loads.
+	enum class Folk : int { Hat, Straw, Headcloth, Coif, Hood, Cape, Shawl, Kirtle, Basket, Bundle, Hair, Bun, Beard, LongBeard, Tunic, Many };
+	enum class Face : int { Man, Woman, Old, Many };
 	/// Dyes of wool and linen; after them come the colours of hair.
 	constexpr int Dyes = 8, Hairs = 5;
 	struct Clothes
 	{
-		int Head, Back, Hips; // a `Folk`, or -1: the worker's cap, nothing, nothing
+		int Head, Back, Hips; // a `Folk`; the back may have nothing, -1
 		int Chin;             // a beard, or -1
-		bool bSoft;           // the other face, narrower and without the shadow of a beard
+		Face Looks;           // whose head and body
 		int Dye[4];           // of each of them
 		double Tall, Wide;    // against the worker
+		uint32_t Skin;        // as in `FfBody.look`
 	};
 
 	inline Clothes ClothesOf(uint32_t Place, uint32_t Who)
 	{
-		constexpr int Heads[] = {int(Folk::Hat), int(Folk::Headcloth), int(Folk::Hair), int(Folk::Hood), int(Folk::Bun), int(Folk::Straw), int(Folk::Coif), -1};
+		constexpr int Heads[] = {int(Folk::Hat), int(Folk::Headcloth), int(Folk::Hair), int(Folk::Hood), int(Folk::Bun), int(Folk::Straw), int(Folk::Coif), int(Folk::Hair)};
 		constexpr int Backs[] = {-1, int(Folk::Cape), int(Folk::Basket), int(Folk::Shawl), int(Folk::Bundle)};
 		Clothes Is;
 		// Eight and five have no common part, so nobody of one place is like another before the forty-first.
 		Is.Head = Heads[(Place + Who) % 8];
 		Is.Back = Backs[(Place * 3 + Who) % 5];
 		if (Is.Head == int(Folk::Hood) && Is.Back != int(Folk::Bundle)) { Is.Back = -1; }
-		const bool bSkirt = Is.Head == int(Folk::Headcloth) || Is.Head == int(Folk::Coif) || Is.Head == int(Folk::Bun) || (Is.Head == int(Folk::Hood) && Who % 2);
-		Is.Hips = bSkirt ? int(Folk::Skirt) : -1;
-		const bool bHair = Is.Head == int(Folk::Hair) || Is.Head == int(Folk::Bun);
-		Is.Dye[0] = bHair ? Dyes + int((Place + Who / 3) % Hairs) : int((Place + Who + Who / 8 * 3) % Dyes);
+		const bool bWoman = Is.Head == int(Folk::Headcloth) || Is.Head == int(Folk::Coif) || Is.Head == int(Folk::Bun) || (Is.Head == int(Folk::Hood) && Who % 2);
+		Is.Hips = int(bWoman ? Folk::Kirtle : Folk::Tunic);
+		constexpr int Chins[] = {int(Folk::Beard), -1, int(Folk::LongBeard)};
+		Is.Chin = bWoman ? -1 : Chins[(Place + Who + Who / 3) % 3];
+		// The long beard is made for the old man; hats have the hair of a young one.
+		const bool bHair = Is.Head == int(Folk::Hair), bHat = Is.Head == int(Folk::Hat) || Is.Head == int(Folk::Straw);
+		Is.Chin = Is.Chin == int(Folk::LongBeard) && bHat ? int(Folk::Beard) : Is.Chin;
+		Is.Looks = bWoman ? Face::Woman : Is.Chin == int(Folk::LongBeard) ? Face::Old : Face::Man;
+		// Only the old are grey, and hair and beard are of one colour.
+		constexpr int Grey = Hairs - 1;
+		const int Hair = Dyes + (Is.Looks == Face::Old ? Grey : bHat ? 0 : int((Place + Who / 3) % Grey));
+		Is.Dye[0] = bHair || Is.Head == int(Folk::Bun) ? Hair : int((Place + Who + Who / 8 * 3) % Dyes);
 		Is.Dye[1] = int((Place + Who * 3 + 2) % Dyes);
 		Is.Dye[2] = int((Place * 5 + Who * 5 + 5) % Dyes);
-		Is.bSoft = Is.Head == int(Folk::Headcloth) || Is.Head == int(Folk::Coif) || Is.Head == int(Folk::Bun);
-		constexpr int Chins[] = {int(Folk::Beard), -1, int(Folk::LongBeard)};
-		Is.Chin = Is.bSoft ? -1 : Chins[(Place + Who + Who / 3) % 3];
-		// The same colour as the hair, where that is seen.
-		Is.Dye[3] = bHair ? Is.Dye[0] : Dyes + int((Place * 2 + Who) % Hairs);
-		Is.Tall = (Is.bSoft ? 0.91 : 0.95) + 0.09 * FFAnimal::Chance(Place, Who, 40);
-		Is.Wide = (Is.bSoft ? 0.89 : 0.95) + 0.11 * FFAnimal::Chance(Place, Who, 41);
+		Is.Dye[3] = Hair;
+		Is.Tall = (bWoman ? 0.91 : 0.95) + 0.09 * FFAnimal::Chance(Place, Who, 40);
+		Is.Wide = (bWoman ? 0.93 : 0.95) + 0.10 * FFAnimal::Chance(Place, Who, 41);
+		constexpr uint32_t Skins[] = {0, 1, 0, 2, 0, 0, 3};
+		Is.Skin = Skins[(Place * 2 + Who) % 7];
 		return Is;
 	}
 

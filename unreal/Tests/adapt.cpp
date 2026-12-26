@@ -59,6 +59,25 @@ int main()
 	for (int i = 0; i < 40; ++i) A.Second(40.f);
 	CHECK(A.Now == 65 * FFAdapt::Least);
 	A.Width = FFAdapt::Usual;
+	// A fine screen gets the drawn width its level names, as soon as the window is one, and never fewer than the least.
+	A.Begin(65, 0, 1056);
+	CHECK(A.Now == 65);
+	CHECK(A.Fit(3200) && std::abs(A.Now - 33) < .01f);
+	CHECK(!A.Fit(3200));
+	for (int i = 0; i < 40; ++i) A.Second(40.f);
+	CHECK(std::abs(A.Now * 3200 - 65 * FFAdapt::Least * 1920) < 1);
+	for (int i = 0; i < 60; ++i) A.Second(9.f);
+	CHECK(std::abs(A.Now - 33) < .01f);
+	CHECK(A.Fit(FFAdapt::Usual) && A.Now == 65);
+	A.Begin(65);
+	CHECK(!A.Fit(3200));
+	A.Width = FFAdapt::Usual;
+	// The number of pixels that a player chose stays, on every window.
+	A.Begin(80, 2, 0, true);
+	CHECK(!A.Fit(3200));
+	for (int i = 0; i < 40; ++i) A.Second(40.f);
+	CHECK(A.Eased == 2 && A.Now == 80);
+	A.Width = FFAdapt::Usual;
 	// Without a measurement nothing happens.
 	for (int i = 0; i < 60; ++i) CHECK(!A.Second(0.f));
 	return 0;

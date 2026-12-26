@@ -108,3 +108,19 @@ fn stakes_lead_to_the_heart_of_the_vein() {
     assert_eq!(signs(&mut g), [VeinSign::Silent {}]);
     g.assert_balanced();
 }
+
+/// Until the next second a stack that was taken away is still among the fires, in a save as well.
+#[test]
+fn a_save_right_after_a_fire_was_taken_away_is_the_same_world() {
+    let (mut g, fire, _) = burning();
+    g.run(61);
+    g.act(PlayerCommand::Remove { entity: fire });
+    let saved = g.w.sections();
+    let mut back = loaded(&g.w, &saved).unwrap();
+    assert!(back.sections() == saved);
+    for _ in 0..120 {
+        g.w.advance();
+        back.advance();
+    }
+    assert!(back.sections() == g.w.sections());
+}

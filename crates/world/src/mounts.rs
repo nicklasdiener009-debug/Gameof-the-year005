@@ -36,6 +36,10 @@ impl<S: Solids> Solids for Roomy<S> {
     }
 }
 
+/// A horse that is called from further away looks for its way in legs of this length.
+const LEG_MM: i64 = 150_000;
+const MOST_LEGS: i64 = 8;
+
 impl World {
     pub(crate) fn place_mount(&mut self, who: Who, kind: TransportId, pos: Pos, turn: u8) -> Result<(), Refusal> {
         let content = Arc::clone(&self.content);
@@ -91,7 +95,7 @@ impl World {
     /// What was paid for it and what is in it, if this player may give it back.
     pub(crate) fn mount_back(&self, who: Who, entity: EntityId) -> Result<(Amounts, Vec<Stack>), Refusal> {
         let mount = self.animals.check_remove(&self.content, entity, who.team)?;
-        if ff_animals::body(mount.pos).distance(who.pos) > BUILD_REACH_MM {
+        if ff_animals::body(mount.pos).distance(who.pos) > self.build_reach(who.id) {
             return Err(Refusal::TooFar {});
         }
         let cost = self.content.transport(mount.kind).map_or(Amounts::new(), |t| t.build_cost.clone());
@@ -203,12 +207,28 @@ impl World {
         if self.animals.carries(who.id) {
             return Err(Refusal::Busy {});
         }
-        let reach = self.number("horse_call_mm", ff_animals::CALL_MM);
+        let mut reach = self.number("horse_call_mm", ff_animals::CALL_MM);
+        if self.able(who.id, ff_content::Ability::LongWhistle) {
+            reach = reach.max(self.number("skill_whistle_mm", 0));
+        }
         let solids = Roomy { solids: (&self.woods.cleared(&self.map), &self.building), aside: 300, below: 1000 };
         let land = Land { ground: &*self.map, solids: &solids };
         let to = (who.pos.x, who.pos.z);
         // Where no way around is found it goes straight on, as far as it gets.
-        let way = |from: Pos| Ways::default().find(land, (from.x, from.z), to).unwrap_or_else(|| vec![to]);
+        let leg = |from, to| Ways::default().find(land, from, to).unwrap_or_else(|| vec![to]);
+        let way = |from: Pos| {
+            // From far off it comes in legs, each as long as a way can be looked for.
+            let (x, z) = (i64::from(to.0) - i64::from(from.x), i64::from(to.1) - i64::from(from.z));
+            let legs = (x.abs().max(z.abs()) / LEG_MM + 1).min(MOST_LEGS);
+            let mut all = vec![];
+            let mut at = (from.x, from.z);
+            for n in 1..=legs {
+                let next = ((i64::from(from.x) + x * n / legs) as i32, (i64::from(from.z) + z * n / legs) as i32);
+                all.extend(leg(at, next));
+                at = next;
+            }
+            all
+        };
         self.animals.call(&self.content, who.team, who.pos, reach, &way).map(|_| ())
     }
 
@@ -247,7 +267,7 @@ impl World {
     /// One step of all horses, skiffs and hand carts. Gives who is on one, and where; also those
     /// who ride along on a cart.
     pub(crate) fn ride(&mut self) -> BTreeMap<PlayerId, Pos> {
-        let pcts: BTreeMap<PlayerId, u32> = self.folk.keys().map(|p| (*p, self.knack(*p).ride_pct)).collect();
+        let pcts: BTreeMap<PlayerId, u32> = self.knacked().into_iter().map(|p| (p, self.knack(p).ride_pct)).collect();
         let reins = |player: PlayerId| {
             let i = self.players.get(player).filter(|p| p.here)?.input;
             let pct = pcts.get(&player).copied().unwrap_or(100);

@@ -124,6 +124,7 @@ class World(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             folder = Path(folder)
             trees.make_leaf(folder / "leaf.png")
+            brook_files.sprays.sheet("fir").save(folder / "spray_fir.png")
             Image.new("RGB", (8, 8), (112, 100, 86)).save(folder / f"{brook_files.PINE}_colour.jpg")
             parts = brook_files.grown_tree("fir", 1, 0)
             triangles = brook_files.write_card("fir", 1, "fir_2", folder / "fir_2_far3.glb", folder)
@@ -136,7 +137,7 @@ class World(unittest.TestCase):
         self.assertEqual(triangles, 4 * brook_files.VIEWS_OF_CARD)
         self.assertTrue(((shape["uv"] >= 0) & (shape["uv"] <= 1)).all())
         high = parts["Pine"]["p"][:, 1].max()
-        self.assertAlmostEqual(shape["p"][:, 1].max(), max(high, parts["Needle"]["p"][:, 1].max()))
+        self.assertAlmostEqual(shape["p"][:, 1].max(), max(high, parts["Bough"]["p"][:, 1].max()))
         # Cut out around the tree, and about as much of it stands as the tree covers: a fir is neither a slab nor gone.
         cell = brook_files.CELL
         for row, col in ((0, 0), (0, 1), (1, 0), (1, 1)):

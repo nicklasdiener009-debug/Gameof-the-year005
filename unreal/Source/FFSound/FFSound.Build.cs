@@ -7,5 +7,7 @@ public class FFSound : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "AudioMixer", "FFLink" });
+		// The plugin AudioCapture brings the microphones of each system.
+		PrivateDependencyModuleNames.AddRange(new[] { "AudioCaptureCore", "AudioCapture" });
 	}
 }

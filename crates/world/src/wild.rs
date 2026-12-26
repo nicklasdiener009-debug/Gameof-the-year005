@@ -6,7 +6,7 @@ use ff_animals::way::Land;
 use ff_animals::wild::{mix, Seen, Shot, Wild, WildRules};
 use ff_api::{Event, Ground, PlayerId, Stack};
 use ff_base::{Pos, STEPS_PER_SECOND};
-use ff_content::Content;
+use ff_content::{Ability, Content};
 use ff_terrain::{Kind, Map};
 
 /// The game looks around this often, in steps.
@@ -88,6 +88,11 @@ fn likes(kind: u64, ground: Kind) -> bool {
     }
 }
 
+/// So many percent of it, a half rounded up.
+fn more(n: u32, pct: u32) -> u32 {
+    ((u64::from(n) * u64::from(pct) + 50) / 100) as u32
+}
+
 /// Land an animal walks on.
 fn fit(map: &Map, x: i32, z: i32) -> bool {
     map.inside(x, z) && map.land().water(x, z).is_none() && map.land().slope(x, z) < 600
@@ -133,7 +138,8 @@ impl World {
                     () if moves => walk,
                     () => still,
                 };
-                (p.pos, wary)
+                let soft = self.able(id, Ability::SoftStep);
+                (p.pos, if soft { wary * self.number("skill_soft_pct", 100).min(100) / 100 } else { wary })
             })
             .collect();
         if people.is_empty() {
@@ -176,7 +182,7 @@ impl World {
     /// The last set of prints near the hunter. Sample the previous interval so
     /// that a fleeing animal leaves a trail without giving away its next position.
     pub fn tracks(&self, player: PlayerId) -> Option<(&'static str, Pos)> {
-        if self.round().is_some() || !self.tracking(player) {
+        if self.round().is_some() || !(self.tracking(player) || self.able(player, Ability::Tracks)) {
             return None;
         }
         let interval = self.number("track_interval_seconds", 0);
@@ -217,6 +223,9 @@ impl World {
                 } else {
                     meat
                 };
+                let pct = self.knack(by).game_pct;
+                let (meat, hide) = (more(meat, pct), more(hide, pct));
+                self.practise(by, crate::skills::FARMING, "skill_for_hunting");
                 let found = |name, amount| Some(Stack { item: self.content.find_item(name)?, amount });
                 let got: Vec<Stack> = [found("raw_meat", meat), found("hide", hide)]
                     .into_iter()
