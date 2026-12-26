@@ -333,9 +333,7 @@ impl Hud {
     /// The keys a new player needs, at the top left, through the first lessons.
     fn first_keys(&self, p: &Painter, kit: &Kit, play: &Play, screen: Rect) {
         let order = num(&self.lesson["order"]);
-        if text_of(&self.lesson["unlock"]).is_empty()
-            || order > FIRST_LESSONS
-            || num(&self.expedition["ends_s"]) > 0.0
+        if text_of(&self.lesson["unlock"]).is_empty() || order > FIRST_LESSONS || num(&self.expedition["ends_s"]) > 0.0
         {
             return;
         }
