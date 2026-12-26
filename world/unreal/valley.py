@@ -356,6 +356,8 @@ def sheet(name, half, every, hole, material, down=0.0):
 
 
 made = {}
+# In the game trees stand to the end of the map. More than so many metres of them are slow here.
+TREES, TREES_KNOWN = 2600, 900
 
 
 def card(name):
@@ -439,6 +441,28 @@ def seen(n, e, more=3.0, behind=1.5):
 dirt = soil()
 sheet("near", 320, 1, 0, dirt)
 sheet("far", 2400, 8, 320, dirt, .8)
+
+
+def horizon(half, down):
+    """The land beyond `half` metres to the end of the map, a point every 16 m, as FFLand has it."""
+    tiles, side = (land.heights.shape[0] - 1) // 64, np.arange(9)
+    p, tri, low, top, tint = [], [], [], [], []
+    q = (np.arange(8)[:, None] * 9 + np.arange(8)).reshape(-1)
+    faces = np.concatenate([np.stack([q, q + 1, q + 10], 1), np.stack([q, q + 10, q + 9], 1)])
+    for r, c in np.ndindex(tiles, tiles):
+        n, e = land.corner + r * 128, land.corner + c * 128
+        if max(abs(n + 64 - n0), abs(e + 64 - e0)) < half - 64 or not seen(np.array([n + 64]), np.array([e + 64]), 200)[0][0]:
+            continue
+        cover = uniform_filter(land.tile(r, c)[1][..., :9], (9, 9, 1), mode="nearest")[::8, ::8].reshape(-1, 9)
+        N, E = np.meshgrid(n + side * 16, e + side * 16, indexing="ij")
+        up = land.heights[r * 64:r * 64 + 65:8, c * 64:c * 64 + 65:8]
+        tri.append(faces + 81 * len(p)), p.append(np.stack([E - e0, N - n0, up - ground0 - down], -1).reshape(-1, 3))
+        low.append(cover[:, :3]), top.append(cover[:, [4, 5, 3]]), tint.append(cover[:, 6:9])
+    if p:
+        mesh("horizon", np.concatenate(p), np.concatenate(tri), 3, dirt, {"low": np.concatenate(low), "top": np.concatenate(top), "tint": np.concatenate(tint)})
+
+
+horizon(2400, 2.0)
 wet = 1600
 r0, c0 = (int((v - wet - land.corner) // 8) for v in (n0, e0))
 levels = land._cut(land.levels, r0, c0, wet // 4 + 1)
@@ -484,13 +508,16 @@ for kind, (names, size, sunk, follows) in looks.LAND.items():
         continue
     a = land.things[kind]
     ok, far = seen(a[:, 0], a[:, 1], 14, 12)
-    ok &= far < 900
+    ok &= far < TREES
     for row, away in zip(a[ok], far[ok]):
         name = names[int(row[0] * 7 + row[1] * 13) % len(names)]
         own = size * min(float(row[4]), 1.7)
         steps = about["steps"].get(name)
         k = sum(away > start * version["foliage.LODDistanceScale"] for start in about["from"][1:]) if steps else 0
-        where = cover[int((row[0] - n) / 2), int((row[1] - e) / 2)][-5:]
+        if away < TREES_KNOWN:
+            where = cover[int((row[0] - n) / 2), int((row[1] - e) / 2)][-5:]
+        else:
+            where = land.tile(int((row[0] - land.corner) // 128), int((row[1] - land.corner) // 128))[1][32, 32][-5:]
         tint = sum(w * land.looks[r][follows] for r, w in enumerate(where)) if follows else np.ones(3)
         put(name + (f"_far{k}" if k else ""), (row[0], row[1], float(land.height(row[0], row[1])) - sunk * own / 100), (row[3], 0, 0), own, tint * (.88 + .24 * ((row[0] * 3.7) % 1)))
 
@@ -569,7 +596,7 @@ scene.collection.objects.link(cam)
 scene.camera = cam
 a, b = Vector(to(*eye)), Vector(to(*aim))
 cam.location, cam.rotation_euler = a, (b - a).to_track_quat("-Z", "Y").to_euler()
-cam.data.lens, cam.data.clip_end, cam.data.clip_start = lens, 5000, .05
+cam.data.lens, cam.data.clip_end, cam.data.clip_start = lens, 12000, .05
 r, c = scene.render, scene.cycles
 r.engine = "CYCLES"
 c.device, c.samples, c.use_denoising, c.max_bounces, c.transparent_max_bounces = "CPU", samples, True, 8, 96
