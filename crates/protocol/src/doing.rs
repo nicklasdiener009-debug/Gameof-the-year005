@@ -99,6 +99,8 @@ impl Doing {
             | OfferTrade { yard: entity, .. }
             | RobCart { cart: entity }
             | Quench { fire: entity }
+            | Release { entity }
+            | Raise { outline: entity }
             | RobStore { store: entity } => (Self::Working {}, Some(entity)),
             Mine { .. } | Chop { .. } => (Self::Gathering {}, None),
             CraftByHand { .. } => (Self::Crafting {}, None),
@@ -136,6 +138,7 @@ impl Doing {
             // No world carries these out yet. What they look like comes with the raids.
             SignUp { .. }
             | CancelSignUp {}
+            | WakeAt { .. }
             | Damage { .. }
             | Steal { .. }
             | DropPart {}

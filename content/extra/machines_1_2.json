@@ -1345,6 +1345,43 @@
   "slots": []
  },
  {
+  "id": "keepsake_house",
+  "name": "Keepsake House",
+  "kind": "storage",
+  "stage": "settlement",
+  "size_cm": [
+   600,
+   700,
+   600
+  ],
+  "ports": [
+   {
+    "id": "belt_in_1",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     -150,
+     100,
+     -300
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_in_2",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     150,
+     100,
+     -300
+    ],
+    "facing": "south"
+   }
+  ],
+  "tiers": [],
+  "slots": []
+ },
+ {
   "id": "expedition_gate",
   "name": "Expedition Gate",
   "kind": "special",

@@ -3,9 +3,12 @@
 
 use crate::doings::Doings;
 use crate::fights::{at_rest, Fights, Health};
+use crate::floating::Drift;
 use crate::mirror::Mirror;
 use crate::times::Times;
-use crate::view::{AlarmKind, Animal, Cart, Note, Other, Parcel, Party, RoundNews, State, TeamMap, Vehicle, View};
+use crate::view::{
+    AlarmKind, Animal, Cart, Note, Other, Outline, Parcel, Party, RoundNews, State, TeamMap, Vehicle, View,
+};
 use crate::voices::VoicePiece;
 use crate::walker::{fade, offset, Riding, Walker};
 use ff_animals::{Gait, Rules};
@@ -20,7 +23,7 @@ use ff_protocol::{
     Answer, Answered, Body, CartSeen, ClientMessage, End, GameSeen, JoinCode, Mount, MountPlace, Move, Numbered,
     Opening, OwnBody, OwnFighter, Placed, Reply, ServerMessage, Stride, Swing, Token, LAST_MOVES, LOOK_UP_DEGREES,
 };
-use ff_terrain::Map;
+use ff_terrain::{Cleared, Map};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::hash::{BuildHasher, RandomState};
 use std::net::SocketAddr;
@@ -29,6 +32,8 @@ use std::sync::{Arc, PoisonError};
 
 /// A team has at most 20 around; more than this is a lie.
 const MOST_PARCELS: usize = 64;
+/// More than a team may set out.
+const MOST_OUTLINES: usize = 4096;
 /// The server keeps the answers to the last 128 commands. With fewer under way, none that
 /// has to be asked for again can be missing.
 const MOST_UNDER_WAY: u32 = 64;
@@ -672,6 +677,11 @@ impl Online {
             ServerMessage::Answers { list } => list.into_iter().for_each(|a| self.answer(view, a)),
             ServerMessage::Events { list } => {
                 for event in &list {
+                    if let ff_api::Event::Fell { who, by } = event {
+                        if Some(*who) == view.player {
+                            view.fell_by = Some(*by);
+                        }
+                    }
                     if let Some((kind, thing)) = alarm(event) {
                         // Raiders hear of the walls they break, too.
                         let own = view.building.get(thing).is_some_and(|b| b.team == view.team);
@@ -787,9 +797,20 @@ impl Online {
                 view.round = Some(RoundNews { exits_open, ends, leaves, danger, chests, pocket });
             }
             ServerMessage::EmptyChests { at } => view.empty_chests = at,
+            ServerMessage::Fallen { list, up } => {
+                for p in up {
+                    view.fallen.remove(&(p.x, p.y, p.z));
+                    view.felled.remove(&(p.x, p.y, p.z));
+                }
+                for f in list {
+                    view.fallen.insert((f.at.x, f.at.y, f.at.z), f.turn);
+                    view.felled.insert((f.at.x, f.at.y, f.at.z));
+                }
+            }
             ServerMessage::WallStores { list } => view.wall_stores = list,
             ServerMessage::RaidReport { report } => view.raid_report = Some(report),
             ServerMessage::RaidSight { sight } => view.raid_sight = sight,
+            ServerMessage::Waking { bed, beds } => view.waking = (bed, beds),
             ServerMessage::Doors { list } => list.into_iter().for_each(|(e, shut)| view.set_door(e, shut)),
             ServerMessage::Bodies { step, your_move, you, list } => {
                 if self.phase != Phase::Playing {
@@ -858,6 +879,31 @@ impl Online {
                 if view.parcels.len() > MOST_PARCELS {
                     self.impossible(view);
                 }
+            }
+            ServerMessage::Outlines { list, gone } => {
+                gone.iter().for_each(|e| drop(view.outlines.remove(e)));
+                for o in list {
+                    let known = ff_building::is_raised(&view.content, &o.kind);
+                    if !known || !view.in_the_world(o.pos) {
+                        return self.impossible(view);
+                    }
+                    let fitted = o.fitted.into_iter().filter(|(item, _)| view.content.item(*item).is_some()).collect();
+                    let new = Outline { kind: o.kind, pos: o.pos, turn: o.turn.get(), fitted };
+                    view.outlines.insert(o.entity, new);
+                }
+                if view.outlines.len() > MOST_OUTLINES {
+                    self.impossible(view);
+                }
+            }
+            ServerMessage::Drifts { list } => {
+                let known = |d: &ff_protocol::DriftSeen| {
+                    view.content.item(d.item).is_some() && view.in_the_world(d.from) && view.in_the_world(d.to)
+                };
+                if !list.iter().all(known) {
+                    return self.impossible(view);
+                }
+                let before = std::mem::take(&mut view.drifts);
+                view.drifts = Drift::all(list, &before, &view.land);
             }
             ServerMessage::Game { step, list } => {
                 // It doesn't wait for the others and can be here before `Welcome`.
@@ -971,8 +1017,10 @@ impl Online {
         view.treating = None;
         (view.party, view.round) = (None, None);
         view.empty_chests.clear();
+        view.stand_again();
         view.wall_stores.clear();
         (view.raid_report, view.raid_sight) = (None, None);
+        (view.waking, view.fell_by) = Default::default();
         self.times.start(step);
         self.heard_us = self.now_us;
         self.lost_abroad_us = None;
@@ -988,6 +1036,8 @@ impl Online {
         view.talk.alarms.clear();
         view.offers.clear();
         view.parcels.clear();
+        view.outlines.clear();
+        view.drifts.clear();
         view.finds.clear();
         view.searched.clear();
         view.searching = None;
@@ -1071,7 +1121,7 @@ impl Online {
         });
         for a in &mut self.ahead {
             again.input = on_foot(&a.input);
-            again.step(&view.land, &view.building);
+            again.step(view.cleared(), &view.building);
             (a.pos, a.motion, a.ride) = (again.pos, again.motion, again.riding.map(|r| (r.entity, r.gait)));
         }
         view.walker.correct(&again);
@@ -1099,7 +1149,7 @@ impl Online {
         again.knack = view.walker.knack;
         for a in &mut self.ahead {
             let swing = with_sword(&a.input);
-            self.fights.step(&mut again, (&view.land, &view.building), &swing, None);
+            self.fights.step(&mut again, (view.cleared(), &view.building), &swing, None);
             (a.pos, a.motion, a.ride, a.fighter) = (again.pos, again.motion, None, self.fights.own().copied());
         }
         if self.ahead.is_empty() {
@@ -1117,7 +1167,8 @@ impl Online {
         let lies = view.lies();
         let silent = self.is_silent();
         let me = view.player;
-        let View { walker, land, building, look_up, .. } = view;
+        let View { walker, land, felled, building, look_up, .. } = view;
+        let land = Cleared { map: land, felled };
         if self.fights.is_armed() {
             let swing = swing.unwrap_or_else(|| {
                 let Input { right, forward, turn, .. } = walker.input;

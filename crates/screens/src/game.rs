@@ -421,6 +421,8 @@ pub struct Game {
     pub stage: String,
     /// The team has made the last delivery.
     pub finished: bool,
+    /// Machines and parts of houses are raised by hand: they can be set out before their goods are there.
+    pub raises: bool,
     /// Parts of the house of the great clock that stand in this world; with all of them it runs.
     pub great_clock: u8,
     /// The team's part of all that was brought to it, in whole percent.

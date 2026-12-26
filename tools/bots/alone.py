@@ -9,6 +9,7 @@ the first stage, and what that costs in hours when nothing is automated.
 """
 import argparse
 import json
+import math
 import subprocess
 from collections import Counter
 
@@ -17,6 +18,7 @@ from standin import amounts, tables
 
 SECOND, HOUR = 60, 216_000         # steps
 FURTHEST = 300 * HOUR
+LIES = 9 * SECOND                  # whoever is struck down gets up again within this
 MOST_BY_HAND = 90                  # times one recipe is queued
 KINDS = ("shaping_bench", "mill", "kiln", "joiner_bench", "weaving_shed", "hearth")
 
@@ -55,6 +57,7 @@ class Player:
         self.me = world.ask(join=name, team=team)["player"]
         seen = self.look()
         self.home, self.deposits = seen["pos"], seen["deposits"]
+        self.goal, self.falls = None, 0         # where it went last and how near, and how often it was struck down
         self.kept, self.shop, self.time = Counter(), {}, Counter()
         mine = [r for r in data["recipes"].values() if r["stage"] == "settlement" and not r["id"].startswith("alt_")
                 and (r.get("by_hand") or set(r["machines"]) & set(KINDS))]        # only machines this player has a place for
@@ -74,11 +77,49 @@ class Player:
         end = self.w.step + 300 * SECOND
         while (why := self.wish(what, **body)) == "Blocked" and what == "Place" and self.w.step < end:
             self.w.wait(10 * SECOND)        # another player may stand there; what was built twice stays in the way
+        for _ in range(5):
+            if not why or not self.back_after_a_fall(lies=why == "Busy"):
+                break
+            why = self.wish(what, **body)
         if why:
             raise Broken(f"{what} {body} was refused: {why}, standing at {self.look()['pos']}")
+        if what == "Place":
+            size = (self.d["machines"].get(body.get("machine")) or self.d["structures"][body["structure"]])["size_cm"]
+            self.raise_outlines(5 * math.hypot(size[0], size[2]))
+
+    def raise_outlines(self, half):
+        """Walks to what was set out, fits the goods and hammers until it stands, and comes back."""
+        came, begin = self.look()["pos"], self.w.step
+        for outline, (x, _, z) in self.look().get("outlines", {}).items():
+            for near in (None, half + 5000, half + 3500, half + 2000):          # beside it, not in the way of it
+                if near:
+                    self.go(x, z, near)
+                while not (why := self.wish("Raise", outline=int(outline))):
+                    self.w.wait(SECOND // 2)
+                    if outline not in self.look()["outlines"]:
+                        break
+                if why not in ("TooFar", "Blocked"):
+                    break
+            if outline in self.look()["outlines"]:
+                raise Broken(f"what was set out at {x}, {z} can't be raised: {why}, standing at {self.look()['pos']}")
+            if self.look()["pos"] != came:
+                self.go(came[0], came[2], 500)
+            self.time["raising"] += self.w.step - begin
+
+    def back_after_a_fall(self, lies=False):
+        """Strays strike down who is outside at night, and that one wakes at home. Like a person it walks back
+        to where it was. False: it was not struck down."""
+        if lies:
+            self.w.wait(LIES)
+        pos = self.look()["pos"]
+        if not self.goal or math.dist((pos[0], pos[2]), self.goal[:2]) <= self.goal[2] + 3000:
+            return lies
+        self.falls += 1
+        self.go(*self.goal)
+        return True
 
     def go(self, x, z, near=1500):
-        begin = self.w.step
+        begin, self.goal = self.w.step, (x, z, near)
         self.w.ask(player=self.me, walk=[x, z], near=near)
         if not self.w.wait(300 * SECOND, arrived=self.me):
             raise Broken(f"no way to {x}, {z}: stands at {self.look()['pos']}")
@@ -105,8 +146,10 @@ class Player:
         self.go(place["pos"][0], place["pos"][2], 3000)
         begin, want = self.w.step, self.look()["bag"].get(item, 0) + n
         self.do("Mine", deposit=place["id"])
-        if not self.w.wait((n + 10) * 2 * SECOND, bag=[self.me, item, want]):
-            raise Broken(f"gathering {n} {item} takes too long: {self.look()['bag']}")
+        while not self.w.wait((n + 10) * 2 * SECOND, bag=[self.me, item, want]):
+            if not self.back_after_a_fall():
+                raise Broken(f"gathering {n} {item} takes too long: {self.look()['bag']}")
+            self.do("Mine", deposit=place["id"])
         self.time["gathering"] += self.w.step - begin
 
     def with_inputs(self, recipe, times):

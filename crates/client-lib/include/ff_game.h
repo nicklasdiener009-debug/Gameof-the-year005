@@ -24,10 +24,13 @@ extern "C" {
  *     {"recipe": "iron_bar", "in": "hearth"},
  *     {"put": "iron_ore", "in": "ore", "amount": 300},
  *     {"go": true, "east": 6, "north": 0},
- *     {"stand": "village", "east": 0, "north": -9}]}}
+ *     {"stand": "village", "east": 0, "north": -9},
+ *     {"outline": "chest", "east": 2, "north": 2, "turn": 0, "fitted": {"plank": 8}},
+ *     {"logs": "oak_log", "amount": 8, "seconds": 60, "from": {"east": 0, "north": 5}, "to": {"east": 90, "north": 5}}]}}
  * Metres from the player's feet, and `up` from the ground; `turn` in quarters. "ore.1" is an opening:
  * its place in the content's list, from 0. "go" walks straight there, because a wish is refused from too far away;
- * "stand" puts the player beside the first such place of the map, and later steps count from there.
+ * "stand" puts the player beside the first such place of the map ("map": its middle), and later steps count from there.
+ * "outline" shows something half raised by hand, "logs" a load that floats down a river; both are only for the eye.
  * Every step is an ordinary wish and can be refused as such;
  * what has been built before that stays. In the end the game runs `ahead` seconds.
  * ff_draw shows what was built, but it isn't told in FfFrame.built.
@@ -161,6 +164,18 @@ int32_t ff_weather(FfClient *client, const char *held, FfWeather *out);
 /* Which chests of the big map stand empty near the player: puts where each stands into `at`,
  * at most `room`, and returns how many it put there. */
 size_t ff_empty_chests(FfClient *client, FfPos *at, size_t room);
+
+/* A tree that was felled or a rock that was broken: the place of its foot, as in FfThing, and where it fell to in
+ * parts of a turn, 0 north, 0.25 east. */
+typedef struct FfFallen {
+    FfPos at;
+    float turn;
+} FfFallen;
+
+/* Those near the player, at most 600 m off, in rising order of x, then y, then z: puts at most `room` into `list` and
+ * returns how many there are. One that is near when it comes in falls just now; one that is no longer there stands
+ * again. */
+size_t ff_fallen(FfClient *client, FfFallen *list, size_t room);
 
 /* The halls of an expedition that fill with water at the moment that is drawn: puts two opposite corners of each into
  * `at`, both as high as the water stands there now, and returns how many halls it put there. `room` counts corners. */

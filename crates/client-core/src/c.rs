@@ -1384,6 +1384,8 @@ impl FfClient {
                 Event::OrderNews { .. } => return,
                 // So is what a fire or a stake at a vein says.
                 Event::Vein { .. } => return,
+                // And what is heard while something is being raised.
+                Event::Raised { .. } => return,
                 Event::ClockChanged { clock } => (new.what, new.item) = (13, clock.0.into()),
                 // It is in `doors`, for everybody who sees it.
                 Event::DoorMoved { .. } => return,
@@ -1403,8 +1405,8 @@ impl FfClient {
                 | Event::SpellAimed { .. }
                 | Event::SpellBurst { .. }
                 | Event::SpellBroken { .. } => return,
-                // It is heard.
-                Event::Noticed { .. } => return,
+                // Heard, and seen by `Client::fallen`.
+                Event::Noticed { .. } | Event::Felled { .. } => return,
                 Event::Danger { level, hunted } => (new.what, new.amount, new.item) = (87, level.into(), hunted.into()),
                 // The screens show it.
                 Event::BroughtHome { .. } | Event::WagonsSetOut {} | Event::FloodRises { .. } => return,

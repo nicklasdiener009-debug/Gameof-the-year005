@@ -22,12 +22,15 @@ def spread():
                 if f["item"] in have and all(n["item"] in have for n in M[m].get("needs", [])):
                     for l in f.get("leaves", []):
                         if l["item"] not in have: have.add(l["item"]); grew = True
+        for m in machs:
+            gift = M[m].get("gives_for_worth")
+            if gift and gift not in have: have.add(gift); grew = True
         for r in recs:
             x = R[r]
             if (x.get("by_hand") or machs & set(x["machines"])) and all(p["item"] in have for p in x["inputs"]):
                 for p in x["outputs"]:
                     if p["item"] not in have: have.add(p["item"]); grew = True
-HANDPICK = {"iron_ore","copper_ore","limestone","clay","sand","oak_log","flax","barley"} | {i for i, e in I.items() if e.get("felled")}  # gathered by hand near the camp
+HANDPICK = {"iron_ore","copper_ore","limestone","clay","sand","oak_log","flax","barley"} | {i for i, e in I.items() if e.get("falls_after")}  # gathered by hand near the camp
 have |= HANDPICK
 order = [u for u in U.values() if u["how"]=="start"] + sorted((u for u in U.values() if u["how"]=="milestone"), key=lambda u:(S[u["stage"]]["order"],u["order"]))
 given = {}

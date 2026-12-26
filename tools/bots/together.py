@@ -55,11 +55,17 @@ def hurried(folder):
             entry["gives"]["machines"] = ["horse_mill", "mine_head_1", "chest", "hearth"]
             entry["gives"]["transports"] = ["shaft_1", "belt_1"]
 
+    def at_once(entry):
+        """Raising has tests of its own: here a wish that counts once must build once."""
+        if entry["id"] == "raise_by_hand":
+            entry["value"] = 0
+
     change("machines", cheap)
     change("transports", cheap)
     change("structures", cheap)
     change("recipes", quick)
     change("unlocks", early)
+    change("balance", at_once)
     return folder
 
 

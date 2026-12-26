@@ -234,6 +234,16 @@ storage, stage 1, 400 wide, 400 high, 400 deep.
 | belt_in_2 | belt | in | 100, 100, -200 | south |
 
 
+## Keepsake House (`keepsake_house`)
+
+storage, stage 1, 600 wide, 700 high, 600 deep.
+
+| Port | Kind | Flow | Position x, y, z | Faces |
+|---|---|---|---|---|
+| belt_in_1 | belt | in | -150, 100, -300 | south |
+| belt_in_2 | belt | in | 150, 100, -300 | south |
+
+
 ## Expedition Gate (`expedition_gate`)
 
 special, stage 1, 600 wide, 600 high, 300 deep.

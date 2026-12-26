@@ -1,0 +1,30 @@
+{
+	"about": "What keepsakes pay for, and raising by hand, to film: make.py act --script=unreal/Data/keepsakes.json. The Keepsake House stands ahead with its decorations on both sides; to the right a hearth and a mill are half raised, beside the Raising Crane. `yard` and `do` are explained in factory.json and act.json.",
+	"seconds": 40,
+	"yard": {
+		"ahead": 5,
+		"steps": [
+			{ "build": "keepsake_house", "as": "house", "east": 0, "north": 16 },
+			{ "build": "fountain", "east": -8, "north": 11 },
+			{ "build": "great_orrery", "east": -15, "north": 14 },
+			{ "build": "founders_statue", "east": -7, "north": 18 },
+			{ "build": "street_clock", "east": -4.5, "north": 9 },
+			{ "build": "sundial", "east": -11, "north": 8 },
+			{ "build": "weather_vane", "east": 5, "north": 9 },
+			{ "build": "hand_cart", "east": 7, "north": 12 },
+			{ "build": "vine_trellis", "east": 6, "north": 15 },
+			{ "build": "raising_crane", "east": 12, "north": 16 },
+			{ "outline": "hearth", "east": 13, "north": 8, "fitted": { "plank": 12, "iron_strap": 8 } },
+			{ "outline": "chest", "east": 7.5, "north": 5, "fitted": { "plank": 10 } }
+		]
+	},
+	"do": [
+		{ "at": 0, "for": 6, "turn": -45 },
+		{ "at": 4, "for": 5, "forward": 0.7 },
+		{ "at": 9, "for": 5, "turn": 50 },
+		{ "at": 16, "for": 5, "turn": 60 },
+		{ "at": 21, "for": 4, "forward": 0.6 },
+		{ "at": 26, "for": 5, "turn": 30, "up": 12 },
+		{ "at": 32, "for": 5, "turn": -40, "up": -14 }
+	]
+}

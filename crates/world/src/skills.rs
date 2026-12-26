@@ -116,6 +116,8 @@ impl World {
             | PlayerCommand::Refit { .. }
             | PlayerCommand::PlacePart { .. } => self.practise(player, BUILDING, "skill_for_building"),
             PlayerCommand::Repair { .. } => self.practise(player, DEFENDING, "skill_for_defence"),
+            // what is smithed is made by hand like anything else
+            PlayerCommand::Forge { .. } => self.practise(player, BUILDING, "skill_for_making"),
             PlayerCommand::Eat { .. } => self.practise(player, FARMING, "skill_for_cooking"),
             _ => {}
         }

@@ -11,7 +11,7 @@ pub use command::{
     crest_of, Axis, BuildKind, Command, GearCode, Look, Marked, Piece, PlayerCommand, QuarterTurn, RaidSide, Refusal,
     ServerCommand, CRESTS, MARK_KINDS, MOST_MARKS, OWN_MAKER,
 };
-pub use event::{Audience, Event, VeinSign};
+pub use event::{Audience, Event, RaiseSign, VeinSign};
 pub use ff_content::{Guild, Trade};
 pub use site::{Barter, Deposit, Filter, PortRef, RouteStop, SiteChange, Stack, LONGEST_WAIT, TILL_FULL};
 pub use space::{Box3, Ground, Solids};
@@ -24,6 +24,8 @@ pub use trip::{Arrival, Size, TripId};
 pub const LONGEST_NAME: usize = 24;
 /// The clockwork guard of a base that has stepped off is told of as a player with this number plus that of its post.
 pub const BASE_GUARDS: u32 = 3 << 30;
+/// From here up to `BASE_GUARDS` are the strays: clockwork guards that walk the home world at night.
+pub const STRAYS: u32 = 5 << 29;
 /// On an expedition wagons are numbered from here on, 16 apart. The numbers after a wagon's own are its crates.
 pub const WAGONS: u32 = 1 << 20;
 pub const MOST_WAGONS: u32 = 16;
@@ -124,6 +126,7 @@ mod tests {
             (PlayerCommand::Put { entity: EntityId(1), item: ItemId(2), amount: 3 }, &[8, 1, 2, 3]),
             (PlayerCommand::Mine { deposit: DepositId(4) }, &[9, 4]),
             (PlayerCommand::Quench { fire: EntityId(5) }, &[85, 5]),
+            (PlayerCommand::Raise { outline: EntityId(5) }, &[88, 5]),
             (PlayerCommand::Chop { at: Pos::new(1, 0, -1) }, &[83, 2, 0, 1]),
             (PlayerCommand::CraftByHand { recipe: RecipeId(4), times: 5 }, &[10, 4, 5]),
             (PlayerCommand::GiveForUnlock { unlock: UnlockId(7), item: ItemId(2), amount: 200 }, &[11, 7, 2, 200, 1]),
@@ -154,6 +157,7 @@ mod tests {
             (PlayerCommand::UseSkill {}, &[86]),
             (PlayerCommand::SignUp { hour: 300 }, &[20, 172, 2]),
             (PlayerCommand::CancelSignUp {}, &[21]),
+            (PlayerCommand::WakeAt { bed: Some(EntityId(5)) }, &[84, 1, 5]),
             (PlayerCommand::Mark { x: 1, z: -1, kind: 2 }, &[47, 2, 1, 2]),
             (PlayerCommand::Unmark { mark: EntityId(5) }, &[48, 5]),
             (PlayerCommand::SetCrest { crest: 7 }, &[54, 7]),
@@ -239,7 +243,7 @@ mod tests {
             (PlayerCommand::ChooseGuild { guild: Guild::Alchemists {} }, &[46, 5]),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 58), (60, 62), (76, 77), (79, 83), (85, 86)]);
+        tags_with::<PlayerCommand>(18, &[(19, 58), (60, 62), (76, 77), (79, 86), (88, 89)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -387,6 +391,10 @@ mod tests {
             (Event::CartRobbed { cart: EntityId(7), pos }, &[73, 7, 2, 1, 4]),
             (Event::TripOver { out: true }, &[74, 1]),
             (
+                Event::Raised { entity, pos: Pos::new(1, -1, 2), sign: RaiseSign::Hammered { left: 2 } },
+                &[108, 172, 2, 2, 1, 4, 3, 2],
+            ),
+            (
                 Event::BroughtHome { goods: vec![(ItemId(5), 200)], learnt: vec![UnlockId(7)], places: 4 },
                 &[102, 1, 5, 200, 1, 1, 7, 4],
             ),
@@ -399,6 +407,7 @@ mod tests {
                 Event::SkillUsed { by: PlayerId(1), skill: 2, pos: Pos::new(1, 0, -1), rest: 3 },
                 &[107, 1, 2, 2, 0, 1, 3],
             ),
+            (Event::Felled { by, pos: Pos::new(1, 0, -1), turn: 64 }, &[103, 4, 2, 0, 1, 64]),
             (Event::FindForetold { kind: 1, pos: Pos::new(1, -1, 2) }, &[64, 1, 2, 1, 4]),
             (Event::FindFell { kind: 1, pos: Pos::new(1, -1, 2) }, &[65, 1, 2, 1, 4]),
             (Event::FindOpened { kind: 1, pos: Pos::new(1, -1, 2), team: TeamId(3) }, &[66, 1, 2, 1, 4, 3]),
@@ -412,9 +421,10 @@ mod tests {
             (Event::CallAnswered { kind: 1, team: TeamId(3) }, &[82, 1, 3]),
             (Event::CallOver { kind: 1 }, &[83, 1]),
         ]);
-        let more = [(20, 31), (40, 45), (50, 55), (59, 87), (101, 102), (104, 105), (106, 107), (109, 109)];
+        let more = [(20, 31), (40, 45), (50, 55), (59, 87), (101, 109)];
         tags_with::<Event>(10, &more);
-        tags::<VeinSign>(7);
+        tags::<VeinSign>(11);
+        tags::<RaiseSign>(4);
         golden(vec![
             (Audience::Player { player: by }, &[1, 4]),
             (Audience::Team { team: TeamId(200) }, &[2, 200, 1]),
