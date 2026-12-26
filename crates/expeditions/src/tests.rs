@@ -238,11 +238,11 @@ fn a_gift_waits_for_the_ledger() {
 /// One who asks for a lot must not keep the others waiting.
 #[test]
 fn everybody_waits_for_one_answer_only() {
-    let rope = item("rope");
+    let (rope, plank) = (item("rope"), item("plank"));
     let mut h = Host::new(Size::Duo {});
-    h.arrive(&[(1, 1, goods(&[(rope, 10)])), (2, 2, Goods::new())]).unwrap();
+    h.arrive(&[(1, 1, goods(&[(rope, 5), (plank, 5)])), (2, 2, Goods::new())]).unwrap();
     h.drop(p(1), rope, 5).unwrap();
-    h.drop(p(1), rope, 5).unwrap();
+    h.drop(p(1), plank, 5).unwrap();
     h.run(rules().first_exit);
     h.round.start_leaving(rules(), h.now, p(2)).unwrap();
     assert_eq!(h.take(p(2), h.piles()[0].0), Ok(false));
