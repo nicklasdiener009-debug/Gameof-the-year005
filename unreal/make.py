@@ -585,7 +585,7 @@ def play():
     if not kept.exists():
         kept.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(HERE / "Config/DefaultGameUserSettings.ini", kept)
-    game("-FFMenu", f"-FFWorlds={player / "worlds"}", f"-GameUserSettingsINI={kept}", *the_land(), wide=1600, high=900, person=True)
+    game("-FFMenu", f"-FFWorlds={player / 'worlds'}", f"-GameUserSettingsINI={kept}", *the_land(), wide=1600, high=900, person=True)
 
 
 def menu():
