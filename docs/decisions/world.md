@@ -142,3 +142,11 @@ that close the only way to a place.
 Rock has stronger bands and two colours of stone, snow lies on the ledges from about 225 m (in the material, by height
 and slope), and trees end between 225 and 285 m. Only sums, products and square roots, so that the land is the same
 on every computer. Not taken: more noise on the old rise, and large single rocks to hide it.
+
+**2026-12-26, land to the horizon.** `FFLand` drew tiles up to 18 off (2.3 km) and nothing beyond, so the mountains
+around the land were cut off or missing from most places, while the trees on them hung in the air. Now tiles reach 16 off,
+rounded to squares of 4 by 4 tiles (as many as before), and the rest of the map stands in such squares at the coarsest
+step (a point every 16 m). A square is made once, while the game opens, throws no shadow, and is only hidden where its
+tiles stand, so walking costs nothing more. What lies on ground at the coarsest step is worked out for every fourth point
+only (`FFCover::Of`, 0.19 instead of 2.4 ms a tile), near tiles of that step included. Not taken: a finished model of the
+far land from the import, which would fit only one map.
