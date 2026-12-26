@@ -3,12 +3,27 @@ world/unreal/valley.py for test pictures, so that both show the same land."""
 
 # For each layer of the ground: metres that its picture covers, its tint, its turn, how rough it is.
 SOIL = [(2.0, (.64, .92, .44), 0.0, .92), (3.0, (.36, .32, .25), .7, .90), (2.3, (.80, .74, .68), 1.4, .86), (2.2, (.42, .41, .38), 2.1, .72),
-        (5.4, (.36, .42, .50), .4, .80), (3.6, (.92, .96, 1.04), 1.1, .60)]
+        (5.4, (.40, .52, .72), .4, .80), (3.6, (.92, .96, 1.04), 1.1, .60)]
 # Bare rock is seen on whole mountains. From here on (metres, all of it at the second) its picture gives way to the
 # same relief so many times larger, or it would repeat all over the slope. And there are bands of harder and softer stone, which show at any distance:
 # each a wave along the height with its length in metres and its strength.
-ROCK, ROCK_MEAN, ROCK_FAR, ROCK_WIDE = 4, (.202, .126, .073), (35, 200), 14
-BANDS = ((31.0, .09), (8.3, .07))
+# Close by, its cracks are darker by this much, and humps lighter.
+ROCK_CRACKS = .55, .88
+# Its picture is bent by this part of its size, or it would stand on the walls in rows.
+ROCK_BEND = .14
+# And so much of the cracks seen close by stays there, or a mountain looks like clay.
+ROCK_CRISP = .75
+# How level the ground is (1 is level) where rock begins to be earth and gravel, and where it is nothing else.
+ROCK_WORN = .84, .95
+# From afar the hollows of that relief are as dark as the first number and its humps so much lighter.
+ROCK_DEPTH = .05, 1.9
+ROCK, ROCK_MEAN, ROCK_FAR, ROCK_WIDE = 4, (.202, .126, .073), (18, 130), 14
+BANDS = ((38.0, .17), (12.5, .15), (4.3, .09))
+# The bands differ in colour too: a cold grey stone and a warm one, by turns over so many metres of height.
+STONE_COLD, STONE_WARM, STONE_TURN = (.93, .97, 1.03), (1.12, 1.01, .90), 27.0
+# On the mountains snow lies all year: from this height on, all of it so many metres higher, where the ground is no
+# steeper than between these two (1 is level, 0 a wall).
+SNOWLINE, SNOWFULL, SNOWHOLDS = 225, 60, (.52, .66)
 DAMP = (.42, .40, .38)
 # The seasons on the land. What dried and turned green looks like, as parts of its own lightness, and snow.
 DRY = (1.60, 1.12, .42)
@@ -41,11 +56,16 @@ HERBS = [(.030, .050, .016), (.085, .120, .032), (.300, .235, .095), (.075, .036
 TONES = {
     "Leaf": ([(0, (.075, .10, .022)), (.72, (.135, .168, .036)), (.93, (.30, .22, .04)), (1, (.40, .16, .03))], True, .45),
     "Gold": ([(0, (.14, .13, .020)), (.45, (.36, .24, .025)), (1, (.52, .33, .035))], True, .50),
-    "Needle": ([(0, (.040, .068, .028)), (1, (.088, .134, .050))], False, .40),
+    "Needle": ([(0, (.034, .062, .020)), (1, (.074, .122, .036))], False, .40),
     "Beard": ([(0, (.07, .085, .06)), (1, (.17, .19, .13))], False, .30),
     "Dead": ([(0, (.10, .045, .015)), (1, (.34, .17, .05))], True, .20),
     "Herb": ([(k / 11, colour) for k, colour in enumerate(HERBS)], False, .40),
 }
+# How rough leaves and needles are and how much they mirror. Hardly at all: a crown is lit as one round thing, and with
+# more of it the sun lays a white sheen over all of it, that turns deep green into mint and whole trees white against the light.
+LEAF_DULL, LEAF_SHINE = .8, .03
+# The colour of the light that comes through a leaf, as parts of its own.
+THROUGH = (1.2, 1.3, .6)
 # Leafy branches (world/unreal/sprays.py): whose colours they have, and which picture. Then what evens out that the
 # picture is not white, and how light the inside of a crown is.
 SPRAYS = {"Twig": ("Leaf", "oak"), "Sprig": ("Gold", "birch"), "Bough": ("Needle", "fir"), "Bush": ("Leaf", "hazel")}

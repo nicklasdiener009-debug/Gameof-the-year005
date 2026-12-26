@@ -32,12 +32,19 @@ float4 far = lerp(float4(0, 0, 1, 1), float4(More, Warm), Full);
 float mask[5] = {Mask.r, Mask.g, Mask.b, far.x, far.y};
 float3 colour[6] = {C0, C1, C2, C3, C4, C5}, relief[6] = {B0, B1, B2, B3, B4, B5};
 float dull[6] = {ROUGH};
+// Rock has its picture from the side, which on level ground would be drawn out into stripes. There it is worn down to
+// earth and gravel, laid from above like the rest.
+float worn = smoothstep(WORNLOW, WORNHIGH, Level.z);
+float4 rise = float4(Rise.xyz * (1 - worn), 0);
 // Bands in the rock, which rise and fall a little along the slope.
 float2 r = P.xy / 100;
-float tier = P.z / 100 + 4 * sin(r.x * .013 + 1.3 * sin(r.y * .017)) + 1.5 * sin(r.y * .051 + r.x * .023) + 9 * Rise.y;
+float tier = P.z / 100 + 4 * sin(r.x * .013 + 1.3 * sin(r.y * .017)) + 1.5 * sin(r.y * .051 + r.x * .023) + 9 * rise.y;
 // And streaks down it, where water runs.
 float band = 1 + BANDS + .10 * sin(r.x * .19 + 2.1 * sin(r.y * .083)) * sin(r.y * .23 + 1.7 * sin(r.x * .061));
-colour[ROCKY] *= band;
+colour[ROCKY] *= band * lerp(float3(STONE_COLD), float3(STONE_WARM), .5 + .5 * sin(tier * STONE_TURN + 1.6 * sin(tier * .043)));
+float rubble = smoothstep(.35, .65, relief[3].z + .25 * sin(r.x * .9 + 2 * sin(r.y * .7)) * sin(r.y * .8));
+colour[ROCKY] = lerp(colour[ROCKY], lerp(colour[2], colour[3], rubble), worn);
+relief[ROCKY] = lerp(relief[ROCKY], lerp(relief[2], relief[3], rubble), worn);
 float3 c = colour[0], now = relief[0];
 Rough = dull[0];
 float green = 1;
@@ -48,7 +55,7 @@ for (int i = 0; i < 5; i++)
 	c = lerp(c, colour[i + 1], s);
 	now = lerp(now, relief[i + 1], s);
 	Rough = lerp(Rough, dull[i + 1], s);
-	tall = lerp(tall, i + 1 == ROCKY ? Rise.x : 0, s);
+	tall = lerp(tall, i + 1 == ROCKY ? rise.x : 0, s);
 	green *= 1 - s;
 }
 Tall = tall;
@@ -71,6 +78,10 @@ GUSTc *= 1 + SHEEN * Full * green * blows * (gust - .4);
 float grey = dot(c, float3(.3, .6, .1));
 c = lerp(c, grey * float3(DRY), Dry * green * (.55 + .45 * wide));
 c = lerp(c, grey * float3(TURNED), Turned * green * .55);
+// The snow of the high mountains, which never melts: on ledges and in gullies, not on the walls.
+float cap = Full * smoothstep(0, 1, (P.z / 100 - SNOWLINE + 34 * (wide - .5) + 60 * rise.y) / SNOWFULL) * smoothstep(SNOWLOW, SNOWHIGH, Level.z + .22 * rise.y);
+c = lerp(c, float3(SNOW), cap);
+Rough = lerp(Rough, .62, cap);
 float lying = saturate(Snow * 1.6 - (1 - wide) * .6) * smoothstep(.55, .85, Level.z) * (1 - damp * .7);
 c = lerp(c, float3(SNOW), lying);
 now = lerp(now, float3(.5, .5, 1), lying * .6);
@@ -203,7 +214,7 @@ def scan(name, start, plant, cut):
     g.end((sample(g, "normal", start["normal"], KINDS.SAMPLERTYPE_NORMAL), "RGB"), "NORMAL")
     g.end((arm, "G"), "ROUGHNESS")
     g.end((arm, "R"), "AMBIENT_OCCLUSION")
-    g.end(g.node("Constant", r=.3), "SPECULAR")
+    g.end(g.node("Constant", r=numbers.LEAF_SHINE if plant else .3), "SPECULAR")
     if cut:
         m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
         m.set_editor_property("opacity_mask_clip_value", .4)
@@ -244,7 +255,7 @@ return lerp(float3{root}, float3{tip}, up) * own * lerp(1, min(grey, 2), {much})
 def leafy(g, colour, much):
     g.owner.set_editor_property("two_sided", True)
     g.owner.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
-    g.end(g.of("Multiply", colour, g.node("Constant3Vector", constant=unreal.LinearColor(1.6 * much, 1.7 * much, .8 * much, 1))), "SUBSURFACE_COLOR")
+    g.end(g.of("Multiply", colour, g.node("Constant3Vector", constant=unreal.LinearColor(*(much * one for one in numbers.THROUGH), 1))), "SUBSURFACE_COLOR")
 
 
 def tones(name, part, leaf, cut=False):
@@ -273,8 +284,8 @@ def tones(name, part, leaf, cut=False):
     c = g.code(text + f"return c * Own * lerp({low}, 1, Paint.g);", sources, name=name)
     c = turning(g, c, part)
     g.end(snowed(g, c, part, -.5, .8), "BASE_COLOR")
-    g.end(g.node("Constant", r=.55), "ROUGHNESS")
-    g.end(g.node("Constant", r=.25), "SPECULAR")
+    g.end(g.node("Constant", r=numbers.LEAF_DULL), "ROUGHNESS")
+    g.end(g.node("Constant", r=numbers.LEAF_SHINE), "SPECULAR")
     leafy(g, c, much)
     if cut:
         # A strip is lit as the round crown it is part of, from both its sides; the engine would turn its back the other way.
@@ -320,6 +331,7 @@ def far_tree(got):
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
     m.set_editor_property("opacity_mask_clip_value", .4)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    m.set_editor_property("tangent_space_normal", False)
     colour = sample(g, "colour", got["colour"], KINDS.SAMPLERTYPE_COLOR)
     season = sample(g, "season", got["season"], KINDS.SAMPLERTYPE_LINEAR_COLOR)
     own = g.node("PerInstanceCustomData3Vector", data_index=0, const_default_value=unreal.LinearColor(1, 1, 1, 1))
@@ -330,26 +342,43 @@ c = lerp(c, grey * float3{numbers.DRY}, Dry * S.r);
 return lerp(c, grey * float3{numbers.TURNED}, Turned * S.g);""",
                     {"C": (colour, "RGB"), "Own": own, "S": (season, "RGB"), "Dry": on["Dry"], "Turned": on["Turned"]}, name="turning")
     g.end(g.code(f"return lerp(C, float3{numbers.SNOW}, Snow * S.b);", {"C": turned, "S": (season, "RGB"), "Snow": on["Snow"]}, name="snow"), "BASE_COLOR")
-    g.end(g.code("return C * A * float3(1.6, 1.7, .8);", {"C": turned, "A": (season, "A")}, name="through"), "SUBSURFACE_COLOR")
+    g.end(g.code(f"return C * A * float3{numbers.THROUGH};", {"C": turned, "A": (season, "A")}, name="through"), "SUBSURFACE_COLOR")
     # Of the crossed quads only the one that faces the eye, seen from above: two at once would show the trunk twice.
     # The quads stand an eighth of a half turn apart, so the best one is never more than half of that off.
     facing = g.code(f"""float2 n = normalize(cross(ddx(P), ddy(P)).xy + 1e-6);
 return Cut * step({FACING}, abs(dot(n, normalize(V.xy + 1e-6))));""",
                     {"Cut": (colour, "A"), "P": g.node("WorldPosition"), "V": g.node("CameraVectorWS")}, name="facing")
-    g.end(g.mask(facing, "r"), "OPACITY_MASK")
-    g.end(g.node("Constant", r=.55), "ROUGHNESS")
-    g.end(g.node("Constant", r=.15), "SPECULAR")
+    corner = g.node("VertexColor")
+    # Quads of their own throw the shadow, see brook_files.card.
+    turns = g.node("ShadowReplace")
+    g.link((corner, "G"), turns, "Default")
+    g.link(g.of("OneMinus", (corner, "G")), turns, "Shadow")
+    g.end(g.of("Multiply", g.mask(facing, "r"), turns), "OPACITY_MASK")
+    # The picture says how each point of the crown faces: along the quad, up and out of it. The corners say which of its
+    # two sides this is.
+    round_ = g.code("""float2 o = normalize(cross(ddx(P), ddy(P)).xy + 1e-6);
+o *= dot(o, V.xy) < 0 ? -1 : 1;
+float2 a = float2(o.y, -o.x) * (Side > .5 ? 1 : -1);
+float3 n = F * 2 - 1;
+return normalize(float3(a * n.x + o * n.z, n.y));""",
+                    {"F": (sample(g, "facing", got["facing"], KINDS.SAMPLERTYPE_LINEAR_COLOR), "RGB"), "P": g.node("WorldPosition"),
+                     "V": g.node("CameraVectorWS"), "Side": (corner, "R")}, name="round")
+    g.end(round_, "NORMAL")
+    g.end(g.node("Constant", r=numbers.LEAF_DULL), "ROUGHNESS")
+    g.end(g.node("Constant", r=numbers.LEAF_SHINE), "SPECULAR")
     return g.done()
 
 
 def card_pictures(name):
     at, to = os.path.join(FROM, f"pictures/card_{name}"), TO + "/Pictures"
-    got = {"colour": picture(at + "_colour.png", to), "season": picture(at + "_season.png", to, "data")}
+    got = {"colour": picture(at + "_colour.png", to), "season": picture(at + "_season.png", to, "data"),
+           "facing": picture(at + "_facing.png", to, "data")}
     # As for leaves: keeps the crown from thinning out in the smaller copies of the picture.
     got["colour"].set_editor_property("do_scale_mips_for_alpha_coverage", True)
     got["colour"].set_editor_property("alpha_coverage_thresholds", unreal.Vector4(0, 0, 0, .4))
     # Its alpha holds a number too.
-    got["season"].set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
+    for one in ("season", "facing"):
+        got[one].set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
     return got
 
 
@@ -410,20 +439,23 @@ def soil(names):
         at = os.path.join(FROM, f"pictures/soil_{name}")
         colour, relief = picture(at + "_a.jpg", TO + "/Pictures"), picture(at + "_b.jpg", TO + "/Pictures", "data")
         relief.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
+        # The ground is made while playing, so the engine can't tell how fine they must be and would leave them blurred.
+        for one in (colour, relief):
+            one.set_editor_property("never_stream", True)
         # Laid flat from above, each layer turned another way. The relief turns back with it.
         if k == numbers.ROCK:
             # From above, a picture on a steep face is drawn out into long stripes. Rock takes it from the side it faces.
             tint = g.node("Constant3Vector", constant=unreal.LinearColor(*tint, 1))
             faces = g.code("float2 a = pow(abs(N.xy) + .001, 4); return float3(a.x / (a.x + a.y), 0, 0);", {"N": g.node("VertexNormalWS")}, name="faces")
-            sides = [g.mask(g.code(f"return float3(P.{axis} / {size * 100}, -P.z / {size * 100}, 0);", {"P": place}, name="side"), "rg") for axis in "yx"]
+            sides = [g.mask(g.code(f"float a = P.{axis} / 100, z = P.z / 100; return float3((a / {size} + {numbers.ROCK_BEND} * sin(z * .41 + 1.7 * sin(a * .23))), -(z / {size} + {numbers.ROCK_BEND} * sin(a * .37 + 1.3 * sin(z * .19))), 0);", {"P": place}, name="side"), "rg") for axis in "yx"]
             seen = [(sample(g, f"colour{k}", colour, KINDS.SAMPLERTYPE_COLOR, side), "RGB") for side in sides]
             bumps = [(sample(g, f"relief{k}", relief, KINDS.SAMPLERTYPE_LINEAR_COLOR, side), "RGB") for side in sides]
             wide = [(sample(g, f"relief{k}", relief, KINDS.SAMPLERTYPE_LINEAR_COLOR, g.of("Multiply", side, g.node("Constant", r=1 / numbers.ROCK_WIDE))), "RGB") for side in sides]
             far = "float far = smoothstep({}, {}, Far); ".format(*(100 * one for one in numbers.ROCK_FAR))
             felt = {"A": bumps[0], "B": bumps[1], "G": wide[0], "H": wide[1], "W": faces, "Far": sources["Far"]}
-            sources[f"C{k}"] = g.code(far + f"return lerp(lerp(B, A, W.x), float3{numbers.ROCK_MEAN} * (.35 + 1.3 * lerp(H.z, G.z, W.x)), far) * T;",
-                                      {"A": seen[0], "B": seen[1], "G": wide[0], "H": wide[1], "W": faces, "T": tint, "Far": sources["Far"]}, name="rock")
-            both = far + "float3 a = lerp(A, G, far), b = lerp(B, H, far); float much = 2 + 2 * far; "
+            sources[f"C{k}"] = g.code(far + f"return lerp(lerp(B, A, W.x) * ({numbers.ROCK_CRACKS[0]} + {numbers.ROCK_CRACKS[1]} * lerp(J.z, I.z, W.x)), float3{numbers.ROCK_MEAN} * ({numbers.ROCK_DEPTH[0]} + {numbers.ROCK_DEPTH[1]} * lerp(H.z, G.z, W.x)) * lerp(1, {numbers.ROCK_CRACKS[0]} + {numbers.ROCK_CRACKS[1]} * lerp(J.z, I.z, W.x), {numbers.ROCK_CRISP}), far) * T;",
+                                      {"A": seen[0], "B": seen[1], "I": bumps[0], "J": bumps[1], "G": wide[0], "H": wide[1], "W": faces, "T": tint, "Far": sources["Far"]}, name="rock")
+            both = far + f"float3 a = lerp(A, G + (A - .5) * {numbers.ROCK_CRISP / 2}, far), b = lerp(B, H + (B - .5) * {numbers.ROCK_CRISP / 2}, far); float much = 2 + 2 * far; "
             sources[f"B{k}"] = g.code(both + "return float3((b.x - .5) * much * (1 - W.x), (a.x - .5) * much * W.x, lerp(b.z, a.z, W.x));", felt, name="relief")
             sources["Rise"] = g.code(both + "return float3((.5 - lerp(b.y, a.y, W.x)) * much, lerp(H.z, G.z, W.x) - .5, 0);", felt, name="rise")
             continue
@@ -437,7 +469,10 @@ def soil(names):
     bands = " + ".join(f"{much} * sin(tier * {round(6.2832 / long, 4)} + {k} * sin(tier * .11))" for k, (long, much) in enumerate(numbers.BANDS))
     for word, value in (("BANDS", bands), ("ROCKY", numbers.ROCK)):
         text = text.replace(word, str(value))
-    for word, value in (("TURNED", numbers.TURNED), ("SNOW", numbers.SNOW), ("DRY", numbers.DRY)):
+    low, high = numbers.SNOWHOLDS
+    for word, value in (("WORNLOW", numbers.ROCK_WORN[0]), ("WORNHIGH", numbers.ROCK_WORN[1]), ("STONE_TURN", round(6.2832 / numbers.STONE_TURN, 4)), ("SNOWLINE", numbers.SNOWLINE), ("SNOWFULL", numbers.SNOWFULL), ("SNOWLOW", low), ("SNOWHIGH", high)):
+        text = text.replace(word, str(value))
+    for word, value in (("STONE_COLD", numbers.STONE_COLD), ("STONE_WARM", numbers.STONE_WARM), ("TURNED", numbers.TURNED), ("SNOW", numbers.SNOW), ("DRY", numbers.DRY)):
         text = text.replace(f"float3({word})", f"float3{value}")
     look = g.code(text, sources, outs=("Rough", "Side", "Up", "Tall", "Gloss"), name="soil")
     g.end(look, "BASE_COLOR")
