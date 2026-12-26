@@ -14,14 +14,14 @@ val = lambda ps: sum(p["amount"]*I[p["item"]].get("value", 0) for p in ps)
 pace = {s: (val(S[s]["delivery"]) + sum(val(u.get("cost", [])) for u in U.values() if u["stage"] == s))/(HOURS[s]*240) for s in S}
 hearts = {2: "workshop_heart", 3: "pumped_heart", 4: "striking_heart", 5: "star_heart"}
 final = {p["item"] for s in S.values() for p in s["delivery"]}
-special = {r["item"] for r in RES.values() if not r["basic"]}
+special = {r["item"] for r in RES.values() if not r["basic"] and I[r["item"]]["form"] == "solid"}   # nobody carries a liquid in a bag
 loot = []; thin = []
 for s in S:
     n = order[s]
     for t, mins in C["crate_minutes"].items():
         worth = mins*pace[s]; opts = []
         for i, e in I.items():
-            if e["form"] != "solid" or e.get("raw") or i in final or i in hearts.values() or e["category"] in ("by_product", "barrel", "masterwork", "machine_part", "treatment", "raid_tool", "food") or order[e["stage"]] != n: continue
+            if e["form"] != "solid" or e.get("raw") or i in final or i in hearts.values() or e["category"] in ("by_product", "barrel", "masterwork", "machine_part", "treatment", "raid_tool", "food", "find") or order[e["stage"]] != n: continue
             a = worth/max(1, e["value"]); a = round(a) if a < 20 else round(a/5)*5
             if 3 <= a <= 3*e["stack"] and abs(a*e["value"]/worth-1) < .15: opts.append((abs(math.log(a/25)), i, a))
         gives = [{"item": i, "amount": a} for _, i, a in sorted(opts)[:6]]
@@ -47,7 +47,7 @@ for k, r in enumerate(C["routes"]):
     if not C["target_pct_of_factory_time"][0] <= typ <= C["target_pct_of_factory_time"][1]: bad.append(f"{r['name']} pays {typ:.0f}% of factory time")
     if sk > C["skilled_max_pct"]: bad.append(f"{r['name']} pays a skilled group {sk:.0f}%")
     if len(r["crates"]) > C["bag_crates"]: bad.append(f"{r['name']} does not fit the bag")
-put("loot.json", {"note": C["note"], **{k: C[k] for k in ("bag_crates", "crates_per_place", "maps", "wagons", "commission", "weapon_kinds_pct")}, "rules": ["Only products whose recipe the team has unlocked.", "Never a product that a stage delivery asks for.", "A recipe is one the team does not have yet. When none is left for its stage, the crate gives a survey map or a drawing.", "Each kind is drawn on its own: first the chance in the crate, times the map, times the commission, at most 100%.", "Goods are always in the crate. What does not fit the bag stays behind.", "A crate belongs to the stage of the team whose player opens it, so a new team never carries home late goods."], "crates": loot})
+put("loot.json", {"note": C["note"], **{k: C[k] for k in ("bag_crates", "crates_per_place", "maps", "wagons", "commission", "weapon_kinds_pct")}, "rules": ["Only products whose recipe the team has unlocked.", "Never a product that a stage delivery asks for.", "A recipe or plan lies in the crate as an old drawing. At home it teaches the team one it does not have yet, up to its stage; when none is left it is a key part instead.", "Each kind is drawn on its own: first the chance in the crate, times the map, times the commission, at most 100%.", "A weapon is only given from fine up; worn and forged ones are no better than what everybody has. Survey maps, master drawings, commissions and the wagons are not in the game yet.", "Goods are always in the crate. What does not fit the bag stays behind.", "A crate belongs to the stage of the team whose player opens it, so a new team never carries home late goods."], "crates": loot})
 # --- parts for machine slots -------------------------------------------------------------------------------
 import parts as machine_parts
 PARTS, SLOTS = machine_parts.load(I, M, order); slots = []

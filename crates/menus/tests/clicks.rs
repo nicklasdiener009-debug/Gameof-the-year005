@@ -622,6 +622,30 @@ fn a_damaged_world_goes_back_only_when_asked() {
 }
 
 #[test]
+fn a_world_goes_back_to_a_chosen_moment() {
+    let mut p = at_the_start(true);
+    p.click("My worlds");
+    p.click("World of friends");
+    assert!(p.menus.place_of("Older saves").is_none(), "only our own");
+    p.click("Copper Valley");
+    p.click("Older saves");
+    p.rest();
+    assert!(p.menus.place_of("Go back to then").is_none(), "nothing is chosen yet");
+    p.click("1 h 20 min of play ago");
+    p.click("Go back to then");
+    assert_eq!(p.door.0.start.link.state, "", "asks first");
+    p.click("Really go back");
+    assert_eq!(p.door.0.start.link.name, "Copper Valley");
+    p.click("Stop");
+    p.door.0.start.older.clear();
+    p.click("My worlds");
+    p.click("Older saves");
+    p.rest();
+    p.click("Leave it");
+    assert!(p.menus.place_of("Play").is_some());
+}
+
+#[test]
 fn worlds_are_played_again_and_only_those_of_friends_forgotten() {
     let mut p = at_the_start(true);
     p.click("Play on");
@@ -750,6 +774,7 @@ fn the_start_fits_at_every_size_of_text() {
         p.rest();
         for (page, words) in [
             ("My worlds", vec!["Play on", "Play", "Leave"]),
+            ("Older saves", vec!["Leave it", "5 min of play ago"]),
             ("Start a world", vec!["Begin"]),
             ("Join friends", vec!["Paste"]),
         ] {
@@ -931,17 +956,16 @@ fn a_trade_contract_is_taken_and_handed_over() {
 }
 
 #[test]
-fn full_screen_and_picture_quality_stand_in_the_settings() {
+fn full_screen_and_picture_quality_stand_on_the_graphics_page() {
     let mut p = Player::new();
     p.menus.settings.insert("quality".into(), json!(-1));
     p.menus.settings.insert("fullscreen".into(), json!(true));
     p.open(Screen::Settings);
+    p.click("Graphics");
     p.click("Full screen");
     assert_eq!(p.wants(), vec![Want::Set { what: "fullscreen".into(), to: json!(false) }]);
-    let bar = p.menus.place_of("Quality").unwrap();
-    p.mouse(bar.left_bottom() + egui::vec2(300.0, 2.0), true);
-    p.mouse(bar.left_bottom() + egui::vec2(300.0, 2.0), false);
-    p.rest();
+    p.click("Quality: on");
+    assert_eq!(p.wants(), vec![Want::Set { what: "quality".into(), to: json!(0) }]);
 }
 
 #[test]

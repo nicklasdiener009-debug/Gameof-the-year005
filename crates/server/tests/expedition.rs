@@ -238,13 +238,13 @@ fn goes_out_and_home(name: &str, kill: bool) {
     t.s.until(60, "no round", |s| {
         s.server().rounds().count() == 0 && s.server().game().world.trips().unwrap().travellers().count() == 0
     });
-    let lines: Vec<_> = t.s.server().ledger().unwrap().book().lines().collect();
+    let lines: Vec<_> = t.s.server().ledger().unwrap().lines().collect();
     assert_eq!(lines.len(), 2);
     assert!(lines.iter().all(|l| matches!(l.state, LineState::Closed { .. })), "{lines:?}");
     let lost = lines.iter().find(|l| l.player == "Bob").unwrap();
     assert_eq!(lost.state, LineState::Closed { home: Default::default() });
-    let left = std::fs::read_dir(t.s.folder.0.join("rounds")).unwrap().count();
-    assert_eq!(left, 0);
+    // Another thread deletes its folder.
+    t.s.until(20, "no folder", |s| std::fs::read_dir(s.folder.0.join("rounds")).unwrap().count() == 0);
     let bob = t.join("Bob");
     assert!(t.at_home(bob));
     assert_eq!(t.s.players[bob].has("peg"), 0);
@@ -335,7 +335,7 @@ fn whoever_never_arrives_turns_the_group_back() {
     });
     assert!(t.at_home(ada));
     assert_eq!(t.s.players[ada].has("plank"), planks);
-    let lines: Vec<_> = t.s.server().ledger().unwrap().book().lines().map(|l| l.state.clone()).collect();
+    let lines: Vec<_> = t.s.server().ledger().unwrap().lines().map(|l| l.state.clone()).collect();
     assert_eq!(lines, [LineState::Cancelled {}, LineState::Cancelled {}]);
     let bob = t.join("Bob");
     assert!(t.s.players[bob].has("peg") > 0);
@@ -509,8 +509,9 @@ fn two_duos_share_the_ruins_and_return_independently() {
     for other in [eve, kit] {
         assert!(t.client(other).said().is_empty() && t.client(other).points().is_empty());
     }
-    let (entity, item, amount) = t.client(eve).round().unwrap().chests[0];
-    t.s.act(ada, PlayerCommand::Take { entity, item, amount });
+    for (entity, item, amount) in t.client(eve).round().unwrap().chests.clone() {
+        t.s.act(ada, PlayerCommand::Take { entity, item, amount });
+    }
     t.s.until(10, "empty chest for both", |s| s.players.iter().all(|p| p.client.round().unwrap().chests.is_empty()));
 
     t.kill();
@@ -581,7 +582,7 @@ fn two_duos_share_the_ruins_and_return_independently() {
     t.s.until(30, "all home", |s| s.players.iter().all(back) && s.server().rounds().count() == 0);
     t.s.until(10, "spoils", |s| s.players[ada].has("peg") == before + count);
     assert_eq!(
-        t.s.server().ledger().unwrap().book().lines().filter(|l| matches!(l.state, LineState::Closed { .. })).count(),
+        t.s.server().ledger().unwrap().lines().filter(|l| matches!(l.state, LineState::Closed { .. })).count(),
         4
     );
     assert_eq!(t.s.server().game().world.imbalance(), []);

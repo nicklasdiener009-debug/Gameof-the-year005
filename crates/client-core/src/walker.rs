@@ -70,6 +70,8 @@ const NOTHING_MM: f64 = 0.01;
 const HALF_US: f64 = 150_000.0;
 /// Farther off than this, for example after a fall that we didn't know of: no gliding.
 const GLIDE_MM: f64 = 5000.0;
+/// A rise by more than this in one step of a ride is a kerb or stair, not a slope.
+const KERB_MM: i32 = 150;
 
 /// What to add to the right place so that nothing jumps. Nothing if it is too far.
 pub fn offset(drawn: [f64; 3], right: [f64; 3]) -> [f64; 3] {
@@ -138,6 +140,15 @@ impl Walker {
         self.correct(&Self::at(pos));
     }
 
+    /// A horse or cart takes a kerb at once, which would jolt the eyes: they glide up instead.
+    fn climb(&mut self) {
+        let rise = self.pos.y - self.before.y;
+        if rise > KERB_MM {
+            self.before.y = self.pos.y;
+            self.offset[1] -= f64::from(rise);
+        }
+    }
+
     /// Goes one step and gives the input that was used for it.
     pub fn step(&mut self, land: &Map, building: &Building) -> Input {
         let used = self.input;
@@ -152,6 +163,9 @@ impl Walker {
                 ff_animals::ride(&mut self.pos, &mut r.gait, &reins, &r.limits, land, &solids);
             }
             None => walk(&mut self.pos, &mut self.motion, &used, self.knack.walk_pct, land, &solids),
+        }
+        if self.riding.is_some() {
+            self.climb();
         }
         self.input.jump = false;
         used
@@ -169,6 +183,22 @@ mod tests {
         let mut off = [200.0, -3040.0, 0.3];
         (0..240).for_each(|_| fade(&mut off, 16_667));
         assert_eq!(off, [0.0; 3]);
+    }
+
+    #[test]
+    fn a_ride_up_a_kerb_does_not_jolt() {
+        let mut w = Walker::at(Pos::new(0, 0, 0));
+        w.pos = Pos::new(200, 300, 0);
+        w.climb();
+        assert!(w.feet()[1].abs() < 1.0, "{:?}", w.feet());
+        let mut last = w.feet()[1];
+        for _ in 0..120 {
+            w.steps(16_667);
+            w.before = w.pos;
+            assert!((0.0..40.0).contains(&(w.feet()[1] - last)), "{:?}", w.feet());
+            last = w.feet()[1];
+        }
+        assert!((last - 300.0).abs() < 1.0, "{last}");
     }
 
     #[test]

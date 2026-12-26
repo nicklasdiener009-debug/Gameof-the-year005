@@ -3,6 +3,7 @@
 
 pub mod bag;
 pub mod blueprints;
+pub mod book;
 pub mod build;
 pub mod character;
 pub mod chat;
@@ -24,6 +25,7 @@ pub mod notebook;
 pub mod picture;
 pub mod planner;
 pub mod raid;
+pub mod raid_hud;
 pub mod rail;
 mod round_plan;
 mod rounds;

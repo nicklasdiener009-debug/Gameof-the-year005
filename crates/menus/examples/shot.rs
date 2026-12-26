@@ -6,6 +6,7 @@
 //! and with `new` the player has never played. `fight=1` is a moment of a fight: winding up from the right,
 //! struck from the left, out of breath. `fight=2`: the guard holds a strike, another one comes from behind.
 //! `fight=3`: in the mark of a spell, with time to answer a parry, while bare hands grab.
+//! `raid=0` to `raid=4` are moments of a raid, `raid=over` the one after it (with `game=crates/screens/sample/raid.json`).
 
 use egui::{pos2, Event, PointerButton, Pos2, TextureId};
 use ff_menus::relief::{Shape, Spot};
@@ -194,6 +195,15 @@ fn main() {
     let talk = std::fs::read_to_string(root.join("crates/screens/sample/talk.json")).expect("what was said");
     let talk = serde_json::from_str(&talk).expect("talk");
     let mut door = Sample(ff_screens::Screens::new(all, game), Arc::new(land(option("map="))), talk, Value::Null, None);
+    // One of the moments of a raid, or with `raid=over` the one right after it.
+    let raid = option("raid=");
+    if let Some(moment) = raid {
+        let made_up = std::fs::read_to_string(root.join("crates/screens/sample/raid_sight.json")).expect("a raid");
+        let made_up: Value = serde_json::from_str(&made_up).expect("a raid");
+        door.2["raid_sight"] = made_up["moments"][moment.parse::<usize>().unwrap_or(0)].clone();
+        door.2["glance"] = Value::Null;
+        door.2["sights"] = made_up["sights"].clone();
+    }
     if let Some(which) = option("fight=") {
         let ahead = Rival { feet: [0.5, 1.8], turn: 195.0, doing: 2, since: 0.3, side: 60.0, ..Rival::default() };
         let calm = Fight { player: 1, armed: true, life: 0.8, breath: 0.6, strike_breath: 0.1, ..Fight::default() };
@@ -264,6 +274,7 @@ fn main() {
         ("build_copy", "V"),
         ("blueprints", "L"),
         ("map", "M"),
+        ("raid", "K"),
         ("menu", "Escape"),
         ("build_remove", "X"),
         ("build_undo", "Z"),
@@ -311,6 +322,12 @@ fn main() {
     };
     for _ in 0..3 {
         step(&mut menus, &mut door, vec![]);
+    }
+    if raid == Some("over") {
+        door.2["raid_sight"] = Value::Null;
+        for _ in 0..10 {
+            step(&mut menus, &mut door, vec![]);
+        }
     }
     if let Some(news) = option("news=") {
         let news: Vec<Value> = serde_json::from_str(news).expect("a list of news");

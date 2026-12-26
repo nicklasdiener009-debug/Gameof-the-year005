@@ -20,6 +20,7 @@ import guild
 import patch
 import plants
 import trees
+import undergrowth
 
 HERE = Path(__file__).resolve().parent
 SCANS = HERE / "scans"
@@ -371,6 +372,9 @@ def main():
                                                  OUT / "shapes/fallen_leaf.glb")
     for name, make in guild.SHAPES.items():
         about["shapes"][name] = trees.write({"Guild": make()}, OUT / f"shapes/{name}.glb")
+    for name in undergrowth.KINDS:
+        about["steps"][name] = [trees.write(undergrowth.make(name, step), OUT / f"shapes/{name}{f'_far{step}' if step else ''}.glb") for step in range(3)]
+        about["shapes"][name] = about["steps"][name][0]
     # Growing trees takes most of the time, so all cores do it at once.
     with ProcessPoolExecutor() as pool:
         jobs = {}
