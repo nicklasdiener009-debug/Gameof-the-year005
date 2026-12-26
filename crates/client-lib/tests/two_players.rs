@@ -1204,8 +1204,13 @@ fn the_look_one_chooses_is_the_one_the_other_sees() {
     assert!(g.desks[0].refused.is_empty());
     g.run(20);
     let ada = g.stage.players[0].client.player().expect("in the game");
-    let seen = g.stage.players[1].client.others().iter().find(|o| o.player == ada).expect("in sight").does.look;
-    assert_eq!(seen.choices(), [2, 1, 1, 1, 2, 2, 2, 0]);
+    g.until("look of Ada's choice in Bob's sight", |g| {
+        g.stage.players[1]
+            .client
+            .others()
+            .iter()
+            .any(|o| o.player == ada && o.does.look.choices() == [2, 1, 1, 1, 2, 2, 2, 0])
+    });
     assert_eq!(g.ask(0, json!({"ask": "character"}))["look"], json!([2, 1, 1, 1, 2, 2, 2, 0]));
 }
 

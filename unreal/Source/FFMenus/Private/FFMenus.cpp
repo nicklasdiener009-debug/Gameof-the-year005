@@ -334,11 +334,11 @@ bool AFFMenus::IsOpen() const
 	return Widget && Widget->IsOpen();
 }
 
-void AFFMenus::SetHidden(bool bHidden)
+void AFFMenus::SetHidden(bool bHide)
 {
 	if (Widget)
 	{
-		Widget->SetVisibility(bHidden ? EVisibility::Hidden : EVisibility::Visible);
+		Widget->SetVisibility(bHide ? EVisibility::Hidden : EVisibility::Visible);
 	}
 }
 

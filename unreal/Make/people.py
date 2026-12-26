@@ -2,7 +2,9 @@
 
 Runs in the editor. The files come from people_files.py; the module FFPeople draws with the result.
 """
+import json
 import os
+import struct
 
 import unreal
 
@@ -11,11 +13,8 @@ from graph import Graph
 
 FOLDER = "/Game/Made/People"
 FROM = os.path.join(MODELS, "people")
-BODIES = ("worker", "worker_1", "worker_2", "arms", "worker_bare", "worker_1_bare", "worker_2_bare", "worker_soft_bare", "guard", "villager", "villager_soft", "villager_old")
-# Of BODIES and WORN: those with a list of simpler ones made by Unreal, see `farther`.
+# Bodies, clothes and animals with a list of simpler ones made by Unreal, see `farther`.
 FARTHER = ("beast_", "folk_", "villager", "player_")
-# What is worn over a body hangs on its bones, too, and every animal has bones of its own.
-WORN = ("armour_", "sash", "folk_", "beast_", "player_")
 # Of one colour each: (colour, roughness, metal). The names are those of the clothes models and the weapons.
 PLAIN = {"linen": ((0.36, 0.30, 0.21), 0.9, 0.0), "quilt": ((0.30, 0.23, 0.14), 0.9, 0.0), "trouser": ((0.10, 0.08, 0.06), 0.9, 0.0),
          "leather": ((0.11, 0.055, 0.025), 0.6, 0.0), "hide": ((0.16, 0.09, 0.045), 0.7, 0.0), "hide_dark": ((0.07, 0.04, 0.022), 0.7, 0.0),
@@ -245,6 +244,13 @@ def farther(name, mesh):
         unreal.log_warning(f"People: {name} is drawn whole from afar")
 
 
+def on_bones(name):
+    """Whether a file has a skin. The file says it, not a list here: a pack may be newer than this script."""
+    with open(os.path.join(FROM, name + ".glb"), "rb") as file:
+        size, = struct.unpack("<12xI4x", file.read(20))
+        return bool(json.loads(file.read(size)).get("skins"))
+
+
 def imported(name, kind):
     """The mesh of a file, under its own name, whatever the import calls it. Nothing else of the file is kept."""
     inside = f"{FOLDER}/_{name}"
@@ -274,7 +280,7 @@ def make():
         return looks[name]
 
     things = sorted(os.path.splitext(f)[0] for f in os.listdir(FROM) if f.endswith(".glb"))
-    worn = [n for n in things if n in BODIES or n.startswith(WORN)]
+    worn = [n for n in things if on_bones(n)]
     for name in worn:
         mesh = imported(name, unreal.SkeletalMesh)
         fine = mesh.get_editor_property("nanite_settings")

@@ -113,9 +113,9 @@ namespace FFBeast
 		return Mix(Goal(int(Floor_)), Goal(int(Floor_) + 1), Smooth(0.75f, 1, T - Floor_));
 	}
 
-	float Beast::Rested(float Up, float Half, float Lowest) const
+	float Beast::Rested(float Standing, float Half, float Lowest) const
 	{
-		return Rest <= 0.5f ? Mix(Up, Half, Smooth(0, 0.5f, Rest)) : Mix(Half, Lowest, Smooth(0.5f, 1, Rest));
+		return Rest <= 0.5f ? Mix(Standing, Half, Smooth(0, 0.5f, Rest)) : Mix(Half, Lowest, Smooth(0.5f, 1, Rest));
 	}
 
 	/// The toe under its own leg at rest, in the space of the body.

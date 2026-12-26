@@ -361,7 +361,8 @@ def main():
     for folder in ("shapes", "pictures"):
         (OUT / folder).mkdir(parents=True)
     patch.main(OUT)
-    data = np.load(OUT / "patch.npz")
+    with np.load(OUT / "patch.npz") as packed:          # Windows can't delete a file that is still open
+        data = dict(packed)
     about = {"scans": {}, "shapes": {}, "cut": [], "steps": {}, "cards": [], "from": trees.FROM}
     for name in (BARK, PINE, STONE):
         pictures(name, OUT / "pictures")
