@@ -40,6 +40,8 @@ ROUND = [
     # The first time everything is new: hours, not minutes.
     {"name": "assets", "make": ["assets"], "minutes": 300, "needs": ["models", "compile"]},
     {"name": "test", "make": ["test"], "minutes": 60, "needs": ["assets"]},
+    # The game the desktop icon starts: every round that gets this far brings it up to date.
+    {"name": "package", "make": ["package"], "minutes": 240, "needs": ["assets"]},
     {"name": "walk", "make": ["walk", "--out={out}"], "minutes": 60, "needs": ["assets"], "film": True},
     {"name": "land", "make": ["act", "--map={map}", "--out={out}"], "minutes": 60, "needs": ["assets"], "film": True},
     {"name": "factory", "make": ["act", "--script={code}/unreal/Data/factory.json", "--out={out}"], "minutes": 60,
