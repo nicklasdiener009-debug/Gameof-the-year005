@@ -66,7 +66,8 @@ namespace FFPerson
 		}
 		if constexpr (requires { Is.made; })
 		{
-			for (int I = 0; I < 3; ++I) { F.Made[I] = uint32_t(Is.made[I]); }
+			for (int I = 0; I < 6; ++I) { F.Made[I] = uint32_t(Is.made[I]); }
+			for (int I = 0; I < 3; ++I) { F.Shell[I] = uint32_t(Is.shell[I]); }
 		}
 		return F;
 	}

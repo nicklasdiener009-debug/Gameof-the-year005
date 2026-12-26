@@ -18,7 +18,8 @@ namespace FFPerson
 		float Turn = 0;         // how far the blade is turned to the right of ahead, radians
 		uint32_t Weapon = 0;    // as the rules count: 0 longsword, 1 axe, 2 mace, 3 dagger, 4 fists, 5 bow, 6 shield, 7 to 9 staves
 		uint32_t Armour[3] = {}; // head, body, limbs: 0 work clothes, 1 padded, 2 riveted, 3 plate
-		uint32_t Made[3] = {};   // head, grip and fitting of a made one, FfSword.made
+		uint32_t Made[6] = {};   // the parts of a made one, FfSword.made
+		uint32_t Shell[3] = {};  // what each piece of armour is of, FfSword.shell
 		float Drawn = 0;         // how far a bow is drawn, 0 to 1
 		bool bGuards = false;
 		bool bLies = false, bReels = false;

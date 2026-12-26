@@ -66,10 +66,11 @@ private:
 	/// Puts the weapon of somebody who fights into the hand, of what it is made: its metal, its length, and in `Extra` the
 	/// shield, the arrow on the string or the fitting. `Bones` are those of the body.
 	void Arm(UStaticMeshComponent* Tool, UStaticMeshComponent* Extra, const FFPerson::Fighting& Is, const std::vector<FFPerson::Place>& Bones);
-	/// What the metal of a weapon looks like, FfSword.made; 0 is as the mesh has it.
-	void Paint(UStaticMeshComponent* Tool, uint32 Metal);
+	/// Gives metal, handle and wrap of a weapon, or shell and cloth of armour, the colours of what they are made of: places in
+	/// the list of `Paint`, 0 is as the mesh has it. `Mesh` is what the component shows now.
+	void Paint(UMeshComponent* On, const UObject* Mesh, uint32 Metal, uint32 Handle = 0, uint32 Cloth = 0);
 	/// The team's cloth, and the armour that somebody who fights wears.
-	void Dress(FPerson& One, const FfBody& Is, const uint32 (*Wears)[3], bool bNear);
+	void Dress(FPerson& One, const FfBody& Is, const FFPerson::Fighting* Wears, bool bNear);
 	/// Skin and clothes as somebody chose them, `FfBody.look`.
 	void Tone(USkeletalMeshComponent* Body, uint32 Look);
 	void Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float Time);

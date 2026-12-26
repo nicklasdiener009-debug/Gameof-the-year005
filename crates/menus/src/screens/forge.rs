@@ -159,7 +159,7 @@ fn split(line: Rect, n: usize, of: usize) -> Rect {
 }
 
 fn title(ui: &Ui, kit: &Kit, room: &mut Rect, key: &str) {
-    let head = cut_top(room, 26.0);
+    let head = cut_top(room, 20.0);
     kit.write(ui.painter(), head.min, Align2::LEFT_TOP, &kit.say(key), 17.0, HEAD, Weight::Bold);
     crate::fine::rod(ui.painter(), head.min + vec2(0.0, 22.0), head.width() - 4.0);
 }
@@ -175,7 +175,7 @@ fn cards(
 ) -> (Option<usize>, Option<usize>) {
     let p = ui.painter();
     let (mut pressed, mut over) = (None, None);
-    let small = if line.width() / (all.len() as f32) < 90.0 { 13.0 } else { BODY };
+    let small = if line.width() / (all.len() as f32) < 110.0 { 13.0 } else { BODY };
     let bare = all.iter().all(|(_, takes)| takes.is_none());
     for (n, (words, takes)) in all.iter().enumerate() {
         let on = split(line, n, all.len());
@@ -323,7 +323,7 @@ impl Gear {
             kit.draw_icon(&p, &format!("arms.{kind}"), icon, Color32::WHITE);
             kit.write(&p, inner.center_bottom(), Align2::CENTER_BOTTOM, &name, SMALL, TEXT, Weight::Bold);
         }
-        let tall = ((room.height() - 4.0 * 26.0 - 3.0 * 10.0) / 4.0).clamp(60.0, 92.0);
+        let tall = ((room.height() - 4.0 * 32.0 - 3.0 * 10.0) / 4.0).clamp(56.0, 92.0);
         let of = |of: &str, names: &[&str], takes: &dyn Fn(usize) -> Takes| -> Vec<(String, Takes)> {
             names.iter().enumerate().map(|(n, name)| (part_name(kit, of, name), takes(n))).collect()
         };

@@ -32,7 +32,8 @@ c_structs! {
         pub weapon: u32,
         /// Head, body, limbs: 0 work clothes, 1 padded, 2 riveted, 3 plate.
         pub armour: [u32; 3],
-        pub made: [u32; 3],
+        pub made: [u32; 6],
+        pub shell: [u32; 3],
     }
 
     #[derive(Clone, Copy)]
@@ -206,7 +207,9 @@ fn sword(s: &crate::Sword, me: Option<ff_api::PlayerId>) -> FfSword {
         own: (Some(s.player) == me).into(),
         weapon: s.gear.0[0] & !u32::from(ff_combat::FINE),
         armour: [1, 2, 3].map(|n| ff_combat::make_of(s.gear.0[n] as u16).into()),
-        made: ff_combat::Parts::from_packed(s.gear.0[4]).map_or([0; 3], |p| [p.head, p.grip, p.fitting].map(u32::from)),
+        made: ff_combat::Parts::from_packed(s.gear.0[4])
+            .map_or([0; 6], |p| [p.head, p.grip, p.fitting, p.haft, p.wrap, p.metal].map(u32::from)),
+        shell: [1, 2, 3].map(|n| ff_combat::plies_of(s.gear.0[n] as u16) >> 3),
     }
 }
 

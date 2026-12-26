@@ -288,41 +288,75 @@ UStaticMesh* AFFPeople::Weapon(uint32 Which) const
 	return Weapons.IsValidIndex(int32(Which)) ? Weapons[Which].Get() : nullptr;
 }
 
-void AFFPeople::Paint(UStaticMeshComponent* Tool, uint32 Metal)
+namespace FFStuffs
 {
-	TPair<const UStaticMesh*, uint32>& Done = In->Painted.FindOrAdd(Tool);
-	const TPair<const UStaticMesh*, uint32> Now(Tool->GetStaticMesh(), Metal);
+	/// The places in the list of `Paint` below. The first twelve are the heads of FfSword.made.
+	enum : uint32 { AsItIs = 0, Iron = 2, Bronze, Crucible, Damask, Sky, Copper, Brass, Lead, Silver, Gold, Steel, Rope, Linen, Wool, Silk, Hide };
+	constexpr uint32 OfHandles[] = {AsItIs, AsItIs, Iron, Steel, Brass};
+	constexpr uint32 OfWraps[] = {AsItIs, AsItIs, Rope, Linen, Wool, Silk, Silver, Sky};
+	constexpr uint32 OfFittings[] = {AsItIs, Lead, Copper, Bronze, Brass, Steel, Silver, Gold};
+	constexpr uint32 OfShells[] = {AsItIs, Iron, Bronze, Crucible, Damask, Sky, Copper, Brass, Silver, Gold};
+	constexpr uint32 OfCloths[] = {AsItIs, Wool, Silk, Hide};
+
+	template <uint32 N> constexpr uint32 Of(const uint32 (&List)[N], uint32 Which) { return Which < N ? List[Which] : uint32(AsItIs); }
+}
+
+void AFFPeople::Paint(UMeshComponent* On, const UObject* Mesh, uint32 Metal, uint32 Handle, uint32 Cloth)
+{
+	TPair<const UObject*, uint32>& Done = In->Painted.FindOrAdd(On);
+	const TPair<const UObject*, uint32> Now(Mesh, Metal | Handle << 8 | Cloth << 16);
 	if (Done == Now)
 	{
 		return;
 	}
 	Done = Now;
 	// Overrides go by number, and another mesh has other materials under the same numbers.
-	Tool->EmptyOverrideMaterials();
-	// Oak, iron, bronze, crucible steel, damask, sky steel: the colour, how rough, how much of a metal.
-	struct FMetal { FLinearColor Colour; float Rough, Shine; };
-	static const FMetal All[] = {
-		{{0.27f, 0.15f, 0.065f}, 0.72f, 0.f}, {{0.20f, 0.19f, 0.19f}, 0.62f, 1.f}, {{0.62f, 0.33f, 0.12f}, 0.38f, 1.f},
-		{{0.55f, 0.58f, 0.66f}, 0.26f, 1.f}, {{0.24f, 0.25f, 0.36f}, 0.30f, 1.f}, {{0.42f, 0.68f, 0.78f}, 0.18f, 1.f}};
-	if (!Metals || Metal == 0 || Metal > UE_ARRAY_COUNT(All))
+	On->EmptyOverrideMaterials();
+	// The colour, how rough, how much of a metal.
+	struct FStuff { FLinearColor Colour; float Rough, Shine; };
+	static const FStuff All[] = {
+		{{0.27f, 0.15f, 0.065f}, 0.72f, 0.f}, // oak
+		{{0.20f, 0.19f, 0.19f}, 0.62f, 1.f},  // iron
+		{{0.62f, 0.33f, 0.12f}, 0.38f, 1.f},  // bronze
+		{{0.55f, 0.58f, 0.66f}, 0.26f, 1.f},  // crucible steel
+		{{0.24f, 0.25f, 0.36f}, 0.30f, 1.f},  // damask
+		{{0.42f, 0.68f, 0.78f}, 0.18f, 1.f},  // sky steel
+		{{0.80f, 0.34f, 0.20f}, 0.36f, 1.f},  // copper
+		{{0.72f, 0.52f, 0.20f}, 0.32f, 1.f},  // brass
+		{{0.13f, 0.14f, 0.17f}, 0.74f, 1.f},  // lead
+		{{0.86f, 0.85f, 0.82f}, 0.20f, 1.f},  // silver
+		{{0.98f, 0.66f, 0.20f}, 0.22f, 1.f},  // gold
+		{{0.45f, 0.45f, 0.46f}, 0.42f, 1.f},  // steel
+		{{0.34f, 0.24f, 0.12f}, 0.95f, 0.f},  // rope
+		{{0.46f, 0.40f, 0.30f}, 0.90f, 0.f},  // linen
+		{{0.20f, 0.21f, 0.25f}, 0.95f, 0.f},  // wool
+		{{0.36f, 0.05f, 0.08f}, 0.38f, 0.f},  // silk
+		{{0.16f, 0.08f, 0.04f}, 0.60f, 0.f}}; // leather
+	if (!Metals || !(Metal | Handle | Cloth))
 	{
 		return;
 	}
-	const FMetal& Is = All[Metal - 1];
-	const TArray<FName> Slots = Tool->GetMaterialSlotNames();
+	const TArray<FName> Slots = On->GetMaterialSlotNames();
 	for (int32 Slot = 0; Slot < Slots.Num(); ++Slot)
 	{
-		// The longsword has its edges apart.
 		const FString Name = Slots[Slot].ToString();
-		if (!Name.StartsWith(TEXT("steel")) && !Name.StartsWith(TEXT("edge")))
+		const auto Is = [&Name](const TCHAR* Start) { return Name.StartsWith(Start); };
+		// The longsword has its edges apart. Shafts are of wood or cast iron, and all fittings are cast.
+		const bool bMail = Is(TEXT("mail"));
+		const uint32 Which = bMail || Is(TEXT("steel")) || Is(TEXT("edge")) || Is(TEXT("plate")) ? Metal
+			: Is(TEXT("wood")) || Is(TEXT("iron_cast")) ? Handle
+			: Is(TEXT("leather")) || Is(TEXT("quilt")) || Is(TEXT("hide_dark")) ? Cloth : 0;
+		if (Which == 0 || Which > UE_ARRAY_COUNT(All))
 		{
 			continue;
 		}
-		if (UMaterialInstanceDynamic* With = Tool->CreateDynamicMaterialInstance(Slot, Metals))
+		if (UMaterialInstanceDynamic* With = On->CreateDynamicMaterialInstance(Slot, Metals))
 		{
-			With->SetVectorParameterValue(TEXT("Metal"), Is.Colour);
-			With->SetScalarParameterValue(TEXT("Rough"), Is.Rough);
-			With->SetScalarParameterValue(TEXT("Shine"), Is.Shine);
+			const FStuff& Stuff = All[Which - 1];
+			// Between the rings it is dark.
+			With->SetVectorParameterValue(TEXT("Metal"), bMail ? Stuff.Colour * 0.5f : Stuff.Colour);
+			With->SetScalarParameterValue(TEXT("Rough"), bMail ? FMath::Max(Stuff.Rough, 0.5f) : Stuff.Rough);
+			With->SetScalarParameterValue(TEXT("Shine"), Stuff.Shine);
 		}
 	}
 }
@@ -331,7 +365,7 @@ void AFFPeople::Arm(UStaticMeshComponent* Tool, UStaticMeshComponent* Extra, con
 {
 	// Where the grip ends below the guard, in metres: of the longsword, axe, mace, dagger, fists, bow, sword and staves.
 	static const float Ends[] = {0.30f, 0.37f, 0.36f, 0.13f, 0.f, 0.075f, 0.30f, 0.82f, 0.82f, 0.82f};
-	const auto Put = [this](UStaticMeshComponent* On, UStaticMesh* Mesh, const Place& At, float Size, uint32 Metal)
+	const auto Put = [this](UStaticMeshComponent* On, UStaticMesh* Mesh, const Place& At, float Size, uint32 Metal, uint32 Handle, uint32 Wrap)
 	{
 		On->SetVisibility(Mesh != nullptr);
 		if (!Mesh)
@@ -345,30 +379,30 @@ void AFFPeople::Arm(UStaticMeshComponent* Tool, UStaticMeshComponent* Extra, con
 		FTransform To = FFPersonSpace::To(At);
 		To.SetScale3D(FVector(Size));
 		On->SetRelativeTransform(To);
-		Paint(On, Metal);
+		Paint(On, Mesh, Metal, Handle, Wrap);
 	};
 	// A long shaft and a short grip, as content/source/fights.json has them. The sword beside a shield is a short one.
 	const float Grip = Is.Made[1] == 2 ? 1.12f : Is.Made[1] == 3 ? 0.88f : 1.f;
 	const float Size = Grip * (Is.Weapon == 6 ? 0.79f : 1.f);
 	const Place At = In->Moves.Wielded(Bones);
-	Put(Tool, Weapon(Is.Weapon), At, Size, Is.Made[0]);
+	Put(Tool, Weapon(Is.Weapon), At, Size, Is.Made[0], FFStuffs::Of(FFStuffs::OfHandles, Is.Made[3]), FFStuffs::Of(FFStuffs::OfWraps, Is.Made[4]));
 	if (Is.Weapon == 6)
 	{
-		Put(Extra, Shield, In->Moves.Strapped(Bones), 1.f, Is.Made[0]);
+		Put(Extra, Shield, In->Moves.Strapped(Bones), 1.f, Is.Made[0], 0, 0);
 	}
 	else if (Is.Drawn > 0.f)
 	{
-		Put(Extra, Arrow, In->Moves.Nocked(Bones), 1.f, 0);
+		Put(Extra, Arrow, In->Moves.Nocked(Bones), 1.f, 0, 0, 0);
 	}
 	else
 	{
 		const bool bFitted = Weapon(Is.Weapon) && Fittings.IsValidIndex(int32(Is.Made[2]) - 1) && Is.Weapon < UE_ARRAY_COUNT(Ends);
 		const Vec Off = bFitted && Is.Made[2] == 1 ? Vec{0, -Ends[Is.Weapon] * Size, 0} : Vec{};
-		Put(Extra, bFitted ? Fittings[Is.Made[2] - 1].Get() : nullptr, Place{At.R, At * Off}, 1.f, 0);
+		Put(Extra, bFitted ? Fittings[Is.Made[2] - 1].Get() : nullptr, Place{At.R, At * Off}, 1.f, 0, FFStuffs::Of(FFStuffs::OfFittings, Is.Made[5]), 0);
 	}
 }
 
-void AFFPeople::Dress(FPerson& One, const FfBody& Is, const uint32 (*Wears)[3], bool bNear)
+void AFFPeople::Dress(FPerson& One, const FfBody& Is, const FFPerson::Fighting* Wears, bool bNear)
 {
 	const auto Put = [](USkeletalMeshComponent* Piece, USkeletalMesh* Mesh)
 	{
@@ -378,10 +412,18 @@ void AFFPeople::Dress(FPerson& One, const FfBody& Is, const uint32 (*Wears)[3], 
 		}
 		Piece->SetVisibility(Mesh != nullptr);
 	};
-	const auto Tier = [Wears, bNear](int32 Part) { return bNear && Wears && (*Wears)[Part] <= 3 ? (*Wears)[Part] : 0u; };
+	const auto Tier = [Wears, bNear](int32 Part) { return bNear && Wears && Wears->Armour[Part] <= 3 ? Wears->Armour[Part] : 0u; };
 	for (int32 Part = 0; Part < 3; ++Part)
 	{
-		Put(Worn[One.Body * 3 + Part], Tier(Part) ? Armour[(Tier(Part) - 1) * 3 + Part].Get() : nullptr);
+		USkeletalMeshComponent* Piece = Worn[One.Body * 3 + Part];
+		USkeletalMesh* Mesh = Tier(Part) ? Armour[(Tier(Part) - 1) * 3 + Part].Get() : nullptr;
+		Put(Piece, Mesh);
+		if (Mesh)
+		{
+			const bool bCloth = Tier(Part) == 1;
+			const uint32 Shell = Wears->Shell[Part];
+			Paint(Piece, Mesh, bCloth ? 0 : FFStuffs::Of(FFStuffs::OfShells, Shell), 0, bCloth ? FFStuffs::Of(FFStuffs::OfCloths, Shell) : 0);
+		}
 	}
 	USkeletalMeshComponent* Cloth = Sashes[One.Body];
 	USkeletalMesh* Sash = Tier(1) ? HipCloth.Get() : Kerchief.Get();
@@ -831,7 +873,7 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 				}
 				Tool->SetVisibility(Mesh != nullptr);
 				Extras[One.Body]->SetVisibility(false);
-				Paint(Tool, 0);
+				Paint(Tool, Tool->GetStaticMesh(), 0);
 			}
 		}
 		const Stand& Shows = One.Shown.Now;
@@ -862,18 +904,11 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 		{
 			Tool->SetRelativeTransform(FFPersonSpace::To(One.Fights >= 0 ? In->Moves.Wielded(Shows.Bones) : One.bInBoth ? In->Moves.HeldInBoth(Shows.Bones) : In->Moves.Held(Shows.Bones)));
 		}
-		const uint32 (*Wears)[3] = nullptr;
-		uint32 Tiers[3] = {};
-		if (Sword)
-		{
-			const FFPerson::Fighting Fight = FFPerson::Held(*Sword);
-			FMemory::Memcpy(Tiers, Fight.Armour, sizeof(Tiers));
-			Wears = &Tiers;
-		}
+		const FFPerson::Fighting Wears = Sword ? FFPerson::Held(*Sword) : FFPerson::Fighting();
 		// A guard wears nothing: no team's cloth, and its armour is its body.
 		if (!bGuard)
 		{
-			Dress(One, Is, Wears, Away < SimplerFrom[1]);
+			Dress(One, Is, Sword ? &Wears : nullptr, Away < SimplerFrom[1]);
 			if (Is.player >= Villagers && Is.player < 0x80000000u)
 			{
 				Sashes[One.Body]->SetVisibility(false); // of no team
