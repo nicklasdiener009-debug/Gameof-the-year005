@@ -4,7 +4,7 @@ use crate::walker::{fade, Around, Walker};
 use ff_api::{PlayerId, TeamId};
 use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::Building;
-use ff_combat::{Field, Fighter, Gear, Ghost, Input, Pairs, Rules};
+use ff_combat::{reached, Contact, Field, Fighter, Gear, Ghost, Input, Kind, Pairs, Rules, SWING, WIND};
 use ff_content::Content;
 use ff_protocol::{Blade, OwnFighter, Swing, SwordDoing, PARTS};
 use ff_terrain::Map;
@@ -48,6 +48,22 @@ pub struct Sword {
     /// Weapon, head, body and limbs, as `ff_combat` counts them.
     pub gear: [u8; 4],
 }
+
+/// A strike of or against the player that meets a body or a guard on this screen. The server's word on what comes of it
+/// follows a good moment later, so this is only for eyes, ears and hands.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Touch {
+    pub by: PlayerId,
+    pub who: PlayerId,
+    /// The part of the body. `None`: the guard.
+    pub part: Option<u8>,
+    pub at: Pos,
+}
+
+/// The same strike of somebody else can't land again within so many steps, and a strike takes longer.
+const TOUCH_STEPS: u64 = 30;
+/// Nobody reads them without the C interface.
+const MOST_TOUCHES: usize = 16;
 
 /// How the own body is: life and its parts in hundredths of what is whole.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -105,6 +121,11 @@ pub struct Fights {
     last: u64,
     /// The own gear, as the server last said. It is not in a fighter's bytes.
     gear: Gear,
+    touches: Vec<Touch>,
+    /// The own strike has met something already.
+    met: bool,
+    /// When the strikes of others met the own body or guard.
+    met_by: BTreeMap<PlayerId, u64>,
 }
 
 /// Turn, yaw, pitch, reach and lift.
@@ -215,23 +236,32 @@ impl Own {
         others: &BTreeMap<PlayerId, VecDeque<(u64, Blade)>>,
         (land, building): (&Map, &Building),
         swing: &Swing,
-    ) {
+    ) -> Vec<(PlayerId, Contact)> {
         let whole = Fighter::new(rules, 0);
         let me = self.field.stands(&self.now).0;
         // all of them, or their places in the list would change; who is far away is not in reach of anything
-        let ghosts: Vec<Ghost> = others
-            .values()
-            .filter_map(|places| {
+        let (names, ghosts): (Vec<PlayerId>, Vec<Ghost>) = others
+            .iter()
+            .filter_map(|(name, places)| {
                 let one = |step| ghost(places, step, &self.field, whole);
                 let (mut a, mut b) = (one(swing.seen)?, one(swing.seen.saturating_add(1))?);
                 let near = places.back().is_some_and(|(_, b)| b.pos.within(me, NEAR_MM));
                 (a.alive, b.alive) = (a.alive && near, b.alive && near);
-                Some((a, b))
+                Some((*name, (a, b)))
             })
-            .collect();
+            .unzip();
         self.before = self.now;
         let solids = Around { land, building, body: ff_players::body(me) };
-        self.field.foresee(&mut self.now, &mut self.pairs, rules, land, &solids, &ghosts, &Self::input(swing));
+        let input = Self::input(swing);
+        let met = self.field.foresee(&mut self.now, &mut self.pairs, rules, land, &solids, &ghosts, &input);
+        // the own fighter is the first of the list
+        let other = |c: &Contact| names.get(c.by.max(c.on).checked_sub(1)?).copied();
+        let mut met: Vec<_> = met.into_iter().filter_map(|c| Some((other(&c)?, c))).collect();
+        // where the server had both a hand's width apart from here, only its word tells that a strike has met
+        let ended = |(a, b): &&Ghost| a.phase == SWING && b.phase == SWING && a.spent == 0 && b.spent != 0;
+        let theirs = names.iter().zip(&ghosts).filter(|(_, g)| ended(g));
+        met.extend(theirs.filter_map(|(name, g)| Some((*name, reached(rules, &self.now, &g.1)?))));
+        met
     }
 
     fn drawn(&self, part: f64) -> ([f64; 3], [f64; 5], Blade) {
@@ -245,13 +275,24 @@ impl Own {
 impl Fights {
     pub fn new(content: &Content) -> Result<Self, String> {
         let rules = Field::rules(Rules::new(content)?);
-        Ok(Self { rules, own: None, others: BTreeMap::new(), last: 0, gear: Gear::default() })
+        Ok(Self {
+            rules,
+            own: None,
+            others: BTreeMap::new(),
+            last: 0,
+            gear: Gear::default(),
+            touches: vec![],
+            met: false,
+            met_by: BTreeMap::new(),
+        })
     }
 
     /// A new connection: everything will be said again.
     pub fn forget(&mut self) {
         (self.own, self.last, self.gear) = (None, 0, Gear::default());
         self.others.clear();
+        self.touches.clear();
+        self.met_by.clear();
     }
 
     /// The server's word on what the own player fights with and wears.
@@ -286,6 +327,11 @@ impl Fights {
     /// Is the own bow or staff being made ready, or held so?
     pub fn holds_ready(&self) -> bool {
         self.own().is_some_and(|f| self.rules.holds_ready(f))
+    }
+
+    /// For so many seconds more a strike comes much more quickly: after a parry, or a punch that landed.
+    pub fn quick_for(&self) -> f32 {
+        self.own().map_or(0.0, |f| f.quick as f32 / STEPS_PER_SECOND as f32)
     }
 
     /// For a bow or a staff in the own hand: after how many seconds of holding it can be let go, and from when on it
@@ -354,14 +400,43 @@ impl Fights {
         true
     }
 
-    /// Lets the own fighter go one step, and the body in `walker` with it.
-    pub fn step(&mut self, walker: &mut Walker, around: (&Map, &Building), swing: &Swing) {
+    /// Lets the own fighter go one step, and the body in `walker` with it. `me`: the player, if this step is a new one and
+    /// not one that is gone through again.
+    pub fn step(&mut self, walker: &mut Walker, around: (&Map, &Building), swing: &Swing, me: Option<PlayerId>) {
         let Some(own) = &mut self.own else { return };
         own.now.breath_more = i64::from(walker.knack.breath_pct) - 100;
         own.now.knock_more = i64::from(walker.knack.knock_pct) - 100;
-        own.step(&self.rules, &self.others, around, swing);
+        let met = own.step(&self.rules, &self.others, around, swing);
+        if let Some(me) = me {
+            self.met &= own.now.phase != WIND;
+            for (other, c) in met {
+                self.touch(me, other, &c, swing.seen);
+            }
+        }
         (walker.before, walker.pos) = self.stands().unwrap_or((walker.before, walker.pos));
         walker.motion = Default::default();
+    }
+
+    /// Keeps what a strike met, once for each strike.
+    fn touch(&mut self, me: PlayerId, other: PlayerId, c: &Contact, step: u64) {
+        let Some(own) = self.own.as_ref().filter(|_| matches!(c.kind, Kind::Hit | Kind::Block)) else { return };
+        let mine = c.by == 0;
+        let again = if mine {
+            std::mem::replace(&mut self.met, true)
+        } else {
+            self.met_by.insert(other, step).is_some_and(|at| at + TOUCH_STEPS > step)
+        };
+        if again || self.touches.len() >= MOST_TOUCHES {
+            return;
+        }
+        let part = (c.kind == Kind::Hit).then_some(c.part);
+        let (by, who) = if mine { (me, other) } else { (other, me) };
+        self.touches.push(Touch { by, who, part, at: own.field.place(c.pos) });
+    }
+
+    /// What strikes have met since this was last asked.
+    pub fn take_touches(&mut self) -> Vec<Touch> {
+        std::mem::take(&mut self.touches)
     }
 
     /// Where the own fighter stands, one step ago and now.

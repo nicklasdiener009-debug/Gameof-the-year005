@@ -67,16 +67,20 @@ function Invoke-Checked([string]$program, [string[]]$words) {
     if ($LASTEXITCODE) { throw "$program ended with $LASTEXITCODE" }
 }
 
-$disk = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($Folder))
-$free = [math]::Round($disk.AvailableFreeSpace / 1e9)
+# The folder in full, so that everything below knows its drive. The free space is only said: not finding it stops nothing.
+if (-not $Folder) { $Folder = "C:\FactoryFighter" }
+$Folder = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Folder)
+$free = $null
+try { $free = [math]::Round([IO.DriveInfo]::new([IO.Path]::GetPathRoot($Folder)).AvailableFreeSpace / 1e9) }
+catch { Write-Warning "Free space on the disk of '$Folder' unknown: $($_.Exception.Message)" }
 Say "This sets up the computer to build Factory fighter by itself."
 Write-Host "  Installs, where missing: Git, Python 3.13, Rust, Visual Studio 2022 Community, Epic's launcher."
 Write-Host "  Installing them means accepting the makers' terms of use."
-Write-Host "  Makes the folder $Folder, which never takes more than $LimitGB GB. $free GB are free now."
+Write-Host "  Makes the folder $Folder, which never takes more than $LimitGB GB. $(if ($null -ne $free) { "$free GB are free now." })"
 Write-Host "  Turns off sleep while plugged in. The screen may still turn off."
 Write-Host "  Touches no other files. To get rid of it: delete the folder, and uninstall the programs."
 $need = $LimitGB + 60
-if ($free -lt $need) { Write-Host "  $need GB should be free on that disk, and 80 more for Unreal and Visual Studio. Less may work with a smaller -LimitGB." -ForegroundColor Yellow }
+if ($null -ne $free -and $free -lt $need) { Write-Host "  $need GB should be free on that disk, and 80 more for Unreal and Visual Studio. Less may work with a smaller -LimitGB." -ForegroundColor Yellow }
 if ((Read-Host "Go on? (y/n)") -ne "y") { exit 1 }
 if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { throw "winget is missing: install 'App Installer' from the Microsoft Store, then start this again" }
 

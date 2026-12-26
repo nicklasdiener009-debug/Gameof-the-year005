@@ -1340,8 +1340,8 @@ fn both_read_where_the_trouble_begins() {
         (port("shaping_bench", Out, saw), port("shaping_bench", In, bench)),
     ];
     let belts = ends.map(|(from, to)| g.stage.build(0, PlayerCommand::PlaceLine { kind, from, to, via: vec![] }));
-    g.run(30);
     let why = |g: &mut Game, who| g.ask(who, json!({"ask": "machine", "entity": bench.0}))["why"].clone();
+    g.until("word that the saw holds up the bench", |g| (0..2).all(|who| why(g, who)["steps"] == 2));
 
     // The peg bench waits for planks, because the saw waits for wood that nobody puts in the chest.
     for who in 0..2 {
@@ -1351,7 +1351,7 @@ fn both_read_where_the_trouble_begins() {
     }
     // The friend switches the saw off: now that is where it begins, and the page counts what it holds up.
     g.stage.act(1, PlayerCommand::SetSwitch { entity: saw, on: false });
-    g.run(30);
+    g.until("saw switched off", |g| (0..2).all(|who| why(g, who)["state"] == "off"));
     for who in 0..2 {
         let w = why(&mut g, who);
         assert_eq!((&w["entity"], &w["state"], &w["beginning"]), (&json!(saw.0), &json!("off"), &json!("")), "{w}");

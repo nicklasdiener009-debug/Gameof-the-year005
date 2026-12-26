@@ -1,6 +1,6 @@
 use crate::join::Free;
 use crate::section::{Section, Setting, MOST_PIECES};
-use crate::{Choice, Ghost, Look, Proposal, Scene, Tool, What};
+use crate::{Choice, Ghost, Look, Moving, Proposal, Scene, Tool, What};
 use ff_api::{EntityId, Ground, PlayerCommand, Refusal};
 use ff_content::Content;
 use std::sync::Arc;
@@ -24,7 +24,8 @@ pub mod key {
     pub const PLACE: u32 = 1;
     pub const REMOVE: u32 = 1 << 1;
     /// With taking away: adds what is looked at to the things that go together. With a belt in hand:
-    /// the whole line is laid anew. With a sample in hand: the whole row is set like it. With
+    /// the whole line is laid anew, or the line that is being drawn comes to every pair of the row.
+    /// While something is moved: its lines don't follow. With a sample in hand: the whole row is set like it. With
     /// anything else in hand: no lines come along by themselves.
     pub const MANY: u32 = 1 << 2;
     /// Quarter turns, clockwise and back.
@@ -37,7 +38,8 @@ pub mod key {
     /// Keeps the ghost where it is, or lets it go.
     pub const LOCK: u32 = 1 << 7;
     /// Takes the same as what is looked at, set the same way; a click on others of its kind sets
-    /// them so, too. With taking away: only this kind goes.
+    /// them so, too. With taking away: only this kind goes. With `MANY` it picks the thing itself up
+    /// to set it down elsewhere, and while choosing what to copy, all that is chosen.
     pub const SAME: u32 = 1 << 8;
     /// With empty hands: opens what is looked at.
     pub const USE: u32 = 1 << 9;
@@ -99,6 +101,8 @@ pub enum Felt {
     OnlySame(bool),
     /// So many pieces are copied.
     Copied(usize),
+    /// So many pieces are picked up to be set down elsewhere.
+    PickedUp(usize),
     /// A step was taken back, or done again; `any` is false when there was none.
     Back {
         again: bool,
@@ -116,6 +120,8 @@ pub struct Shown {
     pub commands: Vec<PlayerCommand>,
     /// To be built as a whole. Never together with `commands`.
     pub section: Option<Arc<Section>>,
+    /// These go first, because the section is what they were.
+    pub moves: Option<Arc<Moving>>,
     /// How the machines of `commands` are set.
     pub set: Setting,
     pub felt: Vec<Felt>,
@@ -332,6 +338,22 @@ impl Grip {
             let copies = self.tool.choice() == Some(&Choice::Copy);
             self.choose((!copies).then_some(Choice::Copy));
         }
+        if pressed(key::SAME) {
+            let chosen = match (self.tool.choice(), proposal.map(|p| &p.ghost)) {
+                (Some(Choice::Remove), _) => vec![],
+                (Some(Choice::Copy), Some(Ghost::Mark { entities, .. })) => entities.clone(),
+                _ if fingers.held & key::MANY != 0 => sight.look.hit.and_then(|h| h.entity).into_iter().collect(),
+                _ => vec![],
+            };
+            if !chosen.is_empty() {
+                (self.row, self.locked) = (false, false);
+                out.felt.push(match self.tool.pick_up(sight.content, sight.scene, &chosen, sight.setting) {
+                    Some(n) => Felt::PickedUp(n),
+                    None => Felt::Refuses(Some(Refusal::NotPossibleHere {})),
+                });
+                return;
+            }
+        }
         let Some(entity) = sight.look.hit.and_then(|h| h.entity) else { return };
         if pressed(key::USE) && self.tool.choice().is_none() {
             out.felt.push(Felt::Uses(entity));
@@ -412,6 +434,11 @@ impl Grip {
         }
         out.felt.push(Felt::Strikes);
         self.locked = false;
+        out.moves = self.tool.moving().cloned();
+        if out.moves.is_some() {
+            // It stands only once.
+            self.choose(None);
+        }
         if matches!(proposal.ghost, Ghost::Block { .. } | Ghost::Section { .. }) {
             self.calm = CALM;
         }

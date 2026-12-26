@@ -118,6 +118,32 @@ fn a_floor_together(name: &str, line: Option<Profile>) {
     assert_eq!(together, before);
     hands.press(&mut s, key::REDO);
     s.until(60, "the floor again", |s| floors(s).len() == 12 && quiet(s, ada) && quiet(s, bob));
+
+    // All of it moves, partly onto where it stood, and back again. It costs nothing.
+    let shapes = |s: &Stage| {
+        let mut all: Vec<String> = floors(s).iter().map(|(_, shape)| format!("{shape:?}")).collect();
+        all.sort();
+        all
+    };
+    let (stood, had) = (shapes(&s), bag(&s, ada));
+    hands.press(&mut s, key::COPY);
+    hands.at = [-wide / 2.0, 5000.0 - wide / 2.0];
+    hands.frame(&mut s, 0);
+    hands.frame(&mut s, key::PLACE | key::MANY);
+    hands.at = [3.4 * wide, 5000.0 + 2.4 * wide];
+    hands.frame(&mut s, key::PLACE | key::MANY);
+    hands.frame(&mut s, key::MANY);
+    hands.press(&mut s, key::SAME);
+    hands.at = [0.5 * wide, 5000.0 + 1.5 * wide];
+    hands.frame(&mut s, 0);
+    hands.press(&mut s, key::PLACE);
+    s.until(90, "the floor elsewhere", |s| {
+        floors(s).len() == 12 && shapes(s) != stood && quiet(s, ada) && quiet(s, bob)
+    });
+    assert_eq!(bag(&s, ada), had);
+    hands.press(&mut s, key::UNDO);
+    s.until(90, "the floor where it stood", |s| shapes(s) == stood && quiet(s, ada) && quiet(s, bob));
+    assert_eq!(bag(&s, ada), had);
     assert_eq!([ada, bob].map(|p| s.players[p].client.differences()), [0, 0]);
 }
 
