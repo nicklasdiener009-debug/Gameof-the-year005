@@ -146,6 +146,7 @@ fn one(felt: &Felt) -> FfFelt {
         Felt::Fine(on) => (new.what, new.on) = (6, (*on).into()),
         Felt::OnlySame(on) => (new.what, new.on) = (7, (*on).into()),
         Felt::Copied(pieces) => (new.what, new.on) = (8, *pieces as u32),
+        Felt::PickedUp(pieces) => (new.what, new.on) = (11, *pieces as u32),
         Felt::Back { again, any } => (new.what, new.on) = (if *again { 10 } else { 9 }, (*any).into()),
     }
     new

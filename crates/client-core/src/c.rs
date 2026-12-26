@@ -10,7 +10,7 @@ use crate::grip::{eyes, FfEyes, FfFingers, FfHands, Hands};
 use crate::land::{FfLand, FfTile, Land, Tile};
 use crate::layout::c_structs;
 use crate::swords::Swords;
-pub use crate::swords::{FfBlow, FfFights, FfSword};
+pub use crate::swords::{FfBlow, FfFights, FfSpell, FfSword};
 use crate::texts::{text, Lists};
 use crate::{
     Choice, Client, Delivery, Ghost, Me, Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore, Note, Offer, Part,
@@ -703,6 +703,7 @@ impl Look {
             Ghost::Section { section, pos, turn } => {
                 (f.ghost, f.list, f.turn, f.pos) = (4, SECTION, (*turn).into(), pos.into());
                 new.pieces = Pieces::new(content, &section.parts, &section.runs);
+                new.marked = plan.goes.iter().map(|e| e.0).collect();
             }
         }
         f.ready = plan.ready.into();
@@ -1169,6 +1170,7 @@ impl FfClient {
         self.gone.clear();
         self.doors.clear();
         self.swords.clear();
+        self.swords.touch(self.client.take_touches());
         self.notes.clear();
         self.events.clear();
         self.texts.clear();
