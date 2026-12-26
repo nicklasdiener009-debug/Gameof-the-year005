@@ -12,7 +12,8 @@ use crate::village;
 use ff_api::{Barter, BuildKind, EntityId, Filter, PlayerCommand, PlayerId, Refusal, RouteStop, SiteId, Stack};
 use ff_client_core::carts::{yard_kind, YARDS};
 use ff_client_core::{
-    BuiltKind, Client, MachineState, MachineView, MarkSeen, Parting as End, Said, Shape, State, BUILT_SQUARE_M, STRENGTHS,
+    BuiltKind, Client, MachineState, MachineView, MarkSeen, Parting as End, Said, Shape, State, BUILT_SQUARE_M,
+    STRENGTHS,
 };
 use ff_content::{
     Condition, Content, Form, ItemId, Machine, MachineId, MachineKind, SlotPart, Source, StructureId, TransportKind,
