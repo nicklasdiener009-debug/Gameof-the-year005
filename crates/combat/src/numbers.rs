@@ -663,6 +663,7 @@ pub struct Rules {
     class_from: [i64; 2],
     /// No parts make a weapon do more harm than this, in percent.
     harm_most_pct: i64,
+    crush_most_pct: i64,
     /// Only bare hands are free: every other weapon has to be made.
     pub weapons_are_made: bool,
     pub limits: Limits,
@@ -746,6 +747,7 @@ impl Rules {
                 number(content, "class_heavy_from").unwrap_or(NEVER),
             ],
             harm_most_pct: number(content, "harm_most_pct").unwrap_or(112),
+            crush_most_pct: number(content, "crush_most_pct").unwrap_or(1000),
             weapons_are_made: number(content, "weapons_are_made").unwrap_or(0) != 0,
             limits: Limits::read(content)?,
             arms: Arms::read(content)?,
@@ -910,8 +912,9 @@ impl Rules {
         w.step_pct = w.step_pct * m.grip.step_pct * m.class.step_pct / 10_000;
         w.pace_pct = m.pace(w.pace_pct);
         w.cost_pct = m.cost(w.cost_pct);
-        w.crush_pct =
-            m.of(w.crush_pct, |s| s.crush_pct, [m.head.crush_pct, m.fit(m.fitting.crush_pct), m.class.crush_pct]);
+        w.crush_pct = m
+            .of(w.crush_pct, |s| s.crush_pct, [m.head.crush_pct, m.fit(m.fitting.crush_pct), m.class.crush_pct])
+            .min(self.crush_most_pct);
         w.cover_pct = m.of(w.cover_pct, |s| s.cover_pct, [m.fit(m.fitting.cover_pct), 100, 100]);
         w.beat_steps += (m.fitting.beat_steps * m.strength + 50) / 100;
         w.shake_steps += (m.fitting.shake_steps * m.strength + 50) / 100;

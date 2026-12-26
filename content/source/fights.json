@@ -680,6 +680,7 @@
   {"id": "fight_class_light_below", "value": 76, "unit": "percent", "min": 0, "max": 300, "note": "A weapon with a steel head and a plain oak handle weighs 85."},
   {"id": "fight_class_heavy_from", "value": 104, "unit": "percent", "min": 0, "max": 1000},
   {"id": "fight_harm_most_pct", "value": 112, "unit": "percent", "min": 100, "max": 112, "note": "No parts make a weapon do more harm than this, or fights are over too soon."},
+  {"id": "fight_crush_most_pct", "value": 360, "unit": "percent", "min": 200, "max": 1000, "note": "No parts make a weapon take more breath from a guard than this, or one blow is enough for any guard."},
   {"id": "fight_tier_1_wear_pct", "value": 85, "unit": "percent", "min": 20, "max": 300, "note": "How long a piece lasts for how good its materials are."},
   {"id": "fight_tier_2_wear_pct", "value": 95, "unit": "percent", "min": 20, "max": 300},
   {"id": "fight_tier_3_wear_pct", "value": 100, "unit": "percent", "min": 20, "max": 300},

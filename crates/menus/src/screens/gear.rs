@@ -690,8 +690,9 @@ fn told(
         }
     }
     for words in holds.into_iter().flatten() {
-        let line = cut_top(&mut room, 21.0);
-        kit.write_in(&p, line.min, line.width(), &words, SMALL, SOFT, Weight::Medium);
+        let words = p.layout(words, Weight::Medium.font(SMALL), SOFT, room.width());
+        let line = cut_top(&mut room, words.size().y);
+        p.galley(line.min, words, SOFT);
     }
     let line = cut_top(&mut room, words.size().y + 8.0);
     p.galley(line.min, words, TEXT);

@@ -259,7 +259,8 @@ fn two_fight_with_what_they_have_made() {
         assert_eq!(piece.left, if work[0] == 0 { plain } else { plain * 14 / 10 });
     }
     a.raw.command(5, PlayerCommand::Draw {});
-    b.raw.command(7, PlayerCommand::Draw {}); // her axe is of two goods more
+    // her axe is of two goods more
+    b.raw.command(7, PlayerCommand::Draw {});
     // each strikes in turn until both have been hit
     let mut struck = [false; 2];
     for n in 0..60 * 60 {

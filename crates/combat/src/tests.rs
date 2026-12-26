@@ -2567,7 +2567,8 @@ fn every_material_makes_a_difference() {
         let mut r = Reader::new(&out);
         assert_eq!(Gear::from_code(GearCode::get(&mut r).unwrap()), Some(gear));
     };
-    let lists: [(usize, fn(u8) -> Parts); 6] = [
+    type Of = fn(u8) -> Parts;
+    let lists: [(usize, Of); 6] = [
         (HEADS.len(), |head| Parts { head, ..Parts::default() }),
         (GRIPS.len(), |grip| Parts { grip, ..Parts::default() }),
         (HAFTS.len(), |haft| Parts { haft, ..Parts::default() }),
