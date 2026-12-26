@@ -32,7 +32,7 @@ def salt():
 
 
 def bread():
-    crust, cut = tint("6e3c16"), tint("d9b478")
+    crust, cut = tint("a8682e"), tint("ecd2a0")
     for x, y, z, turn in ((-.10, .05, 0, .3), (.09, -.03, 0, -.2), (0, .02, .11, .9)):
         with placed((x, y, z), turned(0, 0, turn)):
             lathe(crust, [(0, 0), (.09, .01), (.115, .045), (.09, .095), (0, .125)], sides=32)
@@ -272,6 +272,37 @@ def snare_lure():
     lathe(tint("e09a14"), [(0, 0), (.05, .004), (.03, .02), (0, .024)], (.13, -.10, 0), sides=16)
 
 
+def folded_cloth(colour):
+    """A length of cloth laid in folds and tied with a cord."""
+    path, thick = [], .034
+    for k in range(6):
+        ends = (-.15, .15) if k % 2 == 0 else (.15, -.15)
+        z = .02 + thick * k
+        path += [(ends[0] + (ends[1] - ends[0]) * i / 8, 0, z + .004 * math.sin(i * 1.3 + k)) for i in range(9)]
+        if k < 5:
+            path += [(ends[1] + math.copysign(.017 * math.sin(a), ends[1]), 0, z + thick / 2 - thick / 2 * math.cos(a)) for a in (pi / 4, pi / 2, 3 * pi / 4)]
+    sweep(colour, path, rect(.30, .024), edge=.006)
+    top = path[-1][2] + .016
+    for x in (-.07, .07):
+        sweep("rope", [(x, -.157, .012), (x, -.160, top - .02), (x, -.14, top), (x, .14, top), (x, .160, top - .02), (x, .157, .012)], .006)
+    lathe("rope", [(0, -.014), (.014, 0), (0, .014)], (.07, 0, top + .008), sides=12)
+
+
+def grappling_hook():
+    """Three forged claws on a ring, on the coil of its rope."""
+    for k in range(5):
+        r = .165 - .004 * (k % 2)
+        sweep("rope", [(r * math.cos(a), r * math.sin(a), .016 + .024 * k + .012 * a / pi) for a in (i * pi / 20 for i in range(41))], .013)
+    with placed((0, 0, .16), turned(1.25, 0, .5)):
+        rod("iron_forged", (0, 0, -.13), (0, 0, .13), .014, 20)
+        lathe("bronze", [(0, -.03), (.024, -.02), (.028, 0), (.024, .02), (0, .03)], (0, 0, -.10), sides=20)
+        sweep("iron_forged", [(.028 * math.cos(a), 0, .155 + .028 * math.sin(a)) for a in (i * pi / 12 for i in range(24))], .007, closed=True)
+        for k in range(3):
+            c, d = math.cos(k * 2 * pi / 3), math.sin(k * 2 * pi / 3)
+            sweep("iron_forged", [(c * u, d * u, z) for u, z in ((.008, -.09), (.045, -.135), (.095, -.13), (.125, -.085), (.130, -.03))], .010)
+            lathe("steel", [(0, 0), (.0125, 0), (0, .04)], (c * .130, d * .130, -.032), sides=12)
+
+
 def plain(build, *more):
     return partial(build, *more), 0, False
 
@@ -279,5 +310,5 @@ def plain(build, *more):
 GOODS = {"washed_iron_ore": plain(ore, "6e3020", 3), "washed_copper_ore": plain(ore, "2c6a58", 4), "ore_mud": plain(mud), "casting_salt": plain(salt),
          "barley_bread": plain(bread), "barley_pottage": plain(bowl), "small_beer": plain(tankard, "c98a2c", .22), "strong_ale": plain(tankard, "5a2c12", .28),
          "raw_meat": plain(ham, "701a20", "e8c9b4", False), "smoked_meat": plain(ham, "42180e", "a8643a", True), "speed_spring": plain(spring),
-         "seed_tray": plain(seed_tray), "compost": plain(compost), "pea": plain(pea), "squash": plain(squash), "turnip": plain(turnip), "egg": plain(egg), "honey": plain(honey), "trout": plain(trout), "curd": plain(curd), "whey": plain(whey), "whey_cup": plain(whey_cup), "trail_tea": plain(trail_tea), "marsh_pie": plain(marsh_pie), "field_bowl": plain(field_bowl), "game_pasties": plain(game_pasties), "snare_lure": plain(snare_lure),
+         "seed_tray": plain(seed_tray), "compost": plain(compost), "pea": plain(pea), "squash": plain(squash), "turnip": plain(turnip), "egg": plain(egg), "honey": plain(honey), "trout": plain(trout), "curd": plain(curd), "whey": plain(whey), "whey_cup": plain(whey_cup), "trail_tea": plain(trail_tea), "marsh_pie": plain(marsh_pie), "field_bowl": plain(field_bowl), "game_pasties": plain(game_pasties), "snare_lure": plain(snare_lure), "grappling_hook": plain(grappling_hook), "linen_cloth": plain(folded_cloth, "linen"),
          "milk": plain(jug, "f8f4e8"), "road_hamper": plain(hamper, "c8b896", "bread"), "ward_hamper": plain(hamper, "e8e4da", "herbs")}

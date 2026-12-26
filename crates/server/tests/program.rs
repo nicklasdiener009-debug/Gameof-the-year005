@@ -71,6 +71,9 @@ fn run_then_check_hash_and_replay() {
     for wrong in [&["run"][..], &["dance"], &["run", "--world"], &["run", "--world", w, "--speed", "9"], &["hash"]] {
         assert_eq!(code(wrong), 2, "{wrong:?}");
     }
+    for place in ["", "here", "a.example:0", "a.example:7000, b.example:7000", "a.example:7000#x:1"] {
+        assert_eq!(code(&["run", "--world", w, "--ticks", "1", "--found-at", place]), 2, "{place:?}");
+    }
 }
 
 /// Neither tokens nor the server's key may get into anything that could be shown around.

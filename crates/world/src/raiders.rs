@@ -7,7 +7,7 @@ use crate::World;
 use ff_api::{Audience, Box3, BuildKind, EntityId, Event, PlayerId, RaidSide, Refusal, SiteChange, Stack, TeamId};
 use ff_base::{wire_struct, Pos, STEPS_PER_TICK, TICKS_PER_SECOND};
 use ff_building::Shape;
-use ff_content::{Amounts, Content, Form, ItemId};
+use ff_content::{Amounts, Content, Form, ItemId, StructureId};
 use ff_factory::Factory;
 use ff_players::{body, Bag, Player};
 use ff_raids::{KeyPart, RaidId, Side, Tool, WallNow};
@@ -475,6 +475,16 @@ impl World {
         self.not_behind_a_wall(who, &spots, EntityId::default())
     }
 
+    /// What a wall can take just now, with the defenders beside it.
+    pub(crate) fn wall_state(&self, wall: EntityId, owner: TeamId, id: StructureId) -> Option<WallNow> {
+        let near = |pos| self.building.distance(&self.content, wall, pos).is_some_and(|far| far <= GUARD_MM);
+        let by = self.players.all().filter(|(_, p)| p.here && p.team == owner && near(p.pos));
+        let by: Vec<PlayerId> = by.map(|(id, _)| id).collect();
+        let health = self.content.structure(id)?.health.saturating_mul(self.wall_pct(&by)) / 100;
+        let (health, fed) = self.wall_now(wall, health);
+        Some(WallNow { health, fed, guards: by.len().min(255) as u8 })
+    }
+
     /// One blow against a wall, floor, door or gate of the raided team.
     pub(crate) fn strike_wall(&mut self, who: Who, wall: EntityId) -> Result<(), Refusal> {
         let built = self.building.get(wall).ok_or(Refusal::NoSuchThing {})?;
@@ -486,14 +496,7 @@ impl World {
         if self.building.is_broken(wall) {
             return Err(Refusal::NotPossibleHere {});
         }
-        let near = |pos| self.building.distance(&self.content, wall, pos).is_some_and(|far| far <= GUARD_MM);
-        let by = self.players.all().filter(|(_, p)| p.here && p.team == owner && near(p.pos));
-        let by: Vec<PlayerId> = by.map(|(id, _)| id).collect();
-        let guards = by.len();
-        let health = self.content.structure(id).ok_or(Refusal::NoSuchThing {})?.health;
-        let health = health.saturating_mul(self.wall_pct(&by)) / 100;
-        let (health, fed) = self.wall_now(wall, health);
-        let state = WallNow { health, fed, guards: guards.min(255) as u8 };
+        let state = self.wall_state(wall, owner, id).ok_or(Refusal::NoSuchThing {})?;
         let now = self.tick();
         let hours = &mut self.hours;
         let blow = hours.raids.strike_wall(&hours.rules, now, who.id, wall, owner, state)?;
@@ -697,9 +700,6 @@ impl World {
     }
 }
 
-/// A false heart has no fittings, so pulling at one takes the usual time.
-const PULL_PCT: u16 = 100;
-
 /// Key parts.
 impl World {
     pub(crate) fn steal(&mut self, who: Who, machine: EntityId) -> Result<(), Refusal> {
@@ -709,9 +709,11 @@ impl World {
             return Err(Refusal::Busy {}); // nobody rides off with a part
         }
         if let Some(heart) = self.placed(machine).filter(|p| p.on.tool == Tool::FalseHeart {}) {
+            // The raider sees how long it takes, so the fittings count here as at a real part.
+            let (pull_pct, _) = self.factory.guard(&self.content, machine);
             let now = self.tick();
             let hours = &mut self.hours;
-            return hours.raids.steal_false(&hours.rules, now, who.id, heart.on, PULL_PCT);
+            return hours.raids.steal_false(&hours.rules, now, who.id, heart.on, pull_pct);
         }
         let part = part_in(&self.content, &self.factory, machine);
         let (pull_pct, bell) = self.factory.guard(&self.content, machine);

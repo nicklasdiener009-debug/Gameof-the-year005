@@ -27,6 +27,10 @@ struct FFFLandLook
 	/// What of its region it takes its colour from: 0 nothing, 1 leaves, 2 needles, 3 rock.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
 	int32 Follows = 0;
+
+	/// Up to so many metres it moves in the wind.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
+	float Sway = 0.f;
 };
 
 /// The shapes of one plant of FFGrowth.h.
@@ -40,6 +44,14 @@ struct FFFGrowthLook
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
 	bool Shadow = true;
+
+	/// Up to so many metres it moves in the wind.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
+	float Sway = 0.f;
+
+	/// An animal in the air: without its movement it would lie on the ground.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "World")
+	bool Flies = false;
 };
 
 /// Everything the land is drawn with. Made by Make/brook.py, never by hand.

@@ -1,4 +1,12 @@
 {
+	"planner.book": "Recipe book",
+	"book.search": "Search a thing",
+	"book.made": "Made by",
+	"book.used": "Used in",
+	"book.raw": "Nothing makes it: it comes from the land.",
+	"book.unused": "No recipe takes it.",
+	"book.hand": "By hand",
+	"book.locked": "Not unlocked yet",
 	"planner.title": "Factory planner",
 	"planner.new": "Plan a new line",
 	"planner.check": "Check a line we have",

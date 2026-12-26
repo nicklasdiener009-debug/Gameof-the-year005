@@ -127,6 +127,7 @@ private:
 	void FillFar(uint64 Key, FFFFarView& View);
 	UInstancedStaticMeshComponent* NewCopies(UStaticMesh* Mesh, const FVector& At, int32 Numbers);
 	UStaticMesh* MeshOf(uint32 Kind, uint32 Model) const;
+	bool IsHorse(uint32 Model) const;
 
 	UPROPERTY()
 	TObjectPtr<UFFFactoryModels> Models;
