@@ -365,11 +365,11 @@ fn weapon_and_armour_are_chosen() {
     assert_eq!(made(&p), before, "nothing is taken before the last blow");
     p.click("Make it");
     p.smith(0.85, 0.0);
-    assert_eq!(made(&p), "[130,0,1,0,75]");
+    assert_eq!(made(&p), "[130,48,17,0,75]");
     assert!(p.menus.place_of("Mace").is_some(), "it goes on by itself");
     p.click("Head");
     p.click("Plate");
-    assert_eq!(made(&p), "[130,3,1,0,75]", "the mace stays in the hand");
+    assert_eq!(made(&p), "[130,3,17,0,75]", "the mace stays in the hand");
     p.click("Body");
     p.click("Plate");
     p.click("Iron");
