@@ -720,7 +720,9 @@ impl Server {
                 let step = place.game.step();
                 self.send(id, &ServerMessage::Pong { id: ping, step });
             }
-            ClientMessage::Ready { yes, map } => guest.ready = yes.then_some(map),
+            ClientMessage::Ready { yes, map, wants } => {
+                (guest.ready, guest.wants) = (yes.then_some(map), wants);
+            }
             ClientMessage::Bye {} => {
                 self.leave(id)?;
                 self.held.remove(&id);

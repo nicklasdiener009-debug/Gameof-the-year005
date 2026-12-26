@@ -107,7 +107,7 @@ void AFFPeople::DrawArms(const UFFLinkSubsystem& Link, const FfFrame& Frame, flo
 	{
 		ArmsTool->SetStaticMesh(Mesh);
 	}
-	Paint(ArmsTool, 0);
+	Paint(ArmsTool, ArmsTool->GetStaticMesh(), 0);
 	ArmsExtra->SetVisibility(false);
 	ArmsTool->SetRelativeTransform(FFPersonSpace::To(bInBoth ? In->Moves.HeldInBoth(In->ArmsPose->Now) : In->ArmsPose->Tool()));
 	ArmsTool->SetVisibility(Mesh != nullptr);

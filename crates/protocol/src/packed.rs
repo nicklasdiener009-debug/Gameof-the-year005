@@ -2,7 +2,7 @@
 //! and leaves out what is zero or the same as there. Nothing is lost by it, and each message stands for itself.
 
 use crate::{Blade, Body, Moving, SwordDoing};
-use ff_api::{PlayerId, TeamId};
+use ff_api::{GearCode, PlayerId, TeamId};
 use ff_base::{Bad, Pos, Reader, Wire};
 
 /// Player numbers from here on are not players (guards). The bit is told apart, so the number stays short.
@@ -208,7 +208,7 @@ impl After for Blade {
             doing: SwordDoing::Nothing {},
             since: 0,
             side: 0,
-            gear: [0; 4],
+            gear: GearCode::default(),
         }
     }
     fn put_after(&self, before: &Self, out: &mut Vec<u8>) {
@@ -244,7 +244,7 @@ impl After for Blade {
         self.since.put(out);
         self.side.put(out);
         if !worn {
-            self.gear.iter().for_each(|g| g.put(out));
+            self.gear.put(out);
         }
     }
     fn get_after(before: &Self, r: &mut Reader) -> Result<Self, Bad> {
@@ -266,7 +266,7 @@ impl After for Blade {
         let gear = if flags & 32 != 0 {
             before.gear
         } else {
-            let gear = [u8::get(r)?, u8::get(r)?, u8::get(r)?, u8::get(r)?];
+            let gear = GearCode::get(r)?;
             if gear == before.gear {
                 return Err(Bad::Value);
             }

@@ -562,6 +562,7 @@ impl Content {
                 color: 0,
                 stage: stage(&mut e)?,
                 raw: e.or("raw")?,
+                felled: e.or("felled")?,
                 value: e.or("value")?,
             };
             if (item.form == Form::Solid) != (item.stack > 0) {

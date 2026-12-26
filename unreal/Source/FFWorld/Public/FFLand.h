@@ -79,6 +79,8 @@ private:
 	bool Plant(const FVector& Eyes, double Within);
 	/// Keeps in mind where something is built: nothing grows through a floor.
 	void OnFrame(const FfFrame& Frame);
+	/// Lays water into the halls of an expedition that flood now, as high as it stands there.
+	void ShowFloods();
 	/// Takes down all land, to be laid anew.
 	void Clear();
 	/// Takes away the plants that stand where something was just built, or lets them grow again.
@@ -102,6 +104,8 @@ private:
 	uint32 Stood = 0;
 	double Corner = 0.0;
 	TMap<FIntPoint, FTile> Drawn;
+	/// The water in the halls that flood, in the order of ff_floods.
+	TArray<TWeakObjectPtr<UStaticMeshComponent>> Floods;
 	TMap<FIntPoint, FRaw> Known;
 	/// Whole tiles near by, for what grows there.
 	TMap<FIntPoint, TSharedPtr<FWhole>> Near;

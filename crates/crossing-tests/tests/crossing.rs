@@ -180,7 +180,7 @@ fn an_extraction_and_a_death() {
             walk(host, a, x * 1000, z * 1000);
         }
     }
-    let (entity, _, loot) = host.chests(a, u64::MAX).min_by_key(|(_, spot, _)| spot.pos.distance(at(host, a))).unwrap();
+    let (entity, _, loot) = host.chests(a, u64::MAX).min_by_key(|(_, pos, _)| pos.distance(at(host, a))).unwrap();
     let take = P::Take { entity, item: loot.item, amount: loot.amount };
     act(host, a, take.clone());
     reload(host);
