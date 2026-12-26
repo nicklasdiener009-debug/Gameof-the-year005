@@ -250,7 +250,12 @@ impl Drawing {
                 turn: heading(v.heading),
                 speed: v.speed as f32 / 1000.0,
                 down: v.down,
-                load: load(content, v.kind, v.luggage.as_ref().map(|l| l.iter().map(|s| (s.item, s.amount)))),
+                load: load(
+                    content,
+                    v.kind,
+                    v.traits.load,
+                    v.luggage.as_ref().map(|l| l.iter().map(|s| (s.item, s.amount))),
+                ),
                 beside: Some(me).filter(|&me| (me - at).length() < LOADS_WITHIN),
             });
         }
@@ -282,7 +287,7 @@ impl Drawing {
                 turn: heading(c.heading),
                 speed: (c.speed / 1000.0) as f32,
                 down: false,
-                load: load(content, c.kind, c.trip.as_ref().map(|t| t.luggage.iter().copied())),
+                load: load(content, c.kind, 100, c.trip.as_ref().map(|t| t.luggage.iter().copied())),
                 beside: yard,
             });
         }
@@ -793,10 +798,16 @@ fn is_shaft(content: &Content, kind: TransportId) -> bool {
 
 /// Metres per second.
 /// What lies on a horse or cart, as shares of its room. What isn't ours to know is hidden.
-fn load(content: &Content, kind: TransportId, goods: Option<impl Iterator<Item = (ItemId, u32)>>) -> Load {
+/// `room_pct`: what a horse was bred to carry, in percent of a bought one.
+fn load(
+    content: &Content,
+    kind: TransportId,
+    room_pct: u8,
+    goods: Option<impl Iterator<Item = (ItemId, u32)>>,
+) -> Load {
     const FULL: u32 = 1000;
     let Some(goods) = goods else { return Load::Hidden };
-    let slots = content.transport(kind).map_or(1, |t| u64::from(t.slots)).max(1);
+    let slots = content.transport(kind).map_or(1, |t| u64::from(t.slots) * u64::from(room_pct) / 100).max(1);
     let share = |(item, amount): (ItemId, u32)| {
         let room = slots * content.item(item).map_or(1, |i| u64::from(i.stack)).max(1);
         (u32::from(item.0), (u64::from(amount) * u64::from(FULL)).div_ceil(room) as u32)
