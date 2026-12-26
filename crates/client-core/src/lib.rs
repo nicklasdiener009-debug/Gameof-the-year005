@@ -30,6 +30,7 @@ mod speed;
 mod swords;
 mod texts;
 mod times;
+pub mod tunnel;
 mod view;
 mod voices;
 mod walker;

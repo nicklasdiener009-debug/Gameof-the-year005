@@ -1,10 +1,12 @@
 #include "FFLinkSubsystem.h"
 
+#include "FFSteam.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
+#include "Misc/ConfigCacheIni.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
@@ -56,6 +58,18 @@ void UFFLinkSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		UE_LOG(LogFFLink, Error, TEXT("%s"), *Wrong);
 	}
 	In = FFFWayIn::FromCommandLine();
+	if (Lib.IsLoaded())
+	{
+		// Not in a run without a person: friends would see a game that nobody plays.
+		int32 AppId = 0;
+		GConfig->GetInt(TEXT("FFSteam"), TEXT("AppId"), AppId, GGameIni);
+		if (FApp::IsUnattended() && !FParse::Param(FCommandLine::Get(), TEXT("FFSteam")))
+		{
+			AppId = 0;
+		}
+		Steam = MakeShared<FFFSteam>();
+		Steam->Start(Lib, uint32(FMath::Max(AppId, 0)));
+	}
 }
 
 void UFFLinkSubsystem::Begin()
@@ -187,6 +201,7 @@ void UFFLinkSubsystem::Close()
 
 void UFFLinkSubsystem::Deinitialize()
 {
+	Steam.Reset();
 	Close();
 	if (Start)
 	{
@@ -218,6 +233,7 @@ void UFFLinkSubsystem::Advance(double Seconds)
 		return;
 	}
 	const uint64 Microseconds = uint64(FMath::Clamp(Seconds, 0.0, 1.0) * 1e6);
+	Friends(Seconds);
 	if (Start && !Entering)
 	{
 		if (FfClient* Given = Lib.start_update(Start, Microseconds))
@@ -249,6 +265,41 @@ void UFFLinkSubsystem::Advance(double Seconds)
 	}
 	LookUp();
 	OnFrame.Broadcast(*Now);
+}
+
+void UFFLinkSubsystem::Friends(double Seconds)
+{
+	if (!Steam)
+	{
+		return;
+	}
+	Steam->Advance();
+	if (const FString Line = Steam->Accepted(); !Line.IsEmpty())
+	{
+		Invited = Line;
+		// Out of the world we are in first; the menu's level takes the invitation.
+		if (bFromMenu)
+		{
+			Enter(FFFWayIn::Menu());
+			return;
+		}
+	}
+	if (!Invited.IsEmpty() && Start && !bFromMenu && !Entering)
+	{
+		if (Lib.start_join(Start, TCHAR_TO_UTF8(*Invited)) != FF_OK)
+		{
+			UE_LOG(LogFFLink, Warning, TEXT("The invitation from Steam can't be read."));
+		}
+		Invited.Empty();
+	}
+	SteamTold += Seconds;
+	if (SteamTold >= 1.0)
+	{
+		SteamTold = 0.0;
+		ANSICHAR Line[1024] = {};
+		const bool bHas = bFromMenu && Running && Lib.invite_line(Running, Line, sizeof(Line)) == 1;
+		Steam->Tell(bHas ? FString(UTF8_TO_TCHAR(Line)) : FString());
+	}
 }
 
 bool UFFLinkSubsystem::LookUp()
