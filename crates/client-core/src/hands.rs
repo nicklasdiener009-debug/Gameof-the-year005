@@ -736,7 +736,9 @@ fn vehicle_at(view: &View, eye: [f64; 3], direction: [f64; 3]) -> Option<EntityI
 /// A cart on its round that is looked at, within reach: one of our own, or of the others.
 fn cart_at(view: &View, eye: [f64; 3], direction: [f64; 3], own: bool) -> Option<EntityId> {
     let all = view.carts.iter().filter(|c| (c.team == view.team) == own);
-    looked_at(all.map(|c| (c.entity, Pos::new(c.feet[0] as i32, c.feet[1] as i32, c.feet[2] as i32))), eye, direction)
+    // Where it is seen, a little behind its news, or where the news has it.
+    let places = all.flat_map(|c| [view.cart_drawn(c).0, c.feet].map(|f| (c.entity, f)));
+    looked_at(places.map(|(e, f)| (e, Pos::new(f[0] as i32, f[1] as i32, f[2] as i32))), eye, direction)
 }
 
 fn looked_at(all: impl Iterator<Item = (EntityId, Pos)>, eye: [f64; 3], direction: [f64; 3]) -> Option<EntityId> {

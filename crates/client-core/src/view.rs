@@ -478,7 +478,7 @@ impl View {
         Some(on_deck(feet, heading, ride.seat?.into()))
     }
 
-    fn cart_drawn(&self, cart: &Cart) -> ([f64; 3], u16) {
+    pub(crate) fn cart_drawn(&self, cart: &Cart) -> ([f64; 3], u16) {
         self.drawn_carts.get(&cart.entity).map_or((cart.feet, cart.heading), |d| (d.feet, d.heading))
     }
 
