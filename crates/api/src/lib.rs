@@ -233,7 +233,7 @@ mod tests {
             ),
             (PlayerCommand::RobCart { cart: EntityId(7) }, &[51, 7]),
             (PlayerCommand::RobStore { store: EntityId(7) }, &[61, 7]),
-            (PlayerCommand::SetLook { look: crate::Look { skin: 1, bare: 1, dye: 3 } }, &[58, 1, 1, 3]),
+            (PlayerCommand::SetLook { look: crate::Look::of([1, 1, 3, 0, 0, 0, 0, 0]).unwrap() }, &[58, 1, 1, 3]),
             (PlayerCommand::CallHorse {}, &[77]),
             (
                 PlayerCommand::Creep { right: Axis::new(-1), forward: Axis::new(127), turn: 300 },
@@ -571,6 +571,26 @@ mod tests {
             assert_eq!(event.to_bytes(), bytes, "{event:?}");
             assert_eq!(Event::from_bytes(bytes), Ok(event));
         }
+    }
+
+    #[test]
+    fn a_look_holds_every_choice() {
+        use crate::Look;
+        for (place, many) in Look::CHOICES.into_iter().enumerate() {
+            for n in 0..many {
+                let mut choices = Look::CHOICES.map(|of| of - 1);
+                choices[place] = n;
+                let look = Look::of(choices).unwrap();
+                assert_eq!((look.choices(), Look::from_packed(look.packed())), (choices, Some(look)));
+            }
+            let mut wrong = [0; 8];
+            wrong[place] = many;
+            assert_eq!(Look::of(wrong), None);
+        }
+        // The same number is in unreal/Source/FFPeople/Private/FFLook.h.
+        assert_eq!(Look::of([4, 1, 2, 3, 2, 4, 1, 3]).unwrap().packed(), 2_243_868);
+        // What was chosen before there were faces stays the same.
+        assert_eq!(Look::from_bytes([2, 1, 5]).unwrap().choices(), [2, 1, 5, 0, 0, 0, 0, 0]);
     }
 
     #[test]

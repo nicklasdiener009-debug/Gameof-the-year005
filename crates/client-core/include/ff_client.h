@@ -234,7 +234,7 @@ typedef struct FfMe {
     uint32_t at;
     int32_t in_hand;
     int32_t worn[7];
-    uint32_t look;        /* as chosen: skin | without the cap << 8 | clothes dye << 16; 0: never chose */
+    uint32_t look;        /* as chosen, several choices in it: PLACES in crates/api/src/command.rs; 0: never chose */
 } FfMe;
 
 /* Somebody else. */
@@ -251,7 +251,7 @@ typedef struct FfBody {
                            * taken away has been in FfFrame.gone already */
     int32_t in_hand;      /* an item, or -1 */
     int32_t worn[7];      /* items, or -1: head, chest, stomach, left arm, right arm, left leg, right leg */
-    uint32_t look;        /* as chosen: skin | without the cap << 8 | clothes dye << 16; 0: never chose */
+    uint32_t look;        /* as chosen, several choices in it: PLACES in crates/api/src/command.rs; 0: never chose */
 } FfBody;
 
 /* A deer, boar or hare in the wild. An arrow hunts it. */

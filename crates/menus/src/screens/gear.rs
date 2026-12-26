@@ -51,7 +51,7 @@ pub struct Gear {
     missing: std::cell::RefCell<Vec<(u64, u32)>>,
     /// The same for the weapon in the hand.
     in_hand: Value,
-    look: [u8; 3],
+    look: [u8; 8],
     /// What there is of every good that gear is put on from, as the core answered.
     armory: Vec<Value>,
     /// The balance numbers of fights.
