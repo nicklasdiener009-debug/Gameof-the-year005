@@ -339,10 +339,12 @@ pub fn plies_of(worn: u16) -> u32 {
 }
 /// What made weapons are put together from, as `Parts` counts them, by their names in the balance data. The first of each
 /// is what the factory uses. New ones only at the end: saves keep the places.
-pub const HEADS: [&str; 12] =
-    ["steel", "oak", "iron", "bronze", "crucible", "damask", "sky", "copper", "brass", "lead", "silver", "gold"];
+pub const HEADS: [&str; 14] = [
+    "steel", "oak", "iron", "bronze", "crucible", "damask", "sky", "copper", "brass", "lead", "silver", "gold",
+    "birch", "pine",
+];
 pub const GRIPS: [&str; 4] = ["plain", "shaped", "long", "short"];
-pub const HAFTS: [&str; 5] = ["oak", "carved", "iron", "steel", "brass"];
+pub const HAFTS: [&str; 7] = ["oak", "carved", "iron", "steel", "brass", "birch", "pine"];
 pub const WRAPS: [&str; 8] = ["plain", "leather", "rope", "linen", "wool", "silk", "silver", "sky"];
 pub const FITTINGS: [&str; 4] = ["plain", "counterweight", "heavy", "broad"];
 pub const METALS: [&str; 8] = ["iron", "lead", "copper", "bronze", "brass", "steel", "silver", "gold"];
@@ -353,7 +355,7 @@ pub const CLOTHS: [&str; 4] = ["linen", "wool", "silk", "leather"];
 /// What the weight of a weapon makes of it.
 pub const CLASSES: [&str; 3] = ["light", "middling", "heavy"];
 /// The goods for each of them.
-const OF_HEADS: [&str; 12] = [
+const OF_HEADS: [&str; 14] = [
     "steel_bar",
     "oak_log",
     "iron_bar",
@@ -366,8 +368,10 @@ const OF_HEADS: [&str; 12] = [
     "lead_bar",
     "silver_bar",
     "gold_bar",
+    "birch_log",
+    "pine_log",
 ];
-const OF_HAFTS: [&str; 5] = ["plank", "carved_oak", "iron_bar", "steel_shaft", "brass_tube"];
+const OF_HAFTS: [&str; 7] = ["plank", "carved_oak", "iron_bar", "steel_shaft", "brass_tube", "birch_log", "pine_log"];
 const OF_WRAPS: [&str; 8] =
     ["", "leather", "rope", "linen_cloth", "wool_cloth", "silk_cloth", "silver_wire", "sky_wire"];
 const OF_METALS: [&str; 8] =
@@ -648,16 +652,16 @@ pub struct Rules {
     pub cloths: [Shell; 4],
     pub strength_pct: Strength,
     /// What made weapons are put together from.
-    pub heads: [Head; 12],
+    pub heads: [Head; 14],
     pub grips: [Grip; 4],
-    pub hafts: [Stuff; 5],
+    pub hafts: [Stuff; 7],
     pub wraps: [Stuff; 8],
     pub fittings: [Fitting; 4],
     pub metals: [Stuff; 8],
     /// How strong the fitting of each metal does what it does, in percent.
     metal_strength_pct: [i64; 8],
     /// How heavy each head, haft and metal of a fitting is.
-    weights: ([i64; 12], [i64; 5], [i64; 8]),
+    weights: ([i64; 14], [i64; 7], [i64; 8]),
     pub classes: [Class; 3],
     /// Below the first a weapon is a light one, from the second on a heavy one.
     class_from: [i64; 2],

@@ -301,9 +301,9 @@ UStaticMesh* AFFPeople::Weapon(uint32 Which) const
 
 namespace FFStuffs
 {
-	/// The places in the list of `Paint` below. The first twelve are the heads of FfSword.made.
-	enum : uint32 { AsItIs = 0, Iron = 2, Bronze, Crucible, Damask, Sky, Copper, Brass, Lead, Silver, Gold, Steel, Rope, Linen, Wool, Silk, Hide };
-	constexpr uint32 OfHandles[] = {AsItIs, AsItIs, Iron, Steel, Brass};
+	/// The places in the list of `Paint` below. The first fourteen are the heads of FfSword.made.
+	enum : uint32 { AsItIs = 0, Iron = 2, Bronze, Crucible, Damask, Sky, Copper, Brass, Lead, Silver, Gold, Birch, Pine, Steel, Rope, Linen, Wool, Silk, Hide };
+	constexpr uint32 OfHandles[] = {AsItIs, AsItIs, Iron, Steel, Brass, Birch, Pine};
 	constexpr uint32 OfWraps[] = {AsItIs, AsItIs, Rope, Linen, Wool, Silk, Silver, Sky};
 	constexpr uint32 OfFittings[] = {AsItIs, Lead, Copper, Bronze, Brass, Steel, Silver, Gold};
 	constexpr uint32 OfShells[] = {AsItIs, Iron, Bronze, Crucible, Damask, Sky, Copper, Brass, Silver, Gold};
@@ -337,6 +337,8 @@ void AFFPeople::Paint(UMeshComponent* On, const UObject* Mesh, uint32 Metal, uin
 		{{0.13f, 0.14f, 0.17f}, 0.74f, 1.f},  // lead
 		{{0.86f, 0.85f, 0.82f}, 0.20f, 1.f},  // silver
 		{{0.98f, 0.66f, 0.20f}, 0.22f, 1.f},  // gold
+		{{0.56f, 0.42f, 0.25f}, 0.66f, 0.f},  // birch
+		{{0.44f, 0.25f, 0.10f}, 0.74f, 0.f},  // pine
 		{{0.45f, 0.45f, 0.46f}, 0.42f, 1.f},  // steel
 		{{0.34f, 0.24f, 0.12f}, 0.95f, 0.f},  // rope
 		{{0.46f, 0.40f, 0.30f}, 0.90f, 0.f},  // linen

@@ -12,8 +12,8 @@
     {"weapon": 1, "parts": 65, "class": 1, "tier": 1, "left": 9, "full": 24}
   ],
   "weapon_goods": [
-    [{"item": "steel_bar", "amount": 12}, {"item": "oak_log", "amount": 64}, {"item": "iron_bar", "amount": 40}, {"item": "bronze_bar", "amount": 12}, {"item": "crucible_steel", "amount": 0}, {"item": "damask_steel", "amount": 4}, {"item": "sky_steel", "amount": 0}, {"item": "copper_bar", "amount": 30}, {"item": "brass_bar", "amount": 6}, {"item": "lead_bar", "amount": 4}, {"item": "silver_bar", "amount": 2}, {"item": "gold_bar", "amount": 0}],
-    [{"item": "plank", "amount": 80}, {"item": "carved_oak", "amount": 3}, {"item": "iron_bar", "amount": 40}, {"item": "steel_shaft", "amount": 5}, {"item": "brass_tube", "amount": 0}],
+    [{"item": "steel_bar", "amount": 12}, {"item": "oak_log", "amount": 64}, {"item": "iron_bar", "amount": 40}, {"item": "bronze_bar", "amount": 12}, {"item": "crucible_steel", "amount": 0}, {"item": "damask_steel", "amount": 4}, {"item": "sky_steel", "amount": 0}, {"item": "copper_bar", "amount": 30}, {"item": "brass_bar", "amount": 6}, {"item": "lead_bar", "amount": 4}, {"item": "silver_bar", "amount": 2}, {"item": "gold_bar", "amount": 0}, {"item": "birch_log", "amount": 18}, {"item": "pine_log", "amount": 25}],
+    [{"item": "plank", "amount": 80}, {"item": "carved_oak", "amount": 3}, {"item": "iron_bar", "amount": 40}, {"item": "steel_shaft", "amount": 5}, {"item": "brass_tube", "amount": 0}, {"item": "birch_log", "amount": 18}, {"item": "pine_log", "amount": 25}],
     [null, {"item": "leather", "amount": 5}, {"item": "rope", "amount": 9}, {"item": "linen_cloth", "amount": 14}, {"item": "wool_cloth", "amount": 0}, {"item": "silk_cloth", "amount": 0}, {"item": "silver_wire", "amount": 2}, {"item": "sky_wire", "amount": 0}],
     [{"item": "iron_bar", "amount": 40}, {"item": "lead_bar", "amount": 4}, {"item": "copper_bar", "amount": 30}, {"item": "bronze_bar", "amount": 12}, {"item": "brass_bar", "amount": 6}, {"item": "steel_bar", "amount": 12}, {"item": "silver_bar", "amount": 2}, {"item": "gold_bar", "amount": 0}],
     [{"item": "casting_salt", "amount": 2}],

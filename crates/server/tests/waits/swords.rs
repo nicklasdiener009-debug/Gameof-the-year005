@@ -227,9 +227,9 @@ fn two_fight_with_what_they_have_made() {
             _ => None,
         })
     };
-    // a long oak sword against an axe of gold on iron, with sky wire and a silver counterweight
+    // a long sword of pine on birch against an axe of gold on iron, with sky wire and a silver counterweight
     let made = [
-        (0, Parts { head: 1, grip: 2, fitting: 0, ..Parts::default() }),
+        (0, Parts { head: 13, grip: 2, haft: 5, ..Parts::default() }),
         (1, Parts { head: 11, grip: 1, haft: 2, wrap: 7, fitting: 1, metal: 6 }),
     ];
     // and one smiths better than the other

@@ -10,10 +10,12 @@ use crate::look::*;
 use egui::{pos2, vec2, Align2, Color32, Rect, Ui, Vec2};
 
 /// As `ff-combat` counts them and the balance data names them.
-const HEADS: [&str; 12] =
-    ["steel", "oak", "iron", "bronze", "crucible", "damask", "sky", "copper", "brass", "lead", "silver", "gold"];
+const HEADS: [&str; 14] = [
+    "steel", "oak", "iron", "bronze", "crucible", "damask", "sky", "copper", "brass", "lead", "silver", "gold",
+    "birch", "pine",
+];
 const GRIPS: [&str; 4] = ["plain", "shaped", "long", "short"];
-const HAFTS: [&str; 5] = ["oak", "carved", "iron", "steel", "brass"];
+const HAFTS: [&str; 7] = ["oak", "carved", "iron", "steel", "brass", "birch", "pine"];
 const WRAPS: [&str; 8] = ["plain", "leather", "rope", "linen", "wool", "silk", "silver", "sky"];
 const FITTINGS: [&str; 4] = ["plain", "counterweight", "heavy", "broad"];
 const METALS: [&str; 8] = ["iron", "lead", "copper", "bronze", "brass", "steel", "silver", "gold"];
@@ -37,6 +39,8 @@ const STAVES: u64 = 7;
 fn colour(name: &str) -> Color32 {
     let [r, g, b] = match name {
         "oak" => [205, 155, 100],
+        "birch" => [235, 210, 165],
+        "pine" => [225, 180, 115],
         "iron" => [175, 172, 178],
         "bronze" => [235, 180, 100],
         "crucible" => [195, 212, 245],
