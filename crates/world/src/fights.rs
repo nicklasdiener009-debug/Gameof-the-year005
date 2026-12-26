@@ -9,7 +9,6 @@ use crate::commands::Who;
 use crate::gear::Piece;
 use crate::guards::is_guard;
 use crate::spells::{Cast, MOST_SPELLS};
-use crate::strays::is_stray;
 use crate::watch::is_watch;
 use crate::{LoadError, World};
 use ff_api::{Audience, Axis, Event, PlayerId, Refusal};
@@ -547,7 +546,6 @@ impl World {
         let ids = players.map(|(id, _)| id).chain(self.guards().map(|(id, ..)| id)).chain(draws);
         let bodies: BTreeMap<PlayerId, Body> = ids.filter_map(|id| Some((id, self.body_of(id)?))).collect();
         self.fights.look_around(self.step, &bodies, draws);
-        self.sweep_strays();
     }
 
     pub(crate) fn draw(&mut self, who: Who) -> Result<(), Refusal> {
@@ -773,8 +771,8 @@ impl World {
         }
     }
 
-    /// Does a blade of `by` take life from `who`? Outside of raids and expeditions no player takes any
-    /// from another at home, except where the content says so. The strays of the night do.
+    /// Does a blade of `by` take life from `who`? Outside of raids and expeditions nobody loses any, so nobody is killed
+    /// at the factory, except where the content says so.
     pub(crate) fn takes_life(&self, by: PlayerId, who: PlayerId) -> bool {
         if let Some(r) = self.round() {
             // whoever is out of the round harms nobody in it, also with an arrow still in the air
@@ -783,9 +781,6 @@ impl World {
         }
         if is_watch(by) || is_watch(who) {
             return self.watch_against(by, who) || self.watch_against(who, by);
-        }
-        if is_stray(by) || is_stray(who) {
-            return !(is_guard(by) && is_guard(who));
         }
         let sparring = is_guard(by) || is_guard(who);
         by != who && !sparring && (self.number("fight_wounds_at_home", 0) > 0 || self.may_hurt(by, who))
@@ -839,9 +834,6 @@ impl World {
             self.fights.hurt.remove(&id);
             self.fights.wishes.remove(&id);
             self.fights.take_out(id);
-            if is_stray(id) {
-                self.fights.forget(id);
-            }
             let Some(team) = self.players.get(id).map(|p| p.team) else { continue };
             self.players.carry_to(id, self.map.start(team));
             self.stand_free(id);
@@ -880,14 +872,6 @@ impl Fights {
         } else {
             self.hurt.insert(id, new);
         }
-    }
-
-    /// Somebody who has just drawn a sword has only so much of their life.
-    pub(crate) fn wear_down(&mut self, id: PlayerId, pct: u64, step: u64) {
-        let Some(f) = self.fighter(id) else { return };
-        let life = (f.life * pct.clamp(1, 100) as i64 / 100).max(1);
-        let worn = Hurt { life, parts: f.health.to_vec(), since: step };
-        self.set_hurt(id, worn);
     }
 
     /// Remembers how somebody is after a blow.

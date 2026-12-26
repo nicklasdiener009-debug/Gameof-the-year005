@@ -68,11 +68,6 @@ impl People for Here<'_> {
 }
 
 impl RaidHours {
-    /// Ticks in which at least one of this team was here.
-    pub fn played_by(&self, team: TeamId) -> u64 {
-        self.played.get(&team).copied().unwrap_or(0)
-    }
-
     pub fn new(content: &Content) -> Result<Self, LoadError> {
         Ok(Self {
             rules: Rules::read(content).map_err(|id| format!("balance: {id} is missing or makes no sense"))?,
