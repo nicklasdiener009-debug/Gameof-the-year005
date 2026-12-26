@@ -623,6 +623,13 @@ pub fn play(content: impl Fn() -> Content) -> (Script, Things) {
     s.server(ServerCommand::Leave { player: cleo });
     let player = s.join("traveller", 0);
     s.server(ServerCommand::Depart { player, home: 1, host: 2 });
+    // Another is home with something new and has not heard of it yet.
+    let player = s.join("finder", 1);
+    s.server(ServerCommand::Depart { player, home: 1, host: 2 });
+    let trip = s.game.world.trips().unwrap().away(player).unwrap().trip;
+    s.server(ServerCommand::TripOpened { trip });
+    let goods = [(s.item("nail"), 3)].into();
+    s.server(ServerCommand::TripEnded { trip, goods });
     s.server(ServerCommand::Started { epoch: 2 });
     let (ada, ben) = (s.join("Ada", 0), s.join("Ben", 0));
     let (dora, emil, fay) = (s.join("Dora", 1), s.join("Emil", 1), s.join("Fay", 1));
@@ -770,10 +777,15 @@ pub fn expedition(content: Content) -> Script {
     for (team, name) in [(0, "red"), (1, "blue")] {
         let player = s.join(name, team);
         let trip = TripId { home: 2, epoch: 1, counter: player.0 };
-        group.push(Arrival { player, trip, goods: [(item, 1)].into() });
+        group.push(Arrival { player, trip, goods: [(item, 4)].into() });
     }
+    s.server(ServerCommand::TeamWants { team: TeamId(1), kinds: vec![2, 7] });
+    let red = group[0].player;
     s.server(ServerCommand::Admit { group });
     assert_eq!(s.game.world.bodies().count(), 2);
+    s.act(red, PlayerCommand::Pocket { item, amount: 2, out: false });
+    s.act(red, PlayerCommand::DropItems { item, amount: 1 });
+    assert_eq!(s.game.world.dropped().count(), 1);
     s
 }
 

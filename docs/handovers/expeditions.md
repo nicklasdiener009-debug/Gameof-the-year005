@@ -17,6 +17,6 @@
 
 **Open**
 - `Round::take` and `HandOver` (handing brought goods to others through the ledger) are not sent by the server.
-- Survey maps, master drawings, commissions and wagons on the king's road are designed, not built.
+- Wagons on the king's road and rising water in the salt mine are designed, not built.
 - The ledger reads its whole journal at the start and never forgets a line; before many people play it needs a checkpoint.
 - No person has judged how a trip feels.

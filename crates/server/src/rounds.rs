@@ -403,7 +403,10 @@ impl Server {
                     None => self.rounds.create(size, hash)?,
                 };
                 let home = self.home.world;
-                self.rounds.wants.insert((host, team), members.iter().map(|m| m.2).filter(|w| *w > 0).collect());
+                // A client may say anything.
+                let kinds = self.rounds.content.expedition_loot().map_or(0, |l| l.kinds().len());
+                let wants = members.iter().map(|m| m.2).filter(|w| (1..=kinds).contains(&usize::from(*w)));
+                self.rounds.wants.insert((host, team), wants.collect());
                 for (player, ..) in members {
                     let command = ServerCommand::Depart { player, home, host };
                     if let Err(why) = self.home.carry_out(&Entry::Server { command })? {
