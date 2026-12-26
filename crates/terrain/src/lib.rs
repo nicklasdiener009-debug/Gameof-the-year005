@@ -1,17 +1,20 @@
 //! Height map, ore places, sites. Read from a map pack; nothing here changes during play.
 
 mod blocks;
+mod flood;
 mod land;
 mod pack;
 mod test_map;
 
 pub use blocks::{Block, Blocks, Spot};
+pub use flood::{Flood, FloodRules};
 pub use land::{Kind, Land, Thing, ThingKind, CELL_MM, TILE_CELLS, TILE_MM, WATER_CELLS, WATER_MM};
 pub use pack::{Pack, PackDeposit, Place, Site};
 
 use ff_api::{Box3, BuildKind, DepositId, Ground, SiteId, Solids, TeamId};
 use ff_base::{Bad, Pos, StateHash};
 use ff_content::{Content, ResourceId};
+use std::collections::BTreeSet;
 
 /// The foundations of the great clock: half the width east and north, the height over the
 /// ground at their middle, and how far they reach down, so that no hollow shows under them.
@@ -108,6 +111,11 @@ impl Map {
 
     pub fn regions(&self) -> &[String] {
         &self.pack.regions
+    }
+
+    /// The roads of the land, the main one first, as points by x and z.
+    pub fn roads(&self) -> &[Vec<(i32, i32)>] {
+        &self.pack.roads
     }
 
     /// Town, visitor gates, raid camps and things to discover.
@@ -216,9 +224,37 @@ impl Ground for Map {
 impl Solids for Map {
     fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
         self.pack.land.solids(area, each);
+        self.stands_from_the_start(area, each);
+    }
+}
+
+impl Map {
+    fn stands_from_the_start(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
         self.pack.blocks.solids(area, each);
         if let Some(house) = self.great_clock_foundations().filter(|h| h.overlaps(area)) {
             each(&house);
         }
+    }
+}
+
+/// The feet of the trees and rocks that are down just now: x, y and z.
+pub type Felled = BTreeSet<(i32, i32, i32)>;
+
+/// The solid things of a map without those that were felled. The map itself never changes, so
+/// that worlds can share one.
+#[derive(Clone, Copy)]
+pub struct Cleared<'a> {
+    pub map: &'a Map,
+    pub felled: &'a Felled,
+}
+
+impl Solids for Cleared<'_> {
+    fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
+        self.map.land().standing(area, &mut |_, foot, solid| {
+            if !self.felled.contains(&(foot.x, foot.y, foot.z)) {
+                each(solid);
+            }
+        });
+        self.map.stands_from_the_start(area, each);
     }
 }

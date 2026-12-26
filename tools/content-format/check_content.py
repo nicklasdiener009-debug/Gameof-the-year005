@@ -73,6 +73,14 @@ def colour(v):
         raise Bad(f"must be a colour like #1e90ff, got {v!r}")
 
 
+def felled(v):
+    if not isinstance(v, dict) or not v:
+        raise Bad("must name sorts of trees or rocks, each with how many pieces it gives")
+    for sort, pieces in v.items():
+        identifier(sort)
+        integer(1, 1000)(pieces)
+
+
 def list_of(check, low=0, unique=None):
     def run(v):
         if not isinstance(v, list) or len(v) < low:
@@ -177,7 +185,7 @@ FIELDS = {
         {"id": identifier, "name": text, "form": one_of(*FORMS),
          "stage": identifier, "category": identifier},
         {**COMMON_OPT, "description": text, "stack": integer(1, 10000),
-         "tags": list_of(identifier, unique=str), "raw": boolean,
+         "tags": list_of(identifier, unique=str), "raw": boolean, "falls_after": felled,
          "rarity": identifier, "disposable": boolean, "value": integer(1),
          "color": colour}),
     "recipes": record(
@@ -235,7 +243,7 @@ FIELDS = {
          "lift_cm": integer(1), "rules_per_exit": integer(1, 100), "priority": boolean}),
     "resources": record(
         {"id": identifier, "name": text, "item": identifier, "basic": boolean,
-         "purity_pct": list_of(integer(1, 1000), 1)}, {**COMMON_OPT, "felled": list_of(identifier, 1)}),
+         "purity_pct": list_of(integer(1, 1000), 1)}, {**COMMON_OPT, "falls_after": felled}),
     "regions": record(
         {"id": identifier, "name": text,
          "resources": list_of(record({"resource": identifier,

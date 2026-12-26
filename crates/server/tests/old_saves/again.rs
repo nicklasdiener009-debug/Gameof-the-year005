@@ -31,6 +31,7 @@ fn a_restart_changes_nothing() {
     let content = || Content::from_files(&files).unwrap();
     same("home", 7, || play(content).0);
     same("expedition", 1, || crate::play::expedition(keep::today()));
+    same("wagons", 700, || crate::play::wagons(keep::today()));
     let open = keep::with_open_raids(files.clone());
     same("guests", 7, || crate::play::guests(Content::from_files(&open).unwrap()));
 }

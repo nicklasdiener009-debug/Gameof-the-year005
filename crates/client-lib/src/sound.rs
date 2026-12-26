@@ -5,7 +5,9 @@ mod voices;
 
 use crate::draw::{state, Drawing, SHAFT};
 use alive::{toward, Alive};
-use ff_api::{Box3, BuildKind, EntityId, Event, PlayerCommand, PlayerId, RaidSide, Solids, VeinSign, GATHER_REACH_MM};
+use ff_api::{
+    Box3, BuildKind, EntityId, Event, GearCode, PlayerCommand, PlayerId, RaidSide, Solids, VeinSign, GATHER_REACH_MM,
+};
 use ff_base::Pos;
 use ff_client_core::c::{FfBlow, FfDoor, FfNote};
 use ff_client_core::{Client, Happened, Moving, NearMachine, RaidReport, Shape, SwordDoing};
@@ -268,6 +270,8 @@ impl Listening {
             };
             let gear = |player: u32| client.swords().iter().find(|s| s.player.0 == player).map(|s| s.gear);
             let which = match b.what {
+                // Water strikes no armour.
+                1 if b.by == 0 && b.part == 1 => 5,
                 1 => struck(gear(b.by), gear(b.who), b.part),
                 TOUCHED if b.part >= 0 => struck(gear(b.by), gear(b.who), b.part),
                 2 | 3 | TOUCHED => blocked(gear(b.by), gear(b.who)),
@@ -787,9 +791,26 @@ fn tool(client: &Client, at: Place) -> usize {
     };
     let nearest = client.land().deposits().min_by(|a, b| near(&a.1.pos).total_cmp(&near(&b.1.pos)));
     let is = nearest.and_then(|(_, ore)| client.content().resources.get(usize::from(ore.resource.0)));
-    // Away from every patch, what is gathered is a tree.
     let on = nearest.is_some_and(|(_, ore)| f64::from(near(&ore.pos)) <= (GATHER_REACH_MM as f64 / 1000.0).powi(2));
-    is.filter(|_| on).map_or(1, |r| tool_for(&r.id))
+    // Away from every patch, what is gathered is a tree or a rock.
+    is.filter(|_| on).map(|r| tool_for(&r.id)).or_else(|| standing_at(client, at)).unwrap_or(1)
+}
+
+/// The tool for the tree or rock nearest to this place, within arm's reach.
+fn standing_at(client: &Client, at: Place) -> Option<usize> {
+    let [x, y, z] = at.map(|m| (m * 1000.0) as i32);
+    let far = |d: i32| Pos::new(x + d, y + d, z + d);
+    let mut nearest: Option<(u64, usize)> = None;
+    client.land().land().standing(&Box3 { low: far(-3000), high: far(3000) }, &mut |kind, foot, _| {
+        let away = foot.distance(Pos::new(x, y, z));
+        let gives = client.content().felled(&kind.name).map(|(item, _)| item);
+        if let Some(item) = gives.filter(|_| nearest.is_none_or(|(n, _)| away < n)) {
+            // What is only ever felled comes from no grove or vein, and is wood.
+            let from = client.content().resources.iter().find(|r| r.item == item);
+            nearest = Some((away, from.map_or(1, |r| tool_for(&r.id))));
+        }
+    });
+    nearest.map(|(_, tool)| tool)
 }
 
 fn tool_for(resource: &str) -> usize {
@@ -899,6 +920,10 @@ fn heard(client: &Client, h: &Happened) -> Option<(String, usize, Option<Place>)
                     let own = matches!(e, Event::Loosed { .. }) && Some(by) == client.player();
                     return Some((format!("Event.{}", variant(e)), 0, (!own).then(|| metres(&pos))));
                 }
+                Event::Felled { pos, .. } => {
+                    let tree = standing_at(client, metres(&pos)).is_none_or(|tool| tool == 1);
+                    return Some(("Event.Felled".into(), usize::from(!tree), Some(metres(&pos))));
+                }
                 Event::CartRobbed { pos, .. } => return Some(("Event.CartRobbed".into(), 0, Some(far(&pos)))),
                 Event::CallForetold { kind, .. } => {
                     return Some(("Event.CallForetold".into(), kind.into(), None));
@@ -1001,29 +1026,29 @@ const FISTS: u8 = 4;
 const TOUCHED: u32 = 12;
 const BOW: u8 = 5;
 
-fn weapon(gear: [u8; 4]) -> u8 {
-    gear[0] & !ff_client_core::FINE
+fn weapon(gear: GearCode) -> u8 {
+    gear.0[0] as u8 & !ff_client_core::FINE
 }
 
 /// Which sound of `Event.Struck` a blow has: what it was given with, else what the struck part wears.
-fn struck(by: Option<[u8; 4]>, who: Option<[u8; 4]>, part: i32) -> usize {
+fn struck(by: Option<GearCode>, who: Option<GearCode>, part: i32) -> usize {
     match by.map(weapon) {
         Some(FISTS) => return 3,
         Some(BOW) => return 4,
         _ => {}
     }
     let worn = who.map_or(0, |g| match part {
-        0 => g[1],
-        1 | 2 => g[2],
-        _ => g[3],
+        0 => g.0[1],
+        1 | 2 => g.0[2],
+        _ => g.0[3],
     });
-    // its lining and what the weapon is made of stand above the make
+    // what it is of stands above the make
     let worn = worn & 3;
-    usize::from(worn.saturating_sub(1).min(2))
+    worn.saturating_sub(1).min(2) as usize
 }
 
 /// Which sound of `Event.Blocked`: blades, bare hands, or an arrow that a shield stops.
-fn blocked(by: Option<[u8; 4]>, who: Option<[u8; 4]>) -> usize {
+fn blocked(by: Option<GearCode>, who: Option<GearCode>) -> usize {
     match (by.map(weapon), who.map(weapon)) {
         (Some(BOW), _) => 2,
         (Some(FISTS), _) | (_, Some(FISTS)) => 1,
@@ -1132,7 +1157,7 @@ pub fn walkers(client: &Client) -> Vec<Walker> {
         let at = feet.map(|mm| (mm / 1000.0) as f32);
         // Armour is only known of those who have a weapon in the hand; the others wear cloth.
         let sword = client.swords().iter().find(|s| Some(s.player) == player);
-        let armour = sword.map_or(0.0, |s| f32::from((s.gear[2] & 3).max(s.gear[3] & 3)) / 3.0);
+        let armour = sword.map_or(0.0, |s| f32::from(((s.gear.0[2] & 3) as u8).max((s.gear.0[3] & 3) as u8)) / 3.0);
         Walker { key, at, ground: ground(client, feet), in_air, armour, own, friend }
     };
     // Nobody walks as high above the road as those who sit on a cart.
@@ -1170,7 +1195,7 @@ fn ground(client: &Client, feet: [f64; 3]) -> usize {
     let height = land.height(x, z);
     if y > height + 60 {
         WOOD
-    } else if land.water(x, z).is_some_and(|w| w > y + 30) {
+    } else if client.water(x, z).is_some_and(|w| w > y + 30) {
         WATER
     } else {
         let kind = land.ground(x, z) as usize;
@@ -1197,7 +1222,7 @@ fn land(client: &Client, head: Place) -> Land {
             let (x, z) = ((at[0] * 1000.0) as i32, (at[2] * 1000.0) as i32);
             looked += 1.0;
             trees += f32::from(u8::from(land.ground(x, z) as usize == FOREST));
-            let level = land.water(x, z).filter(|&w| w > land.height(x, z));
+            let level = client.water(x, z).filter(|&w| w > land.height(x, z));
             // Rings go outwards, so the first is the nearest.
             water = water.or(level.map(|w| [at[0], w as f32 / 1000.0, at[2]]));
         }
@@ -1207,7 +1232,7 @@ fn land(client: &Client, head: Place) -> Land {
 
 #[cfg(test)]
 mod tests {
-    use super::{blocked, expedition, struck, Later, LATER_LOOKS};
+    use super::{blocked, expedition, struck, GearCode, Later, LATER_LOOKS};
     use ff_client_core::NearMachine;
     use ff_terrain::Place;
     use std::collections::BTreeSet;
@@ -1239,11 +1264,12 @@ mod tests {
 
     #[test]
     fn a_blow_sounds_like_what_met() {
-        let plate_legs = Some([0, 1, 2, 3]);
-        assert_eq!([0, 1, 2, 3, 6].map(|part| struck(Some([0; 4]), plate_legs, part)), [0, 1, 1, 2, 2]);
-        assert_eq!([4, 5].map(|with| struck(Some([with, 0, 0, 0]), plate_legs, 6)), [3, 4]);
+        let of = |gear: [u8; 4]| Some(GearCode::from(gear));
+        let plate_legs = of([0, 1, 2, 3]);
+        assert_eq!([0, 1, 2, 3, 6].map(|part| struck(of([0; 4]), plate_legs, part)), [0, 1, 1, 2, 2]);
+        assert_eq!([4, 5].map(|with| struck(of([with, 0, 0, 0]), plate_legs, 6)), [3, 4]);
         assert_eq!(struck(None, None, -1), 0);
-        assert_eq!([0, 4, 5].map(|with| blocked(Some([with, 0, 0, 0]), Some([6, 0, 0, 0]))), [0, 1, 2]);
+        assert_eq!([0, 4, 5].map(|with| blocked(of([with, 0, 0, 0]), of([6, 0, 0, 0]))), [0, 1, 2]);
     }
 
     #[test]

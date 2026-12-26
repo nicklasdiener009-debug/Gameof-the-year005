@@ -121,6 +121,8 @@ impl Doing {
             | Mount { .. }
             | Dismount {}
             | CallHorse {}
+            | Pocket { .. }
+            | DropItems { .. }
             | UseSkill {}
             | ChooseGuild { .. }
             // Fighters are told apart, with their swords.
@@ -134,6 +136,7 @@ impl Doing {
             // No world carries these out yet. What they look like comes with the raids.
             SignUp { .. }
             | CancelSignUp {}
+            | WakeAt { .. }
             | Damage { .. }
             | Steal { .. }
             | DropPart {}

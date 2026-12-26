@@ -1,7 +1,10 @@
 """Writes map pack 1. The layout is described in crates/terrain/PACK.md."""
+import decimal
+import functools
 import hashlib
 
 import numpy as np
+from scipy.ndimage import correlate1d
 
 TILE = 64           # heights along one side of a tile, 2 m apart
 WATER = 16          # water levels along one side of a tile, 8 m apart
@@ -10,6 +13,38 @@ DRY = -(10 ** 9)    # no water here
 GROUNDS = ["grass", "forest", "heath", "rock", "sand", "road", "bed", "marsh", "flowers", "pale_rock", "red_rock", "snow"]
 # Name, half the width in millimetres, height in millimetres: what stops a body.
 PROPS = [("oak", 350, 6000), ("pine", 300, 9000), ("birch", 200, 6000), ("dead_tree", 300, 5000), ("boulder", 1100, 1500), ("stone", 500, 600)]
+
+
+@functools.lru_cache(maxsize=None)
+def weights(sigma):
+    """The filter's weights. Worked out in decimal, which gives the same on every computer: the exp of numpy and
+    of the C library round otherwise on Windows, or on a processor with AVX-512, and then the land is another one."""
+    half = int(4.0 * sigma + 0.5)
+    far = -0.5 / (sigma * sigma)
+    with decimal.localcontext() as exact:
+        exact.prec = 40
+        found = np.array([float(decimal.Decimal(far * (i * i)).exp()) for i in range(-half, half + 1)])
+    return found / found.sum()
+
+
+def hypot(a, b):
+    """np.hypot asks the C library, and Windows rounds its last bit otherwise. A square root is exact everywhere."""
+    a, b = np.asarray(a), np.asarray(b)
+    if a.dtype.kind in "iu" and b.dtype.kind in "iu":
+        a, b = a.astype(np.float64), b.astype(np.float64)
+    return np.sqrt(a * a + b * b)
+
+
+def gaussian_filter(a, sigma, mode="reflect", axes=None):
+    """scipy's gaussian_filter with the weights above."""
+    out = np.asarray(a)
+    for axis in range(out.ndim) if axes is None else axes:
+        out = correlate1d(out, weights(float(sigma)), axis, mode=mode)
+    return out
+
+
+def gaussian_filter1d(a, sigma, axis=-1, mode="reflect"):
+    return gaussian_filter(a, sigma, mode, (axis,))
 
 
 def sha256(data):

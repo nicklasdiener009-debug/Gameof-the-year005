@@ -4,8 +4,8 @@ use crate::packed::{self, Packed};
 use crate::snapshot::{MOST_PARTS, PART_BYTES};
 use crate::{Blade, BodyNews, JoinCode, OwnFighter, LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_COMMANDS, MOST_POINTS};
 use ff_api::{
-    Barter, BuildKind, EntityId, Event, Guild, Piece, PlayerId, PortRef, Refusal, RouteStop, SiteChange, SiteId, Stack,
-    TeamId, Trade,
+    Barter, BuildKind, EntityId, Event, GearCode, Guild, Piece, PlayerId, PortRef, Refusal, RouteStop, SiteChange,
+    SiteId, Stack, TeamId, Trade,
 };
 use ff_base::{wire_enum, wire_struct, Bad, Pos, Reader, StateHash, Wire};
 use ff_content::{ClockId, ItemId, MachineId, StageId, StructureId, TransportId, UnlockId};
@@ -15,6 +15,8 @@ const LIST_BYTES: usize = 64 * 1024;
 /// Three of every kind of piece there is.
 const MOST_PIECES: usize = 48;
 const MOST_ENTRIES: usize = 4096;
+/// More bedrolls than any content lets a team have.
+const MOST_BEDS: usize = 32;
 const MOST_BODIES: usize = 128;
 /// A road has at most 16 points between two yards.
 const MOST_WAY: usize = 18;
@@ -37,6 +39,12 @@ pub const MOST_TEAMS_TOLD: usize = 64;
 pub const MOST_PARTY: usize = 16;
 /// Chests told at once.
 pub const MOST_CHESTS: usize = 64;
+/// So far off a player is told which trees and rocks are down, over the ground.
+pub const FALLEN_MM: i32 = 600_000;
+/// So many at most in one `Fallen`.
+pub const MOST_FALLEN: usize = 4000;
+/// The safe pocket of an expedition holds no more kinds.
+pub const MOST_IN_POCKET: usize = 8;
 
 messages! {
     /// From server to client.
@@ -114,7 +122,7 @@ messages! {
         32 Parcels { list: Vec<ParcelSeen>, gone: Vec<EntityId> } Reliable LIST_BYTES;
         /// What this player fights with and wears, see `PlayerCommand::Equip`. Whenever it changes, and after
         /// `Welcome` unless it is the plain sword and clothes.
-        33 Gear { gear: [u8; 4] } Reliable 8;
+        33 Gear { gear: GearCode } Reliable 24;
         /// All the pieces of gear this player owns. Whenever that changes, and after `Welcome` unless there are none.
         43 Pieces { list: Vec<Piece> } Reliable 512;
         /// Where the others of the own team are, wherever that is, once a second. Never
@@ -131,7 +139,8 @@ messages! {
         /// In a round, whenever it changes. `exits_open` and `ends` are steps of this world,
         /// `leaves` the step at which the exit lets this player out. `chests` are those
         /// within reach of the eye, 10 m: number, item and how many. `danger` is that of the player's group, 0 to 3.
-        39 Round { exits_open: u64, ends: u64, leaves: Option<u64>, danger: u8, chests: Vec<(EntityId, ItemId, u32)> } Reliable 1024;
+        /// `pocket` is what this player has in the safe pocket.
+        39 Round { exits_open: u64, ends: u64, leaves: Option<u64>, danger: u8, chests: Vec<(EntityId, ItemId, u32)>, pocket: Vec<(ItemId, u32)> } Reliable 1024;
         /// All the very rare finds there are just now, whenever anything about them changes.
         /// Everybody learns of them, wherever they are.
         34 Finds { list: Vec<FindSeen> } Reliable 512;
@@ -165,9 +174,24 @@ messages! {
         55 RaidReport { report: RaidReport } Reliable 16 * 1024;
         /// The raid of the own team as this player sees it, whenever that changes, and `None` once it is over.
         56 RaidSight { sight: Option<RaidSight> } Reliable 2048;
+        /// The bedrolls of the own team, and the one this player wakes beside when struck down: `None` for
+        /// where the team began. Whenever that changes, and after `Welcome` unless there are none.
+        58 Waking { bed: Option<EntityId>, beds: Vec<(EntityId, Pos)> } Reliable 512;
+        /// Trees and rocks within `FALLEN_MM` that are down: those that fell or came into that reach, and those that
+        /// stand again or are out of it. One that is near when it is told for the first time falls just now.
+        59 Fallen { list: Vec<Fallen>, up: Vec<Pos> } Reliable LIST_BYTES;
         /// What somebody says, as in `ClientMessage::Voice`. `here`: on the same map, so `player` is one of
         /// the bodies there; else it is only a number to tell them apart by. `name` comes with the first ones and then now and again, else it is empty.
         60 Voice { player: PlayerId, here: bool, mate: bool, number: u16, name: String, sound: Vec<u8> } Lossy 320;
+    }
+}
+
+wire_struct! {
+    /// A felled tree or broken rock by its foot, and where it fell to: 0 north, 64 east.
+    #[derive(Copy)]
+    pub struct Fallen {
+        pub at: Pos,
+        pub turn: u8,
     }
 }
 
@@ -886,7 +910,7 @@ impl ServerMessage {
             Self::Health { life, parts, .. } => {
                 parts.len() == crate::PARTS && parts.iter().chain([life]).all(|p| *p <= 100)
             }
-            Self::Gear { gear } => ff_combat::Gear::from_bytes(*gear).is_some(),
+            Self::Gear { gear } => ff_combat::Gear::from_code(*gear).is_some(),
             Self::Doors { list } => list.len() <= MOST_ENTRIES,
             Self::Calls { list } => list.len() <= MOST_CALLS,
             Self::Finds { list } => list.len() <= MOST_FINDS && list.iter().all(|f| f.percent <= 100),
@@ -931,12 +955,14 @@ impl ServerMessage {
             Self::World { name, teams } => name.len() <= LONGEST_WORLD_NAME && teams.len() <= MOST_TEAMS_TOLD,
             Self::Welcome { code, .. } => code.fits(),
             Self::Party { ready, open, .. } => ready.len() <= MOST_PARTY && crate::kinds::rising(open.iter()),
-            Self::Round { chests, .. } => chests.len() <= MOST_CHESTS,
+            Self::Round { chests, pocket, .. } => chests.len() <= MOST_CHESTS && pocket.len() <= MOST_IN_POCKET,
             Self::EmptyChests { at } => at.len() <= MOST_CHESTS,
+            Self::Fallen { list, up } => list.len() + up.len() <= MOST_FALLEN,
             Self::WallStores { list } => {
                 let lists = |s: &WallStoreSeen| s.walls.len().max(s.eats.len()).max(s.parts.len()).max(s.tools.len());
                 list.len() <= MOST_STORES && list.iter().all(|s| s.health_pct <= 100 && lists(s) <= MOST_WANTED)
             }
+            Self::Waking { beds, .. } => beds.len() <= MOST_BEDS,
             Self::RaidReport { report: r } => {
                 let names = |n: &Vec<String>| n.len() <= MOST_FOES && n.iter().all(|n| n.len() <= LONGEST_NAME_BYTES);
                 [&r.lost, &r.won, &r.dropped].iter().all(|l| l.len() <= MOST_LOOT)

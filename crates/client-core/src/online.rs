@@ -20,7 +20,7 @@ use ff_protocol::{
     Answer, Answered, Body, CartSeen, ClientMessage, End, GameSeen, JoinCode, Mount, MountPlace, Move, Numbered,
     Opening, OwnBody, OwnFighter, Placed, Reply, ServerMessage, Stride, Swing, Token, LAST_MOVES, LOOK_UP_DEGREES,
 };
-use ff_terrain::Map;
+use ff_terrain::{Cleared, Map};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::hash::{BuildHasher, RandomState};
 use std::net::SocketAddr;
@@ -274,6 +274,8 @@ pub struct Online {
     home: (Arc<Map>, StateHash),
     pub rounds: Vec<(Arc<Map>, StateHash)>,
     pub selected: usize,
+    /// The kind of thing asked for at the gate, see `ClientMessage::Ready`.
+    pub wants: u8,
     /// Of the last `Welcome`.
     world: Option<u64>,
     /// The server has sent us to another of its worlds.
@@ -358,6 +360,7 @@ impl Online {
             home: (view.land.clone(), StateHash::of(&view.land.to_pack())),
             rounds: vec![],
             selected: 0,
+            wants: 0,
             world: None,
             crossing: false,
             line: None,
@@ -402,7 +405,7 @@ impl Online {
     pub fn ready(&mut self, yes: bool) {
         let map = self.rounds.get(self.selected).map_or(StateHash([0; 16]), |r| r.1);
         if self.phase == Phase::Playing {
-            self.put(&ClientMessage::Ready { yes, map });
+            self.put(&ClientMessage::Ready { yes, map, wants: self.wants });
         }
     }
 
@@ -669,6 +672,11 @@ impl Online {
             ServerMessage::Answers { list } => list.into_iter().for_each(|a| self.answer(view, a)),
             ServerMessage::Events { list } => {
                 for event in &list {
+                    if let ff_api::Event::Fell { who, by } = event {
+                        if Some(*who) == view.player {
+                            view.fell_by = Some(*by);
+                        }
+                    }
                     if let Some((kind, thing)) = alarm(event) {
                         // Raiders hear of the walls they break, too.
                         let own = view.building.get(thing).is_some_and(|b| b.team == view.team);
@@ -780,13 +788,24 @@ impl Online {
             }
             ServerMessage::Pieces { list } => view.pieces = list,
             ServerMessage::Party { ready, why, open } => view.party = Some(Party { ready, why, open }),
-            ServerMessage::Round { exits_open, ends, leaves, danger, chests } => {
-                view.round = Some(RoundNews { exits_open, ends, leaves, danger, chests });
+            ServerMessage::Round { exits_open, ends, leaves, danger, chests, pocket } => {
+                view.round = Some(RoundNews { exits_open, ends, leaves, danger, chests, pocket });
             }
             ServerMessage::EmptyChests { at } => view.empty_chests = at,
+            ServerMessage::Fallen { list, up } => {
+                for p in up {
+                    view.fallen.remove(&(p.x, p.y, p.z));
+                    view.felled.remove(&(p.x, p.y, p.z));
+                }
+                for f in list {
+                    view.fallen.insert((f.at.x, f.at.y, f.at.z), f.turn);
+                    view.felled.insert((f.at.x, f.at.y, f.at.z));
+                }
+            }
             ServerMessage::WallStores { list } => view.wall_stores = list,
             ServerMessage::RaidReport { report } => view.raid_report = Some(report),
             ServerMessage::RaidSight { sight } => view.raid_sight = sight,
+            ServerMessage::Waking { bed, beds } => view.waking = (bed, beds),
             ServerMessage::Doors { list } => list.into_iter().for_each(|(e, shut)| view.set_door(e, shut)),
             ServerMessage::Bodies { step, your_move, you, list } => {
                 if self.phase != Phase::Playing {
@@ -962,14 +981,16 @@ impl Online {
         self.then = None;
         self.fights.forget();
         view.health = Health::default();
-        view.gear = [0; 4];
+        view.gear = <_>::default();
         view.pieces.clear();
         // The server broke it off, and its word was lost with the line.
         view.treating = None;
         (view.party, view.round) = (None, None);
         view.empty_chests.clear();
+        view.stand_again();
         view.wall_stores.clear();
         (view.raid_report, view.raid_sight) = (None, None);
+        (view.waking, view.fell_by) = Default::default();
         self.times.start(step);
         self.heard_us = self.now_us;
         self.lost_abroad_us = None;
@@ -1067,7 +1088,7 @@ impl Online {
         });
         for a in &mut self.ahead {
             again.input = on_foot(&a.input);
-            again.step(&view.land, &view.building);
+            again.step(view.cleared(), &view.building);
             (a.pos, a.motion, a.ride) = (again.pos, again.motion, again.riding.map(|r| (r.entity, r.gait)));
         }
         view.walker.correct(&again);
@@ -1095,7 +1116,7 @@ impl Online {
         again.knack = view.walker.knack;
         for a in &mut self.ahead {
             let swing = with_sword(&a.input);
-            self.fights.step(&mut again, (&view.land, &view.building), &swing, None);
+            self.fights.step(&mut again, (view.cleared(), &view.building), &swing, None);
             (a.pos, a.motion, a.ride, a.fighter) = (again.pos, again.motion, None, self.fights.own().copied());
         }
         if self.ahead.is_empty() {
@@ -1113,7 +1134,8 @@ impl Online {
         let lies = view.lies();
         let silent = self.is_silent();
         let me = view.player;
-        let View { walker, land, building, look_up, .. } = view;
+        let View { walker, land, felled, building, look_up, .. } = view;
+        let land = Cleared { map: land, felled };
         if self.fights.is_armed() {
             let swing = swing.unwrap_or_else(|| {
                 let Input { right, forward, turn, .. } = walker.input;

@@ -8,6 +8,7 @@
 //! sword, a guard and a wound work against it as they do between players. Its kind is what it holds and wears.
 
 use crate::fights::{Body, Wish};
+use crate::strays::is_stray;
 use crate::watch::is_watch;
 use crate::ways::MOST_CORNERS;
 use crate::World;
@@ -190,7 +191,7 @@ fn stick(way: u16, looks: u16) -> (Axis, Axis) {
 }
 
 /// Numbers that look drawn, but are the same for the same guard at the same time.
-fn draw(id: PlayerId, n: u64) -> u64 {
+pub(crate) fn draw(id: PlayerId, n: u64) -> u64 {
     let x = (u64::from(id.0) << 32 ^ n).wrapping_mul(0x9e37_79b9_7f4a_7c15);
     (x ^ x >> 29).wrapping_mul(0xbf58_476d_1ce4_e5b9) >> 40
 }
@@ -218,7 +219,7 @@ impl World {
     /// The guards that still stand: where each is and where it looks.
     pub fn guards(&self) -> impl Iterator<Item = (PlayerId, Pos, u16)> + '_ {
         let posted = self.expedition.iter().flat_map(|e| &e.guards).map(|(id, g)| (*id, g.pos, g.turn));
-        posted.chain(self.sparring_guards()).chain(self.watch_guards())
+        posted.chain(self.sparring_guards()).chain(self.watch_guards()).chain(self.stray_guards())
     }
 
     /// What kind of guard this is.
@@ -242,9 +243,12 @@ impl World {
 
     /// Gives the guard of a spot what its kind fights with.
     pub(crate) fn arm_guard(&mut self, id: PlayerId) {
-        let Some((_, spot)) = self.guard_places().find(|(other, _)| *other == id) else { return };
-        let before = |(other, s): &(PlayerId, &Spot)| *other < id && s.place == spot.place;
-        let gear = Kind::of(spot.tier, self.guard_places().filter(before).count()).gear();
+        let kind = crate::wagons::crew_kind(id).or_else(|| {
+            let (_, spot) = self.guard_places().find(|(other, _)| *other == id)?;
+            let before = |(other, s): &(PlayerId, &Spot)| *other < id && s.place == spot.place;
+            Some(Kind::of(spot.tier, self.guard_places().filter(before).count()))
+        });
+        let Some(gear) = kind.map(Kind::gear) else { return };
         if gear != self.fights.nothing_on(id) {
             self.fights.gear.insert(id, gear);
         }
@@ -254,6 +258,9 @@ impl World {
     pub(crate) fn body_of(&self, id: PlayerId) -> Option<Body> {
         if is_watch(id) {
             return self.watch_body(id);
+        }
+        if is_stray(id) && self.expedition.is_none() {
+            return self.stray_body(id);
         }
         if is_guard(id) {
             let (pos, turn) = match &self.expedition {
@@ -280,7 +287,7 @@ impl World {
             let at = Pos::new(part(from.x, to.x, n), part(from.y, to.y, n) + 1500, part(from.z, to.z, n));
             let eye = Box3 { low: at, high: Pos::new(at.x + 1, at.y + 1, at.z + 1) };
             let mut free = true;
-            self.map.solids(&eye, &mut |b| free &= !eye.overlaps(b));
+            self.cleared().solids(&eye, &mut |b| free &= !eye.overlaps(b));
             free
         })
     }
@@ -343,7 +350,8 @@ impl World {
     pub(crate) fn guards_think(&mut self) {
         let Some(e) = &self.expedition else {
             self.sparring_think();
-            return self.watch_think();
+            self.watch_think();
+            return self.strays_think();
         };
         if e.guards.is_empty() {
             return;
@@ -493,7 +501,8 @@ impl World {
         let target = g.after.and_then(|t| inside.iter().find(|p| p.id == t)).map(|p| p.pos);
         let goal = target.or(m.lead).unwrap_or(g.home);
         let calm = target.is_none() && m.lead.is_none();
-        if calm && flat(g.pos, g.home) <= 600 {
+        let walks = crate::wagons::crew_of(id).is_some();
+        if calm && flat(g.pos, g.home) <= if walks { crate::wagons::BESIDE_MM } else { 600 } {
             if armed {
                 self.guard_rests(id);
                 // whatever it had begun it breaks off, or it could never put the sword away
@@ -502,6 +511,15 @@ impl World {
                     let wish = Wish { seen: self.step + 1, pitch: 50_000, turn: g.turn, buttons, ..Wish::default() };
                     self.fights.wish_for(id, wish);
                 }
+            } else if walks && g.pos != g.home {
+                // beside its wagon, a little quicker than that when it is behind
+                let (away, step) = (flat(g.pos, g.home), 45);
+                let mix =
+                    |a: i32, b: i32| a + ((i64::from(b) - i64::from(a)) * step / away.max(step as u64) as i64) as i32;
+                let pos = self.map.land().on_ground(mix(g.pos.x, g.home.x), mix(g.pos.z, g.home.z));
+                let to = towards(g.pos, g.home);
+                let turn = g.turn.wrapping_add(between(to, g.turn).clamp(-900, 900) as u16);
+                self.carry_guard(id, pos, turn);
             } else {
                 // it looks around: another way every few seconds
                 let to = (draw(id, self.step / (4 * STEPS_PER_SECOND)) % 8 * 8192) as u16;

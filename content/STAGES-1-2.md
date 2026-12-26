@@ -87,6 +87,11 @@ Picking barley by hand gets old. A farmstead grows it for you, and a chest keeps
 - **Machine, Farmstead:** built from 30 Plank, 20 Forged Nail; uses 4 kW; 60 a minute on a normal vein
 - **Machine, Goods Chest:** built from 10 Plank, 10 Oak Peg; holds 20 places
 
+| Recipe | Machine | Uses a minute | Makes a minute |
+|---|---|---|---|
+| Birch Planks | Shaping Bench | 30 Birch Log | 45 Plank |
+| Pine Planks | Shaping Bench | 30 Pine Log | 45 Plank |
+
 ### 1.3 Fire and Iron
 
 One product feeds the next. Ore becomes bars, and bars become nails and straps. That is a chain, and you will build many.
@@ -99,6 +104,7 @@ One product feeds the next. Ore becomes bars, and bars become nails and straps. 
 - **Costs:** 30 Iron Bar, 20 Timber Beam
 - **By hand:** about 2 minutes of making and 75 raw pieces to gather, for one player
 - **Machine, Smelting Hearth:** built from 12 Plank, 8 Iron Strap, 20 Limestone; uses 5 kW
+- **To build, Bedroll:** 6 Linen Thread, 10 Combed Flax; 80 health
 - **To build, Brazier:** 2 Iron Strap; 150 health
 - **To build, Rain Barrel:** 4 Plank, 1 Iron Strap; 150 health
 
@@ -127,6 +133,8 @@ A mine head keeps digging while you do something else. Every machine needs force
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
 | Charcoal (also by hand) | Draught Kiln | 30 Oak Log | 40 Charcoal |
+| Birch Charcoal | Draught Kiln | 30 Birch Log | 40 Charcoal |
+| Pine Charcoal | Draught Kiln | 30 Pine Log | 40 Charcoal |
 
 ### 1.5 Moving Goods
 

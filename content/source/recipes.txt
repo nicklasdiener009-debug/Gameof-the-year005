@@ -11,9 +11,13 @@ riveted_hose | Riveted Sleeves and Chausses | joiner_bench 18 | 6 iron_strap, 2 
 iron_bar | Iron Bar | hearth 4 | 3 iron_ore | 2 iron_bar
 copper_bar | Copper Bar | hearth 4 | 3 copper_ore | 2 copper_bar
 plank | Plank | shaping_bench 4 | 2 oak_log | 3 plank
+birch_plank | Birch Planks | shaping_bench 4 | 2 birch_log | 3 plank
+pine_plank | Pine Planks | shaping_bench 4 | 2 pine_log | 3 plank
 timber_beam | Timber Beam | shaping_bench 6 | 3 oak_log | 2 timber_beam
 peg | Oak Peg | shaping_bench 6 | 2 plank | 8 peg
 charcoal | Charcoal | kiln 6 | 3 oak_log | 4 charcoal
+birch_charcoal | Birch Charcoal | kiln 6 | 3 birch_log | 4 charcoal
+pine_charcoal | Pine Charcoal | kiln 6 | 3 pine_log | 4 charcoal
 wet_brick | Clay Block | shaping_bench 4 | 3 clay | 4 wet_brick
 brick | Brick | kiln 8 | 8 wet_brick, 1 charcoal | 7 brick
 cut_stone | Dressed Stone | shaping_bench 8 | 4 limestone | 3 cut_stone

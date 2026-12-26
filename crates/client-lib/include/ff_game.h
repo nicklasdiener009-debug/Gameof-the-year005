@@ -162,6 +162,22 @@ int32_t ff_weather(FfClient *client, const char *held, FfWeather *out);
  * at most `room`, and returns how many it put there. */
 size_t ff_empty_chests(FfClient *client, FfPos *at, size_t room);
 
+/* A tree that was felled or a rock that was broken: the place of its foot, as in FfThing, and where it fell to in
+ * parts of a turn, 0 north, 0.25 east. */
+typedef struct FfFallen {
+    FfPos at;
+    float turn;
+} FfFallen;
+
+/* Those near the player, at most 600 m off, in rising order of x, then y, then z: puts at most `room` into `list` and
+ * returns how many there are. One that is near when it comes in falls just now; one that is no longer there stands
+ * again. */
+size_t ff_fallen(FfClient *client, FfFallen *list, size_t room);
+
+/* The halls of an expedition that fill with water at the moment that is drawn: puts two opposite corners of each into
+ * `at`, both as high as the water stands there now, and returns how many halls it put there. `room` counts corners. */
+size_t ff_floods(FfClient *client, FfPos *at, size_t room);
+
 /* What keeps the rain off around a place: `cells` by `cells` squares of `cell` millimetres, at most 128, from the
  * south-west corner on. `heights` gets the highest roof or land in the middle of each, in metres above nought: first
  * the southernmost row, each from west to east. For the eye only; the game's rules don't know it. */

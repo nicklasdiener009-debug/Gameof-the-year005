@@ -11,11 +11,11 @@ use ff_building::Built;
 use ff_content::ItemId;
 use ff_players::Player;
 use ff_protocol::{
-    Answer, Answered, Body, BodyNews, CallSeen, CartSeen, ClockNews, Delivery, FindSeen, FolkNews, GameSeen,
+    Answer, Answered, Body, BodyNews, CallSeen, CartSeen, ClockNews, Delivery, Fallen, FindSeen, FolkNews, GameSeen,
     LessonNews, MarkSeen, MarketGood, MarketNews, Mate, Mount, MountPlace, MoveInbox, Moving, Numbered, Offer,
     OfferSeen, OrderNews, OwnBody, ParcelSeen, Placed, RaidAttack, RaidLoot, RaidNews, RaidReport, RaidSight, Ride,
     RouteSeen, ServerMessage, Shape, TeamNews, TeamShare, VillageGood, VillageNews, WallStoreSeen, BUILT_SQUARE_M,
-    MOST_BUILT_SQUARES, MOST_CHESTS, MOST_GAME, MOST_STORES,
+    FALLEN_MM, MOST_BUILT_SQUARES, MOST_CHESTS, MOST_FALLEN, MOST_GAME, MOST_IN_POCKET, MOST_STORES,
 };
 use ff_world::World;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -171,6 +171,8 @@ pub struct Guest {
     pub way_told: u64,
     /// Wants to set off, with the hash of the map of the rounds that the client has.
     pub ready: Option<StateHash>,
+    /// What the player asks for out there, see `ClientMessage::Ready`.
+    pub wants: u8,
     /// What the client is to know of the party, and what it was told.
     pub party: Option<ServerMessage>,
     party_told: Option<ServerMessage>,
@@ -214,11 +216,14 @@ pub struct Guest {
     bag: Option<Vec<Option<Stack>>>,
     /// Where the empty chests near by stand, as last told.
     empty_chests: Vec<Pos>,
+    fallen: FallenTold,
     /// The wall stores of the team and its last raid hour, as last told.
     wall_stores: Vec<WallStoreSeen>,
     raid_report: Option<RaidReport>,
     /// The raid that goes on, as last told.
     raid_sight: Option<RaidSight>,
+    /// The bedroll they wake beside, and all of their team, as they were last told.
+    waking: (Option<EntityId>, Vec<(EntityId, Pos)>),
     unlocks: usize,
     told: Option<TeamNews>,
     /// The finds, as it was told.
@@ -239,7 +244,7 @@ pub struct Guest {
     /// The last `Health`; none yet is a whole one.
     health: Option<ServerMessage>,
     /// What was last said in `Gear`.
-    gear: [u8; 4],
+    gear: ff_api::GearCode,
     /// What was last said in `Pieces`.
     pieces: Vec<ff_api::Piece>,
 }
@@ -321,6 +326,55 @@ fn raid_report(world: &World, team: TeamId) -> Option<RaidReport> {
         bonus_pct,
         bonus_days,
     })
+}
+
+/// What a player was told of felled trees and broken rocks.
+#[derive(Default)]
+struct FallenTold {
+    /// The square of the land they were in then, and `World::felled_changes`.
+    at: Option<(i32, i32, u64)>,
+    /// The feet, by x, y and z.
+    told: BTreeSet<(i32, i32, i32)>,
+}
+
+impl FallenTold {
+    /// So wide are the squares: only on the way from one into the next the reach moves.
+    const SQUARE_MM: i32 = 64_000;
+
+    /// Looks only when a tree fell or came back, or the player is in another square.
+    fn news(&mut self, world: &World, me: Pos) -> Option<ServerMessage> {
+        let [x, z] = [me.x, me.z].map(|v| v.div_euclid(Self::SQUARE_MM));
+        let now = Some((x, z, world.felled_changes()));
+        if self.at == now {
+            return None;
+        }
+        self.at = now;
+        let half = Self::SQUARE_MM / 2;
+        let middle = Pos::new(x * Self::SQUARE_MM + half, me.y, z * Self::SQUARE_MM + half);
+        let near: BTreeMap<_, _> =
+            world.felled_around(middle, FALLEN_MM).map(|(at, turn)| ((at.x, at.y, at.z), turn)).collect();
+        let up: Vec<_> =
+            self.told.iter().filter(|foot| !near.contains_key(foot)).take(MOST_FALLEN / 2).copied().collect();
+        let new: Vec<_> = near
+            .iter()
+            .filter(|(foot, _)| !self.told.contains(foot))
+            .take(MOST_FALLEN / 2)
+            .map(|(f, t)| (*f, *t))
+            .collect();
+        if up.len().max(new.len()) == MOST_FALLEN / 2 {
+            self.at = None; // the rest comes next time
+        }
+        if up.is_empty() && new.is_empty() {
+            return None;
+        }
+        up.iter().for_each(|foot| _ = self.told.remove(foot));
+        self.told.extend(new.iter().map(|(foot, _)| *foot));
+        let pos = |(x, y, z): (i32, i32, i32)| Pos::new(x, y, z);
+        Some(ServerMessage::Fallen {
+            list: new.into_iter().map(|(foot, turn)| Fallen { at: pos(foot), turn }).collect(),
+            up: up.into_iter().map(pos).collect(),
+        })
+    }
 }
 
 /// The raid that goes on, as this player sees it.
@@ -467,6 +521,7 @@ impl Guest {
             at: None,
             way_told: 0,
             ready: None,
+            wants: 0,
             party: None,
             party_told: None,
             round_told: None,
@@ -492,9 +547,11 @@ impl Guest {
             sites: BTreeMap::new(),
             bag: None,
             empty_chests: Vec::new(),
+            fallen: FallenTold::default(),
             wall_stores: Vec::new(),
             raid_report: None,
             raid_sight: None,
+            waking: Default::default(),
             unlocks: 0,
             told: None,
             old_machines: old_machines(None, None),
@@ -505,7 +562,7 @@ impl Guest {
             finds: vec![],
             mates_told: false,
             map_told: None,
-            gear: [0; 4],
+            gear: <_>::default(),
             pieces: vec![],
             calls: vec![],
         }
@@ -660,6 +717,11 @@ impl Guest {
             self.raid_sight.clone_from(&sight);
             out.push(ServerMessage::RaidSight { sight });
         }
+        let waking = (world.wakes_at(self.player), world.bedrolls(self.team).collect());
+        if self.waking != waking {
+            self.waking.clone_from(&waking);
+            out.push(ServerMessage::Waking { bed: waking.0, beds: waking.1 });
+        }
         out.extend(ServerMessage::answers(std::mem::take(&mut self.answers)));
         let events = news.events.iter().filter(|(to, event)| self.may_know(game, me, to, event));
         out.extend(ServerMessage::events(events.map(|(_, e)| fights::as_told(e, self.player)).collect()));
@@ -697,7 +759,7 @@ impl Guest {
         (self.fights_over, self.swords_told) = (still, told);
         out.extend(self.bodies(game, me, news, tick, &armed));
         out.extend(swords);
-        let gear = world.fights().gear(self.player).bytes();
+        let gear = world.fights().gear(self.player).code();
         if gear != self.gear {
             self.gear = gear;
             out.push(ServerMessage::Gear { gear });
@@ -725,6 +787,7 @@ impl Guest {
             self.empty_chests.clone_from(&empty);
             out.push(ServerMessage::EmptyChests { at: empty });
         }
+        out.extend(self.fallen.news(world, me.pos));
         let round = round_news(game, self.player);
         if round != self.round_told {
             out.extend(round.clone());
@@ -983,7 +1046,7 @@ impl Guest {
         // On an expedition, what the fallen left lies there for whoever finds it, and is shown the same way.
         let own = game.world.parcels().iter().filter(|(_, p)| p.team == self.team);
         let own = own.map(|(&entity, p)| (entity, p.team, p.pos, p.items.clone()));
-        let found = game.world.heaps().map(|(entity, pos, items)| (entity, GUARD_TEAM, pos, items));
+        let found = game.world.heaps(self.player).map(|(entity, pos, items)| (entity, GUARD_TEAM, pos, items));
         for (entity, team, pos, items) in own.chain(found) {
             let old = before.remove(&entity);
             if !self.sees(me, team, pos, if old.is_some() { MARGIN_MM } else { 0 }) {
@@ -1026,6 +1089,23 @@ impl Guest {
             if self.carts.get(&entity) != Some(&seen) {
                 new.push(seen.clone());
                 self.carts.insert(entity, seen);
+            }
+        }
+        // The wagons of an expedition.
+        let kind = game.world.wagon_kind();
+        let mut wagons = game.world.wagons();
+        wagons.retain(|w| {
+            self.sees(me, GUARD_TEAM, w.pos, if self.carts.contains_key(&w.entity) { MARGIN_MM } else { 0 })
+        });
+        let home = game.world.round().is_none();
+        let there = |id: &EntityId| home || wagons.iter().any(|w| w.entity == *id);
+        gone.extend(self.carts.keys().filter(|id| !there(id)));
+        self.carts.retain(|id, _| there(id));
+        for (w, kind) in wagons.into_iter().filter_map(|w| Some((w, kind?))) {
+            let seen = CartSeen { entity: w.entity, kind, team: GUARD_TEAM, way: w.way, waits: false, trip: None };
+            if self.carts.get(&w.entity) != Some(&seen) {
+                new.push(seen.clone());
+                self.carts.insert(w.entity, seen);
             }
         }
         out.extend(ServerMessage::carts(new, gone));
@@ -1149,7 +1229,8 @@ impl Guest {
 /// Only in a round, and only for somebody who is inside.
 fn round_news(game: &Game, player: PlayerId) -> Option<ServerMessage> {
     let world = &game.world;
-    let round = world.round().filter(|r| r.pocket(player).is_some())?;
+    let round = world.round()?;
+    let pocket = round.pocket(player)?;
     let steps = |tick: u64| tick.saturating_mul(STEPS_PER_TICK);
     let near = world.chests(player, CHESTS_MM);
     Some(ServerMessage::Round {
@@ -1158,6 +1239,7 @@ fn round_news(game: &Game, player: PlayerId) -> Option<ServerMessage> {
         leaves: round.leaves(player).map(steps),
         danger: world.danger(player),
         chests: near.map(|(id, _, s)| (id, s.item, s.amount)).take(MOST_CHESTS).collect(),
+        pocket: pocket.iter().map(|(item, n)| (*item, *n)).take(MOST_IN_POCKET).collect(),
     })
 }
 
@@ -1396,7 +1478,7 @@ mod tests {
             wait += 1;
             assert!(wait < 1200, "she doesn't fall");
         }
-        assert_eq!(game.world.heaps().count(), 0);
+        assert_eq!(game.world.heaps(ids[1]).count(), 0);
         server(&mut game, ServerCommand::Settled { trip: TripId { home: 1, epoch: 1, counter: 1 } });
         // Bo walks up until he is told of it, and takes it.
         let mut heap = None;

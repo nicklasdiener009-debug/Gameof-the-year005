@@ -4,6 +4,7 @@
 #include "FFGrowth.h"
 #include "FFTileShape.h"
 #include "HAL/IConsoleManager.h"
+#include "FFFelled.h"
 #include "FFLand.generated.h"
 
 struct FfFrame;
@@ -79,6 +80,8 @@ private:
 	bool Plant(const FVector& Eyes, double Within);
 	/// Keeps in mind where something is built: nothing grows through a floor.
 	void OnFrame(const FfFrame& Frame);
+	/// Lays water into the halls of an expedition that flood now, as high as it stands there.
+	void ShowFloods();
 	/// Takes down all land, to be laid anew.
 	void Clear();
 	/// Takes away the plants that stand where something was just built, or lets them grow again.
@@ -91,6 +94,8 @@ private:
 	double ReachOf(int32 Band) const;
 	/// Collects the ledges of some more ore places. False when there are none left.
 	bool Mine();
+	/// Metres up, on the two flat triangles of a square; the place in metres from the south-west corner of the map.
+	TOptional<float> HeightAt(double North, double East);
 
 	UPROPERTY()
 	TObjectPtr<UFFLandLooks> Looks;
@@ -102,6 +107,8 @@ private:
 	uint32 Stood = 0;
 	double Corner = 0.0;
 	TMap<FIntPoint, FTile> Drawn;
+	/// The water in the halls that flood, in the order of ff_floods.
+	TArray<TWeakObjectPtr<UStaticMeshComponent>> Floods;
 	TMap<FIntPoint, FRaw> Known;
 	/// Whole tiles near by, for what grows there.
 	TMap<FIntPoint, TSharedPtr<FWhole>> Near;
@@ -129,6 +136,8 @@ private:
 	FIntPoint OrderedFor = FIntPoint(MIN_int32, MIN_int32);
 	TArray<FName> Sorts;
 	int32 NextTile = 0, NextOre = 0;
+	/// Those of them that players have taken down.
+	FFFFelled Felled;
 	/// A place with something to dig or gather: metres from the south-west corner of the map.
 	struct FOre
 	{

@@ -29,7 +29,7 @@
 extern "C" {
 #endif
 
-#define FF_CLIENT_VERSION 3
+#define FF_CLIENT_VERSION 4
 
 typedef struct FfClient FfClient;
 
@@ -458,9 +458,14 @@ typedef struct FfSword {
     uint32_t weapon;    /* 0 longsword, 1 axe, 2 mace, 3 dagger, 4 fists, 5 bow, 6 sword and shield,
                          * 7 gale, 8 frost, 9 ember staff */
     uint32_t armour[3]; /* head, body, limbs: 0 work clothes, 1 padded, 2 riveted, 3 plate */
-    uint32_t made[3];   /* what the weapon is put together from. The metal of its head, or of a bow its limbs: 0 steel, 1 oak,
-                         * 2 iron, 3 bronze, 4 crucible steel, 5 damask, 6 sky steel. The grip: 0 plain, 1 bound with
-                         * leather, 2 long, 3 short. The fitting: 0 none, 1 counterweight, 2 heavy collar, 3 broad guard */
+    uint32_t made[6];   /* what the weapon is put together from. The metal of its head, or of a bow its limbs: 0 steel, 1 oak,
+                         * 2 iron, 3 bronze, 4 crucible steel, 5 damask, 6 sky steel, 7 copper, 8 brass, 9 lead, 10 silver,
+                         * 11 gold, 12 birch, 13 pine. The handle: 0 plain, 1 shaped, 2 long, 3 short. The fitting: 0 none, 1 counterweight,
+                         * 2 heavy collar, 3 broad guard. The handle's material: 0 oak, 1 carved oak, 2 iron, 3 steel,
+                         * 4 brass, 5 birch, 6 pine. The wrap: 0 none, 1 leather, 2 rope, 3 linen, 4 wool, 5 silk, 6 silver wire, 7 sky
+                         * wire. The fitting's metal: 0 iron, 1 lead, 2 copper, 3 bronze, 4 brass, 5 steel, 6 silver, 7 gold */
+    uint32_t shell[3];  /* what the armour is of. Rings and plate: 0 steel, 1 iron, 2 bronze, 3 crucible steel, 4 damask,
+                         * 5 sky steel, 6 copper, 7 brass, 8 silver, 9 gold. Padded: 0 linen, 1 wool, 2 silk, 3 leather */
 } FfSword;
 
 enum {

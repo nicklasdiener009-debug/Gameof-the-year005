@@ -26,6 +26,10 @@ const COMPASS_SEES: f32 = 1.4;
 const PEG: f32 = 54.0;
 /// The worst parts of the body that are named.
 const WOUNDS: usize = 3;
+/// Seconds that the leaf of an expedition stays, how many kinds it shows, and how wide each is.
+const HOME_STAYS: f64 = 14.0;
+const HOME_SHOWN: usize = 8;
+const HOME_STEP: f32 = 60.0;
 /// The engine's view when the player has set none, in degrees.
 const USUAL_WIDE: f64 = 93.8;
 
@@ -46,6 +50,8 @@ pub struct Hud {
     expedition: Value,
     raid: RaidHud,
     finds: Value,
+    /// What the last expedition brought, and since when it is shown: only once no page covers it.
+    pub home: Option<(Value, Option<f64>)>,
     /// The answer to the plan kept on the screen.
     plan: Value,
     /// What is looked at, or null.
@@ -91,7 +97,7 @@ impl Hud {
     }
 
     /// `wide` is how wide the player sees, in degrees.
-    pub fn show(&self, ui: &Ui, kit: &Kit, play: &Play, now: f64, wide: Option<f64>) {
+    pub fn show(&mut self, ui: &Ui, kit: &Kit, play: &Play, now: f64, wide: Option<f64>) {
         let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Background, Id::unique("hud")));
         let screen = ui.ctx().content_rect();
         self.fight.show(&p, kit, screen, now);
@@ -102,6 +108,7 @@ impl Hud {
         self.voices(&p, kit, screen, now);
         self.season(&p, kit, screen, now);
         self.expedition(&p, kit, screen);
+        self.home(&p, kit, screen, now);
         let raid = self.raid.show(&p, kit, play, screen, now);
         self.plan(&p, kit, screen);
         super::glance::show(&p, kit, &self.glance, screen);
@@ -231,7 +238,7 @@ impl Hud {
             }
             let colour = match kind {
                 "danger" | "raid_wall" | "raid_alarm" | "raid_stolen" => BAD,
-                "point" => CALM,
+                "point" | "exit" | "up" => CALM,
                 _ => GOLD,
             };
             let diamond = [vec2(0.0, -9.0), vec2(8.0, 0.0), vec2(0.0, 9.0), vec2(-8.0, 0.0)].map(|v| on + v);
@@ -447,6 +454,65 @@ impl Hud {
         }
         kit.write(p, pos2(middle, place.top() + 16.0), Align2::CENTER_CENTER, &title, BODY, HEAD, Weight::Bold);
         kit.write(p, pos2(middle, place.top() + 36.0), Align2::CENTER_CENTER, &under, SMALL, SOFT, Weight::Regular);
+    }
+
+    /// Home from an expedition: what it was good for.
+    fn home(&mut self, p: &Painter, kit: &Kit, screen: Rect, now: f64) {
+        let Some((home, since)) = &mut self.home else { return };
+        let age = now - *since.get_or_insert(now);
+        if age > HOME_STAYS {
+            self.home = None;
+            return;
+        }
+        let w = &kit.words;
+        let mut p = p.clone();
+        p.multiply_opacity((age / 0.4).min((HOME_STAYS - age) / 0.8).clamp(0.0, 1.0) as f32);
+        let (goods, learnt) = (list(&home["goods"]), list(&home["learnt"]));
+        let shown = goods.len().min(HOME_SHOWN);
+        let row = |n: usize| n as f32 * HOME_STEP;
+        let wide = row(shown).max(340.0) + 36.0;
+        let under =
+            (learnt.len() + usize::from(goods.len() > shown) + usize::from(num(&home["places"]) > 0.0)) as f32 * 22.0;
+        let tall = 46.0 + if shown > 0 { HOME_STEP } else { 0.0 } + under + 10.0;
+        let place = Rect::from_min_size(pos2(screen.center().x - wide / 2.0, screen.top() + 150.0), vec2(wide, tall));
+        kit.look.plate(&p, "leaf", place.expand(4.0));
+        let middle = place.center().x;
+        kit.write(
+            &p,
+            pos2(middle, place.top() + 22.0),
+            Align2::CENTER_CENTER,
+            &w.say("hud.home"),
+            BIG,
+            HEAD,
+            Weight::Bold,
+        );
+        let mut y = place.top() + 44.0;
+        for (i, g) in goods.iter().take(shown).enumerate() {
+            let x = middle - row(shown) / 2.0 + row(i) + 3.0;
+            let on = Rect::from_min_size(pos2(x, y), Vec2::splat(HOME_STEP - 6.0));
+            let item = text_of(&g["item"]);
+            kit.look.plate(&p, "slot", on);
+            kit.draw_icon(&p, &format!("item.{item}"), on.shrink(6.0), Color32::WHITE);
+            kit.count(&p, on.right_bottom() - vec2(5.0, 2.0), &w.amount(item, num(&g["amount"])));
+        }
+        if shown > 0 {
+            y += HOME_STEP;
+        }
+        let mut lines: Vec<(String, Color32)> = vec![];
+        if goods.len() > shown {
+            lines.push((w.with("hud.home.more", &[("n", &(goods.len() - shown).to_string())]), SOFT));
+        }
+        let places = num(&home["places"]);
+        if places > 0.0 {
+            lines.push((w.with("hud.home.places", &[("n", &w.number(places, 0))]), GOLD));
+        }
+        for unlock in learnt {
+            lines.push((w.with("hud.home.learnt", &[("name", &w.name("unlock", text_of(unlock)))]), GOLD));
+        }
+        for (words, colour) in lines {
+            kit.write(&p, pos2(middle, y + 11.0), Align2::CENTER_CENTER, &words, SMALL, colour, Weight::Medium);
+            y += 22.0;
+        }
     }
 
     /// Where the great fair, plague or siege is, and what is asked. It takes the place of the

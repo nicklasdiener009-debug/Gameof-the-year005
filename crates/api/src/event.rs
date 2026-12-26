@@ -112,6 +112,13 @@ wire_enum! {
         /// A player's trip into a round is over: `out` alive, or else lost. Told only to them,
         /// before they are sent home.
         74 TripOver { out: bool },
+        /// To the player alone, at home after an expedition: what they came back with and did not take along, and what
+        /// old drawings have taught the team, and how many places survey maps have put on its map.
+        102 BroughtHome { goods: Vec<(ItemId, u32)>, learnt: Vec<UnlockId>, places: u8 },
+        /// The king's wagons drive in on this expedition.
+        105 WagonsSetOut {},
+        /// A part of this expedition fills with water in so many seconds, 0: now. Part 0 floods first.
+        109 FloodRises { part: u8, seconds: u16 },
         /// Something rare will come down at this place soon. `kind` is its place in the content.
         64 FindForetold { kind: u16, pos: Pos },
         65 FindFell { kind: u16, pos: Pos },
@@ -135,6 +142,8 @@ wire_enum! {
         /// Somebody used a skill, or it worked by itself. It rests for so many seconds. `pos`: where they are, or what
         /// they found; then only they are told.
         107 SkillUsed { by: PlayerId, skill: u8, pos: Pos, rest: u16 },
+        /// A tree falls or a rock breaks: the one whose foot is here. `turn` is where to, 0 north and 64 east.
+        103 Felled { by: PlayerId, pos: Pos, turn: u8 },
         /// To a team: what happens where it works a vein with fire, or looks for its heart.
         104 Vein { entity: EntityId, sign: VeinSign },
     }

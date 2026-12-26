@@ -155,6 +155,9 @@ class World(unittest.TestCase):
     def test_what_grows_is_the_same_everywhere_and_stands_on_the_ground(self):
         self.runs("growth")
 
+    def test_trees_fall_and_rocks_break_as_they_sound(self):
+        self.runs("fall")
+
     def runs(self, name):
         with tempfile.TemporaryDirectory() as folder:
             program = Path(folder) / name
@@ -186,7 +189,8 @@ class World(unittest.TestCase):
             whole = None
             for step, most in enumerate(undergrowth.STEPS):
                 (part,) = undergrowth.make(name, step).values()
-                self.assertLessEqual(len(part["i"]), most * 1.05, name)
+                single = step == 0 and undergrowth.KINDS[name]["part"] == "Bush"
+                self.assertLessEqual(len(part["i"]), (undergrowth.NEAR if single else most) * 1.05, name)
                 self.assertTrue(np.isfinite(part["p"]).all() and np.isfinite(part["n"]).all())
                 self.assertLess(part["i"].max(), len(part["p"]))
                 self.assertTrue(((part["c"] >= 0) & (part["c"] <= 1)).all())

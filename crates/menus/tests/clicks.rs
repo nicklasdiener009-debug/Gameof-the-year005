@@ -353,29 +353,30 @@ fn weapon_and_armour_are_chosen() {
     // nobody is given a mace: it is made, of whatever there is enough of
     p.click("Mace");
     p.click("Bronze");
-    p.click("Bound Grip");
+    p.click("Shaped");
     p.click("Crucible");
     let made = |p: &Player| p.door.ask(&json!({"ask": "gear"}))["gear"].to_string();
     assert!(p.menus.place_of("Make it").is_none(), "there is no crucible steel");
-    p.click("Heavy Fitting");
     p.click("Bronze");
+    p.click("Heavy");
     let before = made(&p);
     p.click("Make it");
     p.click("Leave it");
     assert_eq!(made(&p), before, "nothing is taken before the last blow");
     p.click("Make it");
     p.smith(0.85, 0.0);
-    assert_eq!(made(&p), "[130,48,17,32]");
+    assert_eq!(made(&p), "[130,48,17,0,75]");
     assert!(p.menus.place_of("Mace").is_some(), "it goes on by itself");
     p.click("Head");
     p.click("Plate");
-    assert_eq!(made(&p), "[130,51,17,32]", "the mace stays in the hand");
+    assert_eq!(made(&p), "[130,3,17,0,75]", "the mace stays in the hand");
     p.click("Body");
     p.click("Plate");
-    p.click("Leather Lining");
+    p.click("Iron");
+    p.click("Leather");
     p.click("Make it");
     p.smith(0.5, 0.2);
-    assert_eq!(made(&p), "[130,51,23,32]", "the chosen parts of the mace stay as they were");
+    assert_eq!(made(&p), "[130,3,39,0,75]", "the chosen parts of the mace stay as they were");
 }
 
 #[test]
@@ -1098,6 +1099,68 @@ fn the_team_page_shows_who_is_here_and_lets_a_friend_in() {
     assert!(p.menus.place_of("Copy an invitation").is_none(), "nobody can come in yet");
     let members = p.door.ask(&json!({"ask": "team"}))["members"].clone();
     assert_eq!(members[1]["trades"], json!(["Porter", "Rider"]), "by their names");
+}
+
+/// Somebody on the ground, with two bedrolls to choose from.
+struct Down {
+    lies: bool,
+    chosen: Value,
+}
+
+impl Door for Down {
+    fn ask(&self, q: &Value) -> Value {
+        if q["ask"] != "fallen" || !self.lies {
+            return Value::Null;
+        }
+        let bed = |entity: u64, m: f64| json!({"entity": entity, "m": m, "eighth": 2});
+        json!({"lies_s": 8.0, "by": "stray", "chosen": self.chosen, "start": {"m": 210.0, "eighth": 0},
+            "beds": [bed(7, 12.0), bed(9, 80.0)]})
+    }
+    fn send(&mut self, w: &Value) -> Value {
+        assert_eq!(w["do"], "wake_at");
+        self.chosen = w["entity"].clone();
+        json!({})
+    }
+    fn fight(&mut self) -> Option<ff_menus::Fight> {
+        Some(ff_menus::Fight { lies: self.lies, gets_up_in: 7.2, ..Default::default() })
+    }
+}
+
+#[test]
+fn who_is_struck_down_chooses_where_to_wake() {
+    let mut door = Down { lies: false, chosen: json!(7) };
+    let mut menus = Menus::new(&Player::new().door);
+    let mut now = 0.0;
+    let mut frames = |menus: &mut Menus, door: &mut Down, events: Vec<Event>| {
+        for events in std::iter::once(events).chain((0..40).map(|_| vec![])) {
+            now += 1.0 / 60.0;
+            menus.frame(door, [1280, 720], now, events).textures.clear();
+        }
+    };
+    menus.open(Screen::Bag);
+    frames(&mut menus, &mut door, vec![]);
+    door.lies = true;
+    frames(&mut menus, &mut door, vec![]);
+    assert!(menus.is_open());
+    let mut click = |menus: &mut Menus, door: &mut Down, words: &str| {
+        let at = menus.place_of(words).unwrap_or_else(|| panic!("no {words}")).center();
+        for pressed in [true, false] {
+            let button = Event::PointerButton {
+                pos: at,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            };
+            frames(menus, door, vec![Event::PointerMoved(at), button]);
+        }
+    };
+    click(&mut menus, &mut door, "Where your team began");
+    assert_eq!(door.chosen, Value::Null);
+    click(&mut menus, &mut door, "Bedroll");
+    assert_eq!(door.chosen, 7);
+    door.lies = false;
+    click(&mut menus, &mut door, "Bedroll");
+    assert!(!menus.is_open(), "it goes when they stand again");
 }
 
 #[test]

@@ -18,7 +18,7 @@ import zlib
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
-from scipy.ndimage import binary_dilation, binary_erosion, distance_transform_edt, gaussian_filter, gaussian_filter1d, label
+from scipy.ndimage import binary_dilation, binary_erosion, distance_transform_edt, label
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import dijkstra, minimum_spanning_tree
 from scipy.spatial import cKDTree
@@ -205,6 +205,7 @@ KINGS = load("kings_road", {
     "lakes": [lake(880, 520, 66, 58, 27.6, 1.5)],
     "bridges": [("Toll Bridge", pt(752, 927), pt(852, 958), 12)],
     "roads": [ROAD_K],
+    "wagon_halts": ["Toll Bridge", "Inn Yard"],
     "paths": [pts(*l) for l in (
         ((250, 900), (230, 1100), (300, 1300), (120, 1450), (10, 1600)), ((300, 1300), (450, 1400), (600, 1500), (650, 1750), (500, 1990)),
         ((600, 1500), (720, 1800), (800, 1990)), ((900, 1800), (820, 1810), (720, 1800)), ((900, 1800), (1050, 1720), (1200, 1650), (1300, 1990)),
@@ -256,7 +257,7 @@ def shape(d, noise):
     h = h + hills
     # Hillsides break into steps of rock with ledges; where the rock is soft the slope stays whole.
     tall = d["crags"]
-    gz, gx = np.gradient(gaussian_filter(h, 4), CELL)
+    gz, gx = np.gradient(pack.gaussian_filter(h, 4), CELL)
     step = h / tall + .4 * noise(130) + .1 * noise(28)
     cut = (np.floor(step) + smooth(.66, .94, step - np.floor(step)) - step) * tall
     h = h + cut * smooth(.12, .28, np.hypot(gx, gz)) * smooth(-.8, 0, noise(190))
@@ -462,7 +463,7 @@ def grade(h, water, lines):
         points, levels = [], []
         for line in lines:
             r, c = index(line)
-            ground = gaussian_filter1d(h[r, c].astype(float), 3, mode="nearest")
+            ground = pack.gaussian_filter1d(h[r, c].astype(float), 3, mode="nearest")
             ford = water[r, c] - .35
             ground = np.where(np.isfinite(ford), np.maximum(ford, np.minimum(ground, ford + .1)), ground)
             far = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
@@ -1095,7 +1096,7 @@ def tunnels(d, path):
 
 def Noise_(rng, n):
     """Mottle for the rock in the tunnel pictures."""
-    return gaussian_filter(rng.standard_normal((n, n)), 6) * 8
+    return pack.gaussian_filter(rng.standard_normal((n, n)), 6) * 8
 
 
 # What a thing of the draft is in a map pack: a tree or rock of the pack's own kinds, or boxes that stop a body.
@@ -1124,9 +1125,8 @@ def boxes_of(x, z, turn, hw, hd):
     return [(x + u * cos - half, z + u * sin - half, x + u * cos + half, z + u * sin + half) for u in at]
 
 
-def packed_ground(h, water, blocks, props, start):
-    """The draft clears paths through landmarks. The packed boxes still stop
-    a body there, so find guard posts and landings on the actual open ground."""
+def packed_solid(blocks, props):
+    """Where the packed boxes and things stop a body."""
     n = int(SIZE / FINE)
     solid = np.zeros((n, n), bool)
 
@@ -1141,6 +1141,54 @@ def packed_ground(h, water, blocks, props, start):
         radius = pack.PROPS[kind][1] * size / 100_000
         x, z = u / 100 - HALF, v / 100 - HALF
         close(x - radius, z - radius, x + radius, z + radius)
+    return solid
+
+
+def wagon_way(h, water, solid, road):
+    """The road as the king's wagons drive it: around whatever stands on it, with room on both sides."""
+    every, reach, room = 2, 60, 1.6          # points a metre apart, not further from the road than this
+    n = int(SIZE / FINE)
+    g = fine_heights(h)
+    k = int(CELL / FINE)
+    wet = np.repeat(np.repeat(np.nan_to_num(water, nan=-1e9), k, 0), k, 1)
+    clear = (distance_transform_edt(~solid) * FINE)[::every, ::every]
+    g, wet = g[::every, ::every], wet[::every, ::every]
+    line = np.asarray(road)
+    side = np.arange(0, n, every) * FINE - HALF + FINE / 2
+    x, z = np.meshgrid(side, side)
+    away = cKDTree(line).query(np.stack([x.ravel(), z.ravel()], 1), distance_upper_bound=reach)[0].reshape(x.shape)
+    free = np.isfinite(away) & (clear >= room) & (g > wet - .1)
+    cost = 1 + away * .15 + 2 * np.clip(3 - clear, 0, None)
+    number = np.full(free.shape, -1)
+    number[free] = np.arange(free.sum())
+    a, b, c = [], [], []
+    m = len(side)
+    for dr, dc in ((0, 1), (1, 0), (1, 1), (1, -1)):
+        one = (slice(0, m - dr), slice(max(0, -dc), m - max(0, dc)))
+        two = (slice(dr, m), slice(max(0, dc), m + min(0, dc)))
+        good = free[one] & free[two] & (np.abs(g[one] - g[two]) < STEP)
+        a.append(number[one][good])
+        b.append(number[two][good])
+        c.append(((cost[one] + cost[two]) / 2 * math.hypot(dr, dc))[good])
+    size = int(free.sum())
+    net = coo_matrix((np.concatenate(c), (np.concatenate(a), np.concatenate(b))), (size, size)).tocsr()
+    points = np.stack([x[free], z[free]], 1)
+    first, last = (int(cKDTree(points).query(p)[1]) for p in (line[0], line[-1]))
+    far, before = dijkstra(net, directed=False, indices=first, return_predecessors=True)
+    if not np.isfinite(far[last]):
+        raise ValueError("the wagons don't get through")
+    way = [last]
+    while way[-1] != first:
+        way.append(int(before[way[-1]]))
+    # corners of a grid look like stairs; no further from the free way than there is room
+    way = points[way[::-1]]
+    soft = gaussian_filter1d(way, 2, axis=0, mode="nearest")
+    return soft[np.unique(np.r_[0:len(soft):3, len(soft) - 1])]
+
+
+def packed_ground(h, water, solid, start):
+    """The draft clears paths through landmarks. The packed boxes still stop
+    a body there, so find guard posts and landings on the actual open ground."""
     groups = walkable(h, water, solid)
     connected = groups[at_fine(start["x"], start["z"])]
     if not connected:
@@ -1213,7 +1261,8 @@ def map_pack(key, m):
                 blocks.append((BLOCK_KINDS.index(BLOCK_AS[name]),
                                [mm(west), mm(min(floors) - .3), mm(south), mm(east), mm(max(floors) + tall), mm(north)]))
 
-    stand = packed_ground(h, water, blocks, props, d["starts"][0])
+    solid = packed_solid(blocks, props)
+    stand = packed_ground(h, water, solid, d["starts"][0])
     spots = []
     for x, z, tier, name in m["loot"]:
         x, z = stand(x, z)
@@ -1227,12 +1276,16 @@ def map_pack(key, m):
     places = [("entrance", mm(p["x"]), mm(p["z"])) for p in d["starts"]]
     places += [("exit", *(mm(v) for v in stand(p["x"], p["z"]))) for p in d["exits"]]
     places += [(slug(p["name"]), mm(p["x"]), mm(p["z"])) for p in d["places"]]
+    places += [("wagon_halt", mm(p["x"]), mm(p["z"])) for p in d["places"] if p["name"] in d.get("wagon_halts", ())]
     first = d["starts"][0]
+    roads = [line[::5] for line in m["lines"][:m["main_roads"]]]
+    if "wagon_halts" in d:
+        roads.append(wagon_way(h, water, solid, m["lines"][0]))
     head = {
         "regions": ["greatwood"], "resources": [], "site_kinds": ["expedition"],
         "sites": [(key, 0, 1, 0, 0, int(HALF)), ("first_entrance", 0, 1, mm(first["x"]), mm(first["z"]), 10)],
         "starts": [1], "deposits": [], "places": places,
-        "roads": [[(mm(a), mm(b)) for a, b in line[::5]] for line in m["lines"][:m["main_roads"]]],
+        "roads": [[(mm(a), mm(b)) for a, b in line] for line in roads],
     }
     levels = np.where(np.isfinite(water[::4, ::4]), np.round(np.nan_to_num(water[::4, ::4]) * 100), pack.DRY)
     if key == "salt_mine":

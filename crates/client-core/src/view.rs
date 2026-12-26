@@ -20,7 +20,7 @@ use ff_protocol::{
     BodyNews, CallSeen, CartTrip, End, FindSeen, JoinCode, MarkSeen, Mate, Moving, OfferSeen, RaidReport, RaidSight,
     Swing, TeamCount, TeamNews, WallStoreSeen, LOOK_UP_DEGREES,
 };
-use ff_terrain::Map;
+use ff_terrain::{Cleared, Felled, Map};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
@@ -109,6 +109,8 @@ pub struct RoundNews {
     pub danger: u8,
     /// Those within 10 m: number, item and how many. `PlayerCommand::Take` takes from one.
     pub chests: Vec<(EntityId, ItemId, u32)>,
+    /// What is in the safe pocket. `PlayerCommand::Pocket` moves things there and back.
+    pub pocket: Vec<(ItemId, u32)>,
 }
 
 /// The own body.
@@ -343,7 +345,7 @@ pub struct View {
     pub swords: Vec<Sword>,
     pub health: Health,
     /// What the own player fights with and wears: weapon, head, body, limbs, as `ff_combat` counts them.
-    pub gear: [u8; 4],
+    pub gear: ff_api::GearCode,
     /// The pieces of gear the own player owns.
     pub pieces: Vec<ff_api::Piece>,
     /// In steps of 3 degrees, as in `ff_protocol::Move`.
@@ -406,12 +408,20 @@ pub struct View {
     pub round: Option<RoundNews>,
     /// Where the chests of the big map stand that are empty, as far as the server told.
     pub empty_chests: Vec<Pos>,
+    /// Trees and rocks that are down, as far as we were told, and where each fell to.
+    pub fallen: BTreeMap<(i32, i32, i32), u8>,
+    /// Their feet.
+    pub felled: Felled,
     /// What the wall stores of the own team feed and guard.
     pub wall_stores: Vec<WallStoreSeen>,
     /// How the last raid hour went, once there has been one.
     pub raid_report: Option<RaidReport>,
     /// The raid that goes on now, as this player sees it.
     pub raid_sight: Option<RaidSight>,
+    /// The bedroll this player wakes beside, and all of the own team.
+    pub waking: (Option<EntityId>, Vec<(EntityId, Pos)>),
+    /// Who struck this player down the last time.
+    pub fell_by: Option<PlayerId>,
     pub notes: Vec<Note>,
     /// Wishes not yet answered, by their numbers.
     pub asked: BTreeMap<u32, PlayerCommand>,
@@ -436,7 +446,7 @@ impl View {
             armed: false,
             swords: vec![],
             health: Health::default(),
-            gear: [0; 4],
+            gear: <_>::default(),
             pieces: vec![],
             look_up: 0,
             does: BodyNews::nothing(PlayerId(0)),
@@ -471,9 +481,13 @@ impl View {
             party: None,
             round: None,
             empty_chests: Vec::new(),
+            fallen: BTreeMap::new(),
+            felled: Felled::new(),
             wall_stores: Vec::new(),
             raid_report: None,
             raid_sight: None,
+            waking: Default::default(),
+            fell_by: None,
             notes: vec![],
             asked: BTreeMap::new(),
             happened: vec![],
@@ -496,10 +510,23 @@ impl View {
         (self.unlocks, self.progress) = (fresh.unlocks, fresh.progress);
         (self.party, self.round) = (None, None);
         self.empty_chests.clear();
+        self.stand_again();
         self.wall_stores.clear();
         (self.raid_report, self.raid_sight) = (None, None);
+        (self.waking, self.fell_by) = Default::default();
         self.talk.alarms.clear();
         self.learned += 1;
+    }
+
+    /// The land without what is felled.
+    pub fn cleared(&self) -> Cleared<'_> {
+        Cleared { map: &self.land, felled: &self.felled }
+    }
+
+    /// Nothing is known to be down any more.
+    pub fn stand_again(&mut self) {
+        self.fallen.clear();
+        self.felled.clear();
     }
 
     pub fn end(&mut self, why: End, words: String) {
@@ -791,8 +818,8 @@ impl View {
         let space = ff_animals::body(pos);
         let free = self.vehicles.iter().all(|v| !ff_animals::body(v.pos).overlaps(&space));
         if !free
-            || !ff_animals::fits(pos, &limits, &*self.land, &(&*self.land, &self.building))
-            || !ff_animals::free_way(self.walker.pos, pos, &(&*self.land, &self.building))
+            || !ff_animals::fits(pos, &limits, &*self.land, &(&self.cleared(), &self.building))
+            || !ff_animals::free_way(self.walker.pos, pos, &(&self.cleared(), &self.building))
         {
             return Err(Refusal::Blocked {});
         }
@@ -942,8 +969,16 @@ impl View {
     /// each stands.
     pub(crate) fn chests_near(&self) -> impl Iterator<Item = &(EntityId, ItemId, u32)> {
         self.round.iter().flat_map(|r| &r.chests).filter(|(chest, ..)| {
-            let spot = (chest.0 as usize).checked_sub(1).and_then(|n| self.land.blocks().spots.get(n));
-            spot.is_some_and(|s| s.pos.distance(self.walker.pos) <= HAND_REACH_MM)
+            let spot =
+                || (chest.0 as usize).checked_sub(1).and_then(|n| self.land.blocks().spots.get(n)).map(|s| s.pos);
+            let at = match ff_api::wagon_of(*chest) {
+                Some(wagon) => {
+                    let feet = self.carts.iter().find(|c| c.entity == wagon).map(|c| c.feet);
+                    feet.map(|f| Pos::new(f[0] as i32, f[1] as i32, f[2] as i32))
+                }
+                None => spot(),
+            };
+            at.is_some_and(|at| at.distance(self.walker.pos) <= HAND_REACH_MM)
         })
     }
 
@@ -1254,6 +1289,7 @@ impl View {
             | StopCrafting {}
             | SignUp { .. }
             | CancelSignUp {}
+            | PlayerCommand::WakeAt { .. }
             | SetCrest { .. }
             | SetLook { .. } => true,
             Draw {} | Sheathe {} => !self.lies() && self.armed == matches!(command, Sheathe {}),
@@ -1404,6 +1440,7 @@ impl View {
             // Only the server knows the raid: it decides.
             PlayerCommand::SignUp { .. }
             | PlayerCommand::CancelSignUp {}
+            | PlayerCommand::WakeAt { .. }
             | PlayerCommand::Damage { .. }
             | PlayerCommand::Steal { .. }
             | PlayerCommand::DropPart {}
@@ -1431,6 +1468,21 @@ impl View {
             }
             // Whether a raid is on, and what stands above a wall, the server knows.
             PlayerCommand::BeatTool { item, .. } => self.hold(*item, 1)?,
+            // Key parts, and how long the last blow is ago, are for the server to judge.
+            PlayerCommand::Pocket { item, amount, out } => {
+                let round = self.round.as_ref().ok_or(Refusal::NotPossibleHere {})?;
+                if !out {
+                    self.hold(*item, *amount)?;
+                } else if round.pocket.iter().find(|p| p.0 == *item).is_none_or(|p| p.1 < *amount) {
+                    return Err(Refusal::NotEnoughItems {});
+                } else {
+                    self.room(&[Stack { item: *item, amount: *amount }])?;
+                }
+            }
+            PlayerCommand::DropItems { item, amount } => {
+                self.round.as_ref().ok_or(Refusal::NotPossibleHere {})?;
+                self.hold(*item, *amount)?;
+            }
             // Not part of the world yet.
             PlayerCommand::Exit {} => return Err(Refusal::NotPossibleHere {}),
         }

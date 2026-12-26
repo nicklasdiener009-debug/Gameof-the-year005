@@ -19,7 +19,7 @@ import sys
 import tempfile
 
 import numpy as np
-from scipy.ndimage import distance_transform_edt, gaussian_filter, gaussian_filter1d, label, minimum_filter, minimum_position
+from scipy.ndimage import distance_transform_edt, label, minimum_filter
 from scipy.spatial import cKDTree
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -74,7 +74,12 @@ class Noise:
         """Smooth random hills of about this size, with spread 1."""
         step = max(1, int(metres / CELL / 5))        # large hills don't need the fine grid
         n = -(-N // step)
-        a = gaussian_filter(self.rng.standard_normal((n, n), dtype=np.float32), metres / CELL / step / 2, mode="wrap")
+        drawn = self.rng.standard_normal((n, n), dtype=np.float32)
+        # The rare far values come out of the C library's logarithm, whose last bit differs on Windows. Rounded,
+        # they are the same everywhere.
+        far = np.abs(drawn) > 3.65
+        drawn[far] = np.round(drawn[far] * 64) / 64
+        a = pack.gaussian_filter(drawn, metres / CELL / step / 2, mode="wrap")
         if step > 1:
             c = np.arange(N, dtype=np.float32) / step
             a = resample(a, c, c)
@@ -100,14 +105,14 @@ def index(p):
 
 def resampled_line(points, step, soften):
     p = np.asarray(points, dtype=float)
-    keep = np.r_[True, np.hypot(*np.diff(p, axis=0).T) > .01]
+    keep = np.r_[True, pack.hypot(*np.diff(p, axis=0).T) > .01]
     p = p[keep]
-    along = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
+    along = np.r_[0, np.cumsum(pack.hypot(*np.diff(p, axis=0).T))]
     n = max(2, int(along[-1] / step) + 1)
     at = np.linspace(0, along[-1], n)
     line = np.stack([np.interp(at, along, p[:, i]) for i in (0, 1)], 1)
     if soften:
-        line = gaussian_filter1d(line, soften / step, axis=0, mode="nearest")
+        line = pack.gaussian_filter1d(line, soften / step, axis=0, mode="nearest")
         ends = smooth(0, soften * 2, np.minimum(at, at[-1] - at))[:, None]
         line = line * ends + np.stack([np.interp(at, along, p[:, i]) for i in (0, 1)], 1) * (1 - ends)
     return line
@@ -130,7 +135,7 @@ def discs(shape_points, radius):
     out = np.zeros((N, N), bool)
     k = int(radius / CELL) + 1
     oz, ox = np.ogrid[-k:k + 1, -k:k + 1]
-    disc = np.hypot(oz, ox) * CELL <= radius
+    disc = pack.hypot(oz, ox) * CELL <= radius
     for r, c in zip(*index(shape_points)):
         r0, r1, c0, c1 = max(0, r - k), min(N, r + k + 1), max(0, c - k), min(N, c + k + 1)
         out[r0:r1, c0:c1] |= disc[r0 - r + k:r1 - r + k, c0 - c + k:c1 - c + k]
@@ -151,7 +156,7 @@ def carve_brooks(h, shaped):
             line[inside, 0] = straight["from"][0]
             wheels.append((np.flatnonzero(inside), straight["level"]))
         r, c = index(line)
-        low = gaussian_filter1d(h[r, c], 12) - .7
+        low = pack.gaussian_filter1d(h[r, c], 12) - .7
         first, last = wheels[0][0][0], wheels[-1][0][-1]
         low[:first] = np.maximum(low[:first], wheels[0][1])
         low[first:last + 1] = np.interp(np.arange(first, last + 1), np.concatenate([w for w, _ in wheels]),
@@ -201,7 +206,7 @@ def level_places(h, places, water, flat=9, end=26, most=0):
     Where the land differs less than `most` metres there, it stays as it is."""
     k = end // CELL
     oz, ox = np.ogrid[-k:k + 1, -k:k + 1]
-    d = np.hypot(oz, ox) * CELL
+    d = pack.hypot(oz, ox) * CELL
     w = 1 - smooth(flat, end, d)
     h = h.copy()
     for r, c in zip(*index([(p["x"], p["z"]) for p in places])):
@@ -336,6 +341,15 @@ def gentle_beds(h, water):
     return np.where(wet, top, h)
 
 
+def lowest_places(h, groups):
+    """The lowest point of each group, the first of equals. scipy's minimum_position leaves equals in the order of an
+    unstable sort, which is another one on Windows."""
+    at = np.flatnonzero(groups)
+    at = at[np.lexsort((h.ravel()[at], groups.ravel()[at]))]
+    at = at[np.r_[True, np.diff(groups.ravel()[at]) != 0]] if len(at) else at
+    return list(zip(*(v.tolist() for v in np.unravel_index(at, h.shape))))
+
+
 def ways_out(h, places, water, home):
     """Changes the land until everything can be reached on foot and nobody is ever stuck."""
     first = int(np.ravel_multi_index([int(v[0]) for v in index([home])], (N, N)))
@@ -345,7 +359,7 @@ def ways_out(h, places, water, home):
         main = walks.reach(first, wade=True) & walks.reach(first, back=True, wade=True)
         held = walks.reach(first) & ~walks.reach(first, back=True)
         groups, count = label(held, np.ones((3, 3)))
-        lowest = minimum_position(h, groups, np.arange(1, count + 1)) if count else []
+        lowest = lowest_places(h, groups)
         lost = [(r, c) for r, c in zip(*(v.tolist() for v in index(places))) if not main[r, c]]
         print(f"ways out, turn {turn}: {count} places hold a body, {len(lost)} are out of reach", file=sys.stderr)
         if not count and not lost:
@@ -414,7 +428,7 @@ def footpaths(h, places, water, main):
                               + [(c * CELL - SIZE / 2, r * CELL - SIZE / 2)], 1, 3)
         rr, cc = index(line)
         ground = h[rr, cc].astype(float)
-        far = np.arange(len(ground)) * (np.hypot(*np.diff(line, axis=0).T).mean() if len(line) > 1 else 1)
+        far = np.arange(len(ground)) * (pack.hypot(*np.diff(line, axis=0).T).mean() if len(line) > 1 else 1)
         # Between the lowest and the highest line that nowhere rise faster than allowed.
         under = np.minimum(np.minimum.accumulate(ground - steepest * far) + steepest * far,
                            (np.minimum.accumulate((ground + steepest * far)[::-1]))[::-1] - steepest * far)
@@ -447,7 +461,7 @@ def in_yard(shaped, x, z):
 
 def outside(box, x, z):
     """Distance in metres to a box given as west, north, east, south."""
-    return np.hypot(np.maximum(np.maximum(box[0] - x, x - box[2]), 0), np.maximum(np.maximum(box[1] - z, z - box[3]), 0))
+    return pack.hypot(np.maximum(np.maximum(box[0] - x, x - box[2]), 0), np.maximum(np.maximum(box[1] - z, z - box[3]), 0))
 
 
 def shape_yard(h, shaped, x, z, noise):
@@ -474,9 +488,9 @@ def tread(h, shaped, brook_d, veins, noise):
     w = w * smooth(6, 10, brook_d)
     iron = yard["iron_ground"]
     e, s = in_yard(shaped, x, z)
-    w *= smooth(iron[2], iron[2] + 5, np.hypot(e - iron[0], s - iron[1]))
+    w *= smooth(iron[2], iron[2] + 5, pack.hypot(e - iron[0], s - iron[1]))
     for a, b in veins:
-        w *= smooth(14, 22, np.hypot(x - a, z - b))
+        w *= smooth(14, 22, pack.hypot(x - a, z - b))
     return h + w * (.11 * noise(11) + .06 * noise(5))
 
 
@@ -489,14 +503,14 @@ def build(plan_dir):
     noise = Noise(plan["seed"] + 1000)
     axis = np.arange(N, dtype=np.float32) * CELL - SIZE / 2
     x, z = axis[None, :], axis[:, None]
-    r = np.hypot(x, z)
+    r = pack.hypot(x, z)
     at = (np.arange(N) * CELL) / COARSE - .5
     h = resample(coarse, at, at)
 
     # Where something will be built the ground stays gentle.
     calm = np.zeros((N, N), np.float32)
     for s in plan["sites"]:
-        d = np.hypot(x - s["x"], z - s["z"])
+        d = pack.hypot(x - s["x"], z - s["z"])
         calm = np.maximum(calm, 1 - smooth(s["pad_m"] * .8, s["pad_m"] * 1.7, d))
     high = smooth(2650, 3350, r) * smooth(60, 160, h)
     rough = 1 - .85 * calm
@@ -507,8 +521,8 @@ def build(plan_dir):
     # Crags: hillsides break into steep steps with ledges between them. Where the rock is
     # softer the slope stays whole, so there is always a way up.
     own = Noise(plan["seed"] + 4000)
-    gz, gx = np.gradient(gaussian_filter(h[::4, ::4], 3), CELL * 4)
-    hill = resample(smooth(.22, .5, np.hypot(gx, gz)).astype(np.float32), np.arange(N) / 4, np.arange(N) / 4)
+    gz, gx = np.gradient(pack.gaussian_filter(h[::4, ::4], 3), CELL * 4)
+    hill = resample(smooth(.22, .5, pack.hypot(gx, gz)).astype(np.float32), np.arange(N) / 4, np.arange(N) / 4)
     hard = smooth(-.9, -.2, own(260) + .35 * own(60))
     ways = np.concatenate([resampled_line(route["points"], 10, 22) for route in plan["routes"] if route["possible"]]
                           + [resampled_line(brook["points"], 10, 4) for brook in shaped["brooks"]])
@@ -523,8 +537,8 @@ def build(plan_dir):
     points, levels, outlet = [], [], len(plan["rivers"]) - 1
     for i, river in enumerate(plan["rivers"]):
         line = resampled_line(river, 2, 30)
-        q = np.hypot(*line.T)
-        level = np.interp(q, [640, 3000, 3700], [LAKE, 8, 0]) if i == outlet else LAKE + np.maximum(0, q - 1100) ** 1.35 / 750
+        q = pack.hypot(*line.T)
+        level = np.interp(q, [640, 3000, 3700], [LAKE, 8, 0]) if i == outlet else LAKE + np.round(np.maximum(0, q - 1100) ** 1.35 * 1024) / 1024 / 750
         points.append(line)
         levels.append(level)
     river_d, river_level = nearest(np.concatenate(points), np.concatenate(levels), 90)
@@ -564,7 +578,7 @@ def build(plan_dir):
                 line = resampled_line(line * (1 - w) + old[i] * w, 2, 6)
             rr, cc = index(line)
             lines.append(line)
-            heights.append(gaussian_filter1d(gaussian_filter(h[rr, cc], 1), 12, mode="nearest"))
+            heights.append(pack.gaussian_filter1d(pack.gaussian_filter(h[rr, cc], 1), 12, mode="nearest"))
     # The town lies on an island: a causeway leads there from the shore on the side of the first start.
     home_x, home_z = plan["sites"][0]["x"] - plan["town"]["x"], plan["sites"][0]["z"] - plan["town"]["z"]
     out = np.array([home_x, home_z]) / math.hypot(home_x, home_z)
@@ -572,7 +586,7 @@ def build(plan_dir):
     line = resampled_line([town + out * CAUSEWAY_FROM, town + out * CAUSEWAY_TO], 2, 0)
     rr, cc = index(line)
     lines.append(line)
-    heights.append(np.maximum(gaussian_filter1d(gaussian_filter(h[rr, cc], 1), 12, mode="nearest"), LAKE + CAUSEWAY_UP))
+    heights.append(np.maximum(pack.gaussian_filter1d(pack.gaussian_filter(h[rr, cc], 1), 12, mode="nearest"), LAKE + CAUSEWAY_UP))
     road_d, road_h = nearest(np.concatenate(lines), np.concatenate(heights), 40)
     w = np.where(road_d < 40, 1 - smooth(ROAD_HALF + 1, ROAD_SHOULDER, road_d), 0)
     w = np.where((river_d < 30) | (brook_d < 9), 0, w)
@@ -606,7 +620,7 @@ def build(plan_dir):
 
     # What the ground is made of.
     gz, gx = np.gradient(h, CELL)
-    slope = np.hypot(gx, gz)
+    slope = pack.hypot(gx, gz)
     fine, patch = noise(34), noise(150) + .35 * noise(30)
     up = np.repeat(np.repeat(home, COARSE // CELL, 0), COARSE // CELL, 1)
     # The look of a home land ends in a ragged line, not in the squares of the plan.
@@ -640,11 +654,11 @@ def build(plan_dir):
     ground[wet] = GROUND["bed"]
     pad = np.zeros((N, N), bool)
     for s in plan["sites"]:
-        pad |= np.hypot(x - s["x"], z - s["z"]) < s["pad_m"] * .5 + 9 * fine
+        pad |= pack.hypot(x - s["x"], z - s["z"]) < s["pad_m"] * .5 + 9 * fine
     ground[(road_d < ROAD_HALF + .35 * fine) & (h > -1)] = GROUND["road"]
 
     e, s = in_yard(shaped, x, z)
-    yard, about = shaped["yard"], np.hypot(e, s) + 14 * fine
+    yard, about = shaped["yard"], pack.hypot(e, s) + 14 * fine
     ground[(about < 190) & (ground == GROUND["heath"])] = GROUND["grass"]
     ground[(about < 190) & (ground == GROUND["red_rock"]) & (slope < .5)] = GROUND["grass"]
     # Firs behind the wall, a mixed wood at the sides and past the meadow, open to the south-east.
@@ -666,7 +680,7 @@ def build(plan_dir):
         ground[(path_d < 1.7 + .3 * fine) & ~wet] = GROUND["road"]
         brook_d = np.minimum(brook_d, np.where(path_d < 5, 0, FAR))
     iron = yard["iron_ground"]
-    ground[np.hypot(e - iron[0], s - iron[1]) + .8 * np.clip(fine, -1.5, 1.5) < iron[2]] = GROUND["red_rock"]
+    ground[pack.hypot(e - iron[0], s - iron[1]) + .8 * np.clip(fine, -1.5, 1.5) < iron[2]] = GROUND["red_rock"]
     ground[wet] = GROUND["bed"]
 
     # Trees and rocks: at most one in each square of 6 m, never on roads, building land or ore.
@@ -696,7 +710,7 @@ def build(plan_dir):
     # land of a team stays clear, and right behind its edge the trees begin: nobody starts in an empty field.
     room, rim = np.zeros((N, N), bool), np.zeros((N, N))
     for s_ in plan["sites"]:
-        beyond = np.hypot(x - s_["x"], z - s_["z"]) - s_["pad_m"] * .5
+        beyond = pack.hypot(x - s_["x"], z - s_["z"]) - s_["pad_m"] * .5
         room |= beyond < 14
         rim = np.maximum(rim, smooth(14, 40, beyond) * (1 - smooth(120, 200, beyond)))
     grove, heap, more = noise(46), noise(38), np.random.default_rng(plan["seed"] + 2200)
@@ -722,7 +736,7 @@ def build(plan_dir):
     in_level = outside([v - w for v, w in zip(yard["level"], (0, 1, 0, -1))], *in_yard(shaped, props[:, 1] / 100 - SIZE / 2, props[:, 2] / 100 - SIZE / 2)) == 0
     props = props[~in_level]
     # Old, tall trees around the yard, and its two great oaks.
-    far = np.hypot(*in_yard(shaped, props[:, 1] / 100 - SIZE / 2, props[:, 2] / 100 - SIZE / 2))
+    far = pack.hypot(*in_yard(shaped, props[:, 1] / 100 - SIZE / 2, props[:, 2] / 100 - SIZE / 2))
     props[:, 4] = np.where((far < 110) & (props[:, 0] < PROP["dead_tree"]), props[:, 4] * 1.4, props[:, 4])
     # The great wood is great: half as tall again.
     great = (looks == 1 + regions.index("greatwood"))[iz[use], ix[use]][~in_level] & (props[:, 0] <= PROP["dead_tree"])

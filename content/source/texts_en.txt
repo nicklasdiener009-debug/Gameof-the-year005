@@ -8,6 +8,8 @@ item.sand.description | Goes into mortar now, and into glass later.
 item.oak_log.description | Heavy, straight and patient. Half your village starts here.
 item.flax.description | A blue-flowered plant with a tough stem. Thread, rope and cloth begin with it.
 item.barley.description | Horses love it. So do brewers, but the horses were first.
+item.birch_log.description | Pale, light and quick to work. Smiths like it for handles that must be fast.
+item.pine_log.description | The lightest wood there is, and the softest. It is easy on the arms and soon worn.
 item.wild_mushroom.description | Brown caps from under the trees. Eat one and wounds close a little faster.
 item.blackberries.description | Sweet and full of thorns. A handful gives you wind for a longer run.
 item.hazelnuts.description | Crack them as you go. They keep your legs moving.
@@ -111,6 +113,7 @@ item.paper.description | Made from rags. The guild kept it under lock and key, b
 item.axle_grease.description | Pitch and lime, stirred until slippery. Greased gears run faster for the same force.
 # ---- finds
 item.old_drawing.description | A sheet from a chest far from home. Bring it back, and your team learns something from it that nobody can research.
+item.survey_map.description | Somebody walked your part of the land long ago and wrote down what they saw. Bring it back, and places you have not been to appear on your team's map.
 # ---- wounds
 item.linen_bandage.description | A clean strip of linen. Wrap it tight. Pack a few before you leave home.
 item.splint.description | Two boards and some cloth. Keeps a broken arm or leg straight.
@@ -339,10 +342,11 @@ structure.stone_belt_wall.description | A workshop wall with a hole at belt heig
 structure.stone_door.description | A brick wall with a door in it, on proper iron hinges.
 structure.name_board.description | Say what this corner of the factory is, before anybody has to ask.
 structure.fingerpost.description | Points the way. Useful the day your factory outgrows your memory.
-structure.lamp_post.description | Two lanterns on an iron post. The night shift is grateful.
+structure.lamp_post.description | Two lanterns on an iron post. Strays stay out of its light at night.
 structure.fire_stack.description | Logs stacked against bare rock, and two buckets of cold water beside them. Light it, wait for the glow, and stand back.
 structure.sounding_stake.description | Drive it in near a vein and listen. It rings back how far the richest rock lies.
-structure.brazier.description | A basket of embers to stand around.
+structure.brazier.description | A basket of embers to stand around. Strays stay out of its light at night.
+structure.bedroll.description | Whoever is struck down can wake beside it, instead of where the team began. Lay it where you work.
 structure.banner.description | Your colours, where visitors can see them.
 structure.pennant_line.description | Small flags on a rope. Nobody needs it, and everybody likes it.
 structure.rail_fence.description | Keeps paths apart from places where things swing.
