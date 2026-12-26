@@ -3,7 +3,7 @@
 mod common;
 
 use common::{Toy, BUILD, CONTENT};
-use ff_save::{hash_sections, recover, Ending, Error, Recovery, Section, State, Store, KEPT_SAVES};
+use ff_save::{hash_sections, moments, recover, Ending, Error, Recovery, Section, State, Store, KEPT_SAVES};
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -77,6 +77,12 @@ fn a_world_over_several_starts() {
         (world, store) = r.start().unwrap();
     }
     assert_eq!(world, straight(world.step));
+    let moments = moments(&folder);
+    assert_eq!((moments.len(), moments[0].step), (KEPT_SAVES + count(&folder, ".older"), world.step));
+    for m in &moments {
+        assert!(m.written.elapsed().unwrap() < Duration::from_secs(600));
+    }
+    assert!(moments.is_sorted_by(|a, b| a.step > b.step && a.written >= b.written));
     assert_eq!((count(&folder, ".save"), count(&folder, ".log")), (KEPT_SAVES, KEPT_SAVES));
     assert!(matches!(Store::create(&folder, BUILD, &world.head(), &world.sections()), Err(Error::Locked)));
     drop(store);

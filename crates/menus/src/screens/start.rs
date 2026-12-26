@@ -24,6 +24,8 @@ enum Page {
     #[default]
     None,
     Worlds,
+    /// The moments that the chosen world can go back to.
+    Older,
     Begin,
     Join,
 }
@@ -36,6 +38,10 @@ pub struct Start {
     chosen: u64,
     /// The world that the player was asked about before it is forgotten.
     sure: u64,
+    /// Asked for when the page opens: the door reads files for it.
+    older: Option<Value>,
+    /// The step that is chosen there.
+    moment: u64,
     /// The player's own name, once it came from the door.
     name: Option<String>,
     world: String,
@@ -53,6 +59,11 @@ impl Start {
         self.link = door.ask(&json!({"ask": "link"}));
         if self.name.is_none() {
             self.name = Some(text_of(&self.about["name"]).to_owned());
+        }
+        if self.page != Page::Older {
+            self.older = None;
+        } else if self.older.is_none() {
+            self.older = Some(door.ask(&json!({"ask": "older", "world": self.chosen})));
         }
         if self.read.0 != self.invitation {
             let read = door.ask(&json!({"ask": "invitation", "text": self.invitation}));
@@ -98,6 +109,7 @@ impl Start {
         }
         let tall = match self.page {
             Page::Worlds => 196.0 + 72.0 * list(&self.about["worlds"]).len() as f32,
+            Page::Older => 240.0 + 54.0 * list(self.older.as_ref().unwrap_or(&Value::Null)).len().max(1) as f32,
             Page::Begin => 516.0,
             _ => 482.0,
         };
@@ -108,6 +120,7 @@ impl Start {
         let acted = match self.page {
             Page::None => Next::Stay,
             Page::Worlds => self.worlds(ui, kit, room),
+            Page::Older => self.older(ui, kit, room),
             Page::Begin => self.begin(ui, kit, room),
             Page::Join => self.join(ui, kit, room),
         };
@@ -244,7 +257,12 @@ impl Start {
         }
         // Our own worlds hold work of many hours: they are never thrown away here.
         if yes(&w["mine"]) {
-            let place = Rect::from_min_max(foot.min + vec2(0.0, 6.0), pos2(play.left() - 12.0, foot.max.y));
+            let back = Rect::from_min_max(pos2(play.left() - 142.0, foot.top()), pos2(play.left() - 12.0, foot.max.y));
+            if kit.button_at(ui, back, &kit.say("start.older"), Kind::Plain, true).clicked() {
+                (self.page, self.moment, self.sure, self.older) = (Page::Older, 0, 0, None);
+                next = Next::Ask;
+            }
+            let place = Rect::from_min_max(foot.min + vec2(0.0, 6.0), pos2(back.left() - 12.0, foot.max.y));
             let friends = yes(&w["friends"]);
             if inside(ui, place, "friends", |ui| kit.check(ui, &kit.say("start.friends"), friends)).clicked() {
                 next = Next::Wish(json!({"do": "let_friends_in", "world": self.chosen, "friends": !friends}));
@@ -261,6 +279,58 @@ impl Start {
             }
         }
         next
+    }
+
+    fn older(&mut self, ui: &mut Ui, kit: &Kit, mut room: Rect) -> Next {
+        head(ui, kit, &mut room, "start.older");
+        let Some(older) = self.older.clone() else { return Next::Ask };
+        let foot = cut_bottom(&mut room, 40.0);
+        let leave = Rect::from_min_size(foot.min, vec2(150.0, foot.height()));
+        if kit.button_at(ui, leave, &kit.say("start.keep"), Kind::Plain, true).clicked() {
+            (self.page, self.sure) = (Page::Worlds, 0);
+        }
+        let about = if list(&older).is_empty() { "start.no_older" } else { "start.older_about" };
+        let place = cut_top(&mut room, 48.0);
+        inside(ui, place, "about", |ui| kit.text(ui, kit.say(about), BODY, SOFT, Weight::Regular));
+        scrolled(ui, room, "older", |ui| {
+            ui.spacing_mut().item_spacing.y = 8.0;
+            for m in list(&older) {
+                let step = m["step"].as_u64().unwrap_or(0);
+                let (on, _) = ui.allocate_exact_size(vec2(ui.available_width() - 12.0, 46.0), Sense::hover());
+                let minutes = m["minutes"].as_u64().unwrap_or(0);
+                let (h, left) = ((minutes / 60).to_string(), (minutes % 60).to_string());
+                let ago = match minutes {
+                    0..60 => kit.words.with("start.ago_minutes", &[("m", &left)]),
+                    _ => kit.words.with("start.ago_hours", &[("h", &h), ("m", &left)]),
+                };
+                let kind = if step == self.moment { Card::Chosen } else { Card::Plain };
+                if kit.card(ui, on, ui.scope_id().with(step), &ago, kind).clicked() {
+                    (self.moment, self.sure) = (step, 0);
+                }
+                let p = ui.painter();
+                let at = on.left_center() + vec2(18.0, 0.0);
+                kit.write(p, at, Align2::LEFT_CENTER, &ago, BODY, fine::NAME, Weight::Bold);
+                let day = match m["days"].as_u64() {
+                    Some(0) | None => kit.say("start.written_today"),
+                    Some(1) => kit.say("start.written_yesterday"),
+                    Some(n) => kit.words.with("start.written_days", &[("n", &n.to_string())]),
+                };
+                let side = on.right_center() - vec2(18.0, 0.0);
+                kit.write(p, side, Align2::RIGHT_CENTER, &day, SMALL, TEXT, Weight::Regular);
+            }
+        });
+        let chosen = list(&older).iter().any(|m| m["step"] == self.moment);
+        let sure = self.sure == self.chosen;
+        let words = kit.say(if sure { "start.go_back_sure" } else { "start.go_back" });
+        let go = Rect::from_min_max(pos2(foot.right() - 200.0, foot.top()), foot.max);
+        if kit.button_at(ui, go, &words, Kind::Main, chosen).clicked() {
+            if sure {
+                (self.page, self.sure) = (Page::Worlds, 0);
+                return Next::Wish(json!({"do": "play_world", "world": self.chosen, "back_to": self.moment}));
+            }
+            self.sure = self.chosen;
+        }
+        Next::Stay
     }
 
     fn begin(&mut self, ui: &mut Ui, kit: &Kit, mut room: Rect) -> Next {
