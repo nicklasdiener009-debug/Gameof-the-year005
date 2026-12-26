@@ -7,7 +7,6 @@ or a leg, is drawn once from real shapes, leaf by leaf, and a crown is made of a
 whole, its alpha the cut. `strips(...)` puts them up. Written like trees.py: x north, y up, z east, in metres.
 """
 import numpy as np
-from PIL import Image
 from scipy.ndimage import gaussian_filter1d
 
 SIZE, FINE = 1024, 2               # of a whole sheet, two by two sprays; drawn that many times finer
@@ -132,6 +131,7 @@ def encoded(a):
 
 
 def sheet(kind):
+    from PIL import Image  # only to draw the picture; the shapes need no Pillow
     from brook_files import raster
     from scipy.ndimage import distance_transform_edt, gaussian_filter
     cell = SIZE // 2
