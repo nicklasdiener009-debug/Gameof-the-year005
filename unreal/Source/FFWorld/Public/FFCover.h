@@ -33,7 +33,7 @@ namespace FFCover
 	/// The team's start, see `yard` in world/shaped.json: the middle of its trodden ground in metres of the
 	/// world, how far around it things are left lying, and over how many metres that ends.
 	constexpr double StartNorth = 2028, StartEast = 1777;
-	constexpr float StartReach = 34, StartFade = 12;
+	constexpr float StartReach = 24, StartFade = 12;
 
 	struct Point
 	{

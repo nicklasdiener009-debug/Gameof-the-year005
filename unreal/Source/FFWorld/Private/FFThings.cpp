@@ -97,6 +97,7 @@ void AFFThings::PutUp(bool OnlySmall)
 				Copies.Reach = *Far * Spare.Reach;
 				Copies.Shadow &= Spare.Shadows;
 			}
+			Copies.Sway = 3000.f * Spare.Wind;
 			const double Larger = Far ? Spare.Size() : 1.0;
 			Copies.Places.Reserve(Things.Num());
 			Copies.Tints.Reserve(Things.Num());
