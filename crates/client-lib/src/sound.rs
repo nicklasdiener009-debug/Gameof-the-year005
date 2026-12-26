@@ -1162,10 +1162,11 @@ fn ground(client: &Client, feet: [f64; 3]) -> usize {
     let [x, y, z] = feet.map(|mm| mm as i32);
     let land = client.land().land();
     let height = land.height(x, z);
-    if y > height + 60 {
-        WOOD
-    } else if land.water(x, z).is_some_and(|w| w > y + 30) {
+    // Before the wood: who swims is far above the bed, too.
+    if land.water(x, z).is_some_and(|w| w > y + 30) {
         WATER
+    } else if y > height + 60 {
+        WOOD
     } else {
         let kind = land.ground(x, z) as usize;
         let snowed = client.content().season_look(client.moment().0)[2] >= SNOWED;

@@ -41,6 +41,7 @@ namespace FFPerson
 		double For = 0;               // seconds since that began; the same for everybody who watches
 		bool bCarries = false;        // a load in both arms
 		float Seat = 0;               // height of the saddle, 0 on foot
+		bool bSwims = false;          // the feet hang in deep water, head and neck are out
 		bool bRows = false;           // on the bench of a rowing boat, whose keel is where the feet would stand
 		bool bHasThing = false;       // what the hands are at stands in this box
 		double Low[3] = {}, High[3] = {};
@@ -82,7 +83,7 @@ namespace FFPerson
 		/// What decides which clips are shown. A change of it starts a new movement.
 		struct Doing
 		{
-			bool bFlying = false, bMoving = false, bCarries = false, bRides = false, bRows = false, bClimbs = false;
+			bool bFlying = false, bMoving = false, bCarries = false, bRides = false, bRows = false, bClimbs = false, bSwims = false;
 			Does What = Does::Nothing;
 			bool operator==(const Doing&) const = default;
 		};
@@ -115,6 +116,9 @@ namespace FFPerson
 		void HoldHand(int Side, Vec At, Vec Along);
 		void Sit();
 		void Row();
+		void Swum(const Ground& Floor, float Time);
+		void Swim();
+		void PullArm(int Side, Vec To);
 		void Aprons();
 		float Behind(Vec Hip, Vec Ball) const;
 		float Way() const;
@@ -139,6 +143,9 @@ namespace FFPerson
 		Follow<Vec> Leaning, Lead, Told[2];
 		float Waves = -60, Raised[2] = {}, Waving = 0, Met = 0, Nods = 0; // seconds since they last waved; how far each hand has left the clip
 		Follow<float> Base, YawLag, Dip, Gaze, GazeUp;
+		float Afloat = 0, Prone = 0, Stroke = 0, Tipped = 0; // how far the strokes have taken over, how flat the body lies, where the stroke is
+		Vec Lies, Held[2];                           // where lying in the water has the hips, beside where standing has them; the wrists
+		bool bLands = false;                         // out of the water in this very picture
 		float HipsWay = 0, Level = 1, Short = 0, Life = 0, Sway = 0;
 		std::array<Quat, Keys> Extra;
 		std::array<std::array<Place, 2>, 2> ClipFeet;  // left, right: foot and ball

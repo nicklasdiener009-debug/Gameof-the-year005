@@ -1186,10 +1186,13 @@ impl FfClient {
             }
             self.note(note);
         }
+        let map: &Map = self.client.land();
+        let swims = |[x, y, z]: [f64; 3]| ff_players::swims(Pos::new(x as i32, y as i32 - 30, z as i32), map);
         let other = |o: &crate::Other| FfBody {
             player: o.player.0,
             turn: o.turn.into(),
-            moving: o.moving.to_bytes().first().copied().unwrap_or(0).into(),
+            // the header has the numbers
+            moving: u32::from(o.moving.to_bytes().first().copied().unwrap_or(0)) | if swims(o.feet) { 8 } else { 0 },
             team: o.team.0.into(),
             feet: metres(o.feet),
             look_up: o.look_up,

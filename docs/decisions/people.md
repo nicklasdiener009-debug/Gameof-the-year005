@@ -91,3 +91,10 @@ way at once, which keeps them the same for everybody; the picture lets them walk
 rounds and lies down: a sheep on its knees first, a goose straight down, a dog sits, then lies and lays its head down. A dog
 that lies sits up when somebody comes near. `FFBeast::Seen::Rest` is 0 on its feet, 0.5 halfway and 1 down; `LiesOf` holds
 the two poses of each kind, and getting up is the same way back. Up again, sheep and dogs shake themselves.
+
+**2026-12-26, swimming and falls.** Water deeper than 1.4 m carries people with head and neck out, at 45 % of the usual speed;
+below that they wade, slower the deeper it is. There is no breath to run out of: crossing a river costs time and a drawn
+weapon, not life. Nobody holds a weapon in the water, and a weapon can't be drawn while falling, because that would begin
+the fall anew. A landing above 11 m a second (a fall of more than 4 m) takes life in proportion, about 26 m take all of
+it, and water breaks every fall. Both numbers are in the balance (`fall_safe_mm_per_s`, `fall_wound_pct`). Client and server walk by the same
+code, so nothing new goes over the network and the save stays as it is.

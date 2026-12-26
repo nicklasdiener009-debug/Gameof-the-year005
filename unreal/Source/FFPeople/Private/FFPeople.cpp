@@ -893,6 +893,7 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 			What.Yaw = Wrap(float(FMath::DegreesToRadians(90.0 - Yaw)));
 			What.Seconds = One.Waited;
 			What.bOnGround = !(Is.moving & FF_IN_AIR);
+			What.bSwims = !Ride && Is.moving & FF_SWIMS;
 			What.LookUp = Now.LookUp;
 			What.What = Sword ? Does::Nothing : Now.What;
 			What.Fight = Fight;
@@ -917,7 +918,7 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 				return float(Link.Library().height(Link.Client(), FMath::RoundToInt32(East * Mm), FMath::RoundToInt32(North * Mm)) / High);
 			};
 			// On a floor or stairs the land says nothing about where the feet stand.
-			const bool bOnLand = Away < SimplerFrom[1] && FMath::Abs(Land(What.X, What.Z) - What.Y) < 0.06;
+			const bool bOnLand = What.bSwims || (Away < SimplerFrom[1] && FMath::Abs(Land(What.X, What.Z) - What.Y) < 0.06);
 			One.Pose->Step(What, bOnLand ? PersonPose::Ground(Land) : PersonPose::Ground());
 			One.Shown.Next(What.X, What.Y, What.Z, What.Yaw, One.Pose->Now, Until);
 			// Not everybody in the same picture.

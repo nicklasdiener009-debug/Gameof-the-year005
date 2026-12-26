@@ -272,6 +272,17 @@ class People(unittest.TestCase):
         self.assertGreater(got["soles"], 0.0, "the feet go through the boat")
         self.assertGreater(got["knees"], 0.5, "the legs are not bent")
 
+    def test_a_swimmer_keeps_the_head_out(self):
+        for rate in (30, 144):
+            got = self.measured("swim", rate)
+            self.assertGreater(got["head_low"], 1.35, "the head goes under (the water is at 1.4 m)")
+            self.assertLess(got["head_high"], 1.75)
+            self.assertLess(got["flat"], 1.0, "who swims does not lie in the water")
+            self.assertGreater(got["upright"], 1.1, "who stays in one place lies down")
+            self.assertEqual(got["out"], 1)
+            # A knee may change its bend at once where the feet find the ground, still under water.
+            self.assertLess(got["quickest"] / rate, 0.18 + 5 / rate, "something jumps on the way in or out (metres)")
+
     def test_between_the_poses(self):
         """30 poses a second near, 10 far; what is drawn in between is as steady as the poses."""
         for rate in (60, 144):

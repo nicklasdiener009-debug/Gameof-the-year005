@@ -193,7 +193,7 @@ enum {
     FF_END_STRANGER = 22 /* another computer answers at this address */
 };
 /* FfBody.moving is a sum of these. */
-enum { FF_WALKS = 1, FF_SPRINTS = 2, FF_IN_AIR = 4 };
+enum { FF_WALKS = 1, FF_SPRINTS = 2, FF_IN_AIR = 4, FF_SWIMS = 8 };
 
 /* FfBody.doing and FfMe.doing. A single act, such as building something, shows for a second,
  * and as long as the same is done again within that time. The others last as long as they last.

@@ -453,6 +453,42 @@ static int Rowed(const Moves& M, float Rate)
 	return 0;
 }
 
+/// Treads water, swims, and walks out at a bank: where the head, the hands and the feet are.
+static int Swam(const Moves& M, float Rate)
+{
+	Watch One(M, 7, Rate);
+	One.S.bSwims = true;
+	One.S.bOnGround = false;
+	const auto Bed = [](double, double Z) { return -3.f + Clamp(float(Z) - 9, 0, 6) * 0.5f; };
+	float Low = 9, High = 0, Flat = 0, Upright = 9, Quick = 0;
+	std::vector<Place> Was;
+	double Before = 0;
+	const auto Go = [&](float Seconds, float Speed, bool bSettled, bool bLies)
+	{
+		for (float T = 0; T < Seconds; T += One.S.Seconds)
+		{
+			One.S.Z += double(Speed * One.S.Seconds);
+			One.S.Y = std::max(-1.4, double(Bed(0, One.S.Z)));
+			One.S.bSwims = One.S.Y < -1.35;
+			One.S.bOnGround = !One.S.bSwims;
+			One.Body.Step(One.S, Bed);
+			const std::vector<Place>& Now = One.Body.Now;
+			const float Eyes = Now[M.KeyBone[Head]].P.Y;
+			const float Down = Eyes - std::min(Now[M.Leg[0][Foot]].P.Y, Now[M.Leg[1][Foot]].P.Y);
+			if (One.S.bSwims) { Low = std::min(Low, Eyes); High = std::max(High, Eyes); }
+			if (bSettled && T > Seconds - 1.5f) { (bLies ? Flat : Upright) = bLies ? std::max(Flat, Down) : std::min(Upright, Down); }
+			for (size_t B = 1; B < Was.size(); ++B) { Quick = std::max(Quick, (Now[B].P - Was[B].P + Vec{0, float(One.S.Y - Before), 0}).Length() / One.S.Seconds); }
+			Was = Now;
+			Before = One.S.Y;
+		}
+	};
+	Go(3, 0, true, false);
+	Go(4, 1.8f, true, true);
+	Go(4, 1.8f, false, false);
+	std::printf("{\"head_low\": %f, \"head_high\": %f, \"flat\": %f, \"upright\": %f, \"quickest\": %f, \"out\": %d}\n", Low, High, Flat, Upright, Quick, int(!One.S.bSwims));
+	return 0;
+}
+
 /// Poses 30 and 10 times a second, pictures at `Rate`: what is drawn in between slides no more than the poses do.
 static int BetweenPoses(const Moves& M, float Rate)
 {
@@ -597,6 +633,7 @@ int main(int Count, char** Args)
 	if (!std::strcmp(Args[2], "reach")) { return Reached(M, Rate); }
 	if (!std::strcmp(Args[2], "climb")) { return Climbed(M, Rate); }
 	if (!std::strcmp(Args[2], "row")) { return Rowed(M, Rate); }
+	if (!std::strcmp(Args[2], "swim")) { return Swam(M, Rate); }
 	if (!std::strcmp(Args[2], "between")) { return BetweenPoses(M, Rate); }
 	if (!std::strcmp(Args[2], "cost")) { return Cost(M, Rate); }
 	if (std::strcmp(Args[2], "doings")) { return 0; }
