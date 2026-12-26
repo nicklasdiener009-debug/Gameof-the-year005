@@ -155,6 +155,7 @@ bool AFFPeople::Load()
 		Guard = nullptr;
 	}
 	Hammer = Asset<UStaticMesh>(TEXT("hammer"));
+	MakeRipples();
 	// The longsword comes with the fighters' pack, if not with ours.
 	UStaticMesh* Long = Asset<UStaticMesh>(TEXT("longsword"));
 	Long = Long ? Long : LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Made/Fighters/longsword.longsword"), nullptr, LOAD_NoWarn | LOAD_Quiet);
@@ -1046,6 +1047,7 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 		}
 	}
 	Gleam->SetVisibility(bGleams);
+	DrawRipples(Frame, From, Time);
 	for (auto One = In->People.CreateIterator(); One; ++One)
 	{
 		if (!One.Value().bStillThere)

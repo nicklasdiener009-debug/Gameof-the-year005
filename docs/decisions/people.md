@@ -121,3 +121,7 @@ made the player feel like a camera. They hang low at both sides, clear of the mi
 same step as the sway of the head. In the water the hammer is away and the hands swim. On a horse, in a boat and on the
 ground they are hidden, because the view has no hands for reins and oars. The frame's spare field after `riding` became
 `moving`, so the layout of the frame stays the same.
+
+**2026-12-26, rings on the water.** One ring for each stroke, a large one where somebody comes in, 64 at most, 60 m far. The
+effect is one flat square with waves worked out in the material, so the game only says where and when. The rings lie flat
+on the resting height of the water: small waves of the water's own material may cross them.

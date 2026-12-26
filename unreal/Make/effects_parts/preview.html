@@ -101,9 +101,13 @@ const rain = air("vec3 s=fx_rain_spot(b.x,b.y,Time,Eye,Box,Wind,Snow);vec3 p=fx_
 const leaf = air("vec3 s=fx_leaf_spot(b.x,b.y,Time,Eye,Box,Wind);vec3 p=fx_leaf(a,b.x,b.y,Time,Eye,Box,Right,Up,Much,s,top(s),x,y);", "",
   "vec3 l=fx_leaf_light(k,Kind,Seen,Shade,Turned,Sun,Sky,c);");
 
+const ripple = program(`${SAME}in vec2 a;uniform float Lasts;out vec2 k;out float Old,Strong,Own;void main(){float x=0.0,y=0.0,z=0.0;
+  vec3 p=At+fx_ripple(a,I,Time,Lasts,x,y,z);Old=x;Strong=y;Own=z;k=a;gl_Position=M*vec4(p,1.0);}`,
+  `${LIGHT}in vec2 k;in float Old,Strong,Own;void main(){float c=0.0;vec3 l=fx_ripple_light(k,Old,Strong,Own,Sun,Sky,c);o=vec4(shown(l),c);}`);
+
 const BRICK = [0.62, 0.36, 0.25], STONE = [0.55, 0.52, 0.47], OAK = [0.19, 0.14, 0.10], EARTH = [0.17, 0.15, 0.11];
 const yard = mesh([
-  ...box(0, 0, -20, 30000, 30000, 20, EARTH),
+  ...box(0, 0, -20, 30000, 30000, 20, EARTH), ...box(0, -4000, 0, 3000, 3000, 2, [0.03, 0.045, 0.045]),
   ...[-520, 0, 520].flatMap((y) => [...box(520, y, 0, 300, 300, 330, BRICK), ...box(520, y, 330, 90, 90, 260, STONE)]),
   ...box(60, -430, 0, 170, 170, 95, OAK), ...box(0, 430, 0, 200, 160, 150, OAK),
   ...box(20, 0, 0, 150, 150, 70, STONE), ...box(95, 0, 70, 20, 150, 110, STONE), ...box(-190, 170, 0, 45, 70, 62, [0.12, 0.12, 0.13]), ...box(-300, -650, 285, 500, 400, 15, OAK),
@@ -124,6 +128,8 @@ for (const [name, p] of Object.entries(LOOKS.sparks)) meshes[name] = quads([...A
 const both = (one, other) => quads([...Array(one).keys()].map((n) => [n / one, 0]).concat([...Array(other).keys()].map((n) => [(n + 0.3) / other, 1])));
 meshes.rain = both(LOOKS.air.rain.streaks, LOOKS.air.rain.rings);
 meshes.leaves = both(LOOKS.air.leaves.leaves, LOOKS.air.leaves.specks);
+
+meshes.ripple = quads([[0, 0]]);
 
 window.draw = (name, time) => {
   const s = SCENES[name], [h, d] = s.sun.map((v) => v * Math.PI / 180);
@@ -147,6 +153,12 @@ window.draw = (name, time) => {
     show(meshes[kind]);
   }
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  // Somebody swims to the north, somebody else treads water: rings as AFFPeople lays them.
+  if (s.rings) for (let n = 0; n < 4; n++) {
+    const swims = time - (time % 0.6) - 0.6 * n, treads = time - (time % 0.9) - 0.9 * n;
+    use(ripple, { At: [(swims % 6) * 130 - 260, -3900, 2], I: [190, 0.9, (swims * 0.37) % 1, swims], Lasts: LOOKS.water.ripple.seconds }); show(meshes.ripple);
+    use(ripple, { At: [150, -4250, 2], I: [120, 0.6, (treads * 0.61) % 1, treads], Lasts: LOOKS.water.ripple.seconds }); show(meshes.ripple);
+  }
   if (s.rain) { use(rain, { Eye: e.from, Box: LOOKS.air.rain.box, Much: s.rain, Snow: s.snow || 0 }); show(meshes.rain); }
   if (s.leaves) { use(leaf, { Eye: e.from, Box: LOOKS.air.leaves.box, Much: s.leaves, Turned: s.turned ?? 0 }); show(meshes.leaves); }
   if (gl.getError()) stop("WebGL refused something");

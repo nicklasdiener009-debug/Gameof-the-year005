@@ -53,6 +53,8 @@ def every():
         p = looks.AIR[name]
         pieces = [(n / p[some], 0.0) for n in range(p[some])] + [((n + 0.3) / p[others], 1.0) for n in range(p[others])]
         out[name] = [squares(pieces, (p["box"] / 200,) * 3)]
+    for name, p in looks.WATER.items():
+        out[name] = [squares([(0.0, 0.0)], (p["reach"], 0.1, 0.1))]
     return out
 
 

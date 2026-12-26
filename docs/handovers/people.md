@@ -10,8 +10,8 @@ what, in the wild and in the yards. `beasts.txt` in `unreal/Make/people_test/` h
 renew it when a model's joints move. Without the models the animals are plain shapes.
 
 Swimming: `walk.rs` carries who is in more than 1.4 m of water, `FF_SWIMS` in `FfBody.moving` tells the picture, and
-`PersonPose::Swim` moves them: breaststroke when they go ahead, treading water otherwise. There are no rings on the
-water yet.
+`PersonPose::Swim` moves them: breaststroke when they go ahead, treading water otherwise. `FFRipples.cpp` lays rings on the
+water around them (`ripple` in `effects_parts`), one with each stroke.
 
 Own arms: `FFOwnArms.cpp` draws them. While nothing else needs the hands, `Ready` (in `FFPersonPose.h`) tells and
 `PersonPose::Wait` shows them before the eyes: hammer in the right hand, swinging with the steps, pulling through the water
