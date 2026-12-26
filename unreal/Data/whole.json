@@ -1,0 +1,21 @@
+{
+	"about": "The new things one after another in a new world: wood from a tree, then the screens. make.py play --script=unreal/Data/whole.json --out=FOLDER --screens. A picture every 5 seconds, from second 1 on.",
+	"seconds": 87,
+	"do": [
+		{ "at": 0.5, "for": 4, "turn": 90, "up": -10 },
+		{ "at": 5, "for": 44, "to_tree": true },
+		{ "at": 38, "press": "use" },
+		{ "at": 40, "press": "use" },
+		{ "at": 42, "press": "use" },
+		{ "at": 44, "press": "use" },
+		{ "at": 46, "press": "use" },
+		{ "at": 49, "screen": "bag" },
+		{ "at": 54, "screen": "build_menu" },
+		{ "at": 59, "screen": "map" },
+		{ "at": 64, "screen": "skills" },
+		{ "at": 69, "screen": "settings" },
+		{ "at": 74, "screen": "" },
+		{ "at": 75, "for": 5, "forward": 1, "turn": 160 },
+		{ "at": 80, "for": 5, "forward": 1, "up": -25 }
+	]
+}

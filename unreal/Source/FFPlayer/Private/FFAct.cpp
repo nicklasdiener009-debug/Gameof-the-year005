@@ -65,6 +65,11 @@ bool FFFAct::Load()
 		From->TryGetStringField(TEXT("blow"), Blow);
 		From->TryGetBoolField(TEXT("weapon"), Deed.bWeapon);
 		From->TryGetBoolField(TEXT("face"), Deed.bFace);
+		From->TryGetBoolField(TEXT("to_tree"), Deed.bToTree);
+		if (FString Screen; From->TryGetStringField(TEXT("screen"), Screen))
+		{
+			Deed.Screen = Screen;
+		}
 		if (int32 Slot = 0; From->TryGetNumberField(TEXT("slot"), Slot))
 		{
 			Deed.Slot = Slot - 1;
@@ -122,4 +127,15 @@ FFFWish FFFAct::Between(double From, double To) const
 bool FFFAct::Faces(double Time) const
 {
 	return Deeds.ContainsByPredicate([Time](const FDeed& D) { return D.bFace && Time >= D.At && Time < D.At + D.For; });
+}
+
+bool FFFAct::ToTree(double Time) const
+{
+	return Deeds.ContainsByPredicate([Time](const FDeed& D) { return D.bToTree && Time >= D.At && Time < D.At + D.For; });
+}
+
+const FString* FFFAct::Screen(double From, double To) const
+{
+	const FDeed* Deed = Deeds.FindByPredicate([From, To](const FDeed& D) { return D.Screen && D.At >= From && D.At < To; });
+	return Deed ? &*Deed->Screen : nullptr;
 }
