@@ -182,7 +182,7 @@ fn aimed(w: &World, player: PlayerId, rng: &mut Rng) -> PlayerCommand {
         49 => C::Eat { item },
         50 => C::ChooseTrades { first: pick(rng, &trades), second: pick(rng, &trades).filter(|_| yes) },
         51 => C::ChooseGuild { guild: pick(rng, &guilds).unwrap() },
-        52 => C::Equip { gear: [small, rng.below(4) as u8, rng.below(4) as u8, rng.below(4) as u8] },
+        52 => C::Equip { gear: [small, rng.below(4) as u8, rng.below(4) as u8, rng.below(4) as u8].into() },
         53 => C::Mark { x: pos.x, z: pos.z, kind: small },
         54 => C::Unmark { mark: pick(rng, &marks).unwrap_or(entity) },
         55 => C::Mine { deposit: DepositId(any(rng, w.map().deposits().count())) },
@@ -196,7 +196,7 @@ fn aimed(w: &World, player: PlayerId, rng: &mut Rng) -> PlayerCommand {
         65 => C::SetLook { look: Look { skin: small, bare: rng.below(3) as u8, dye: small } },
         66 => C::CallHorse {},
         67 => C::Chop { at: pos },
-        68 => C::Forge { what: small, parts: small, work: [small; 6] },
+        68 => C::Forge { what: small, parts: u32::from(small) << rng.below(12), work: [small; 6] },
         69 => C::Quench { fire: entity },
         70 => C::WakeAt { bed: yes.then_some(entity) },
         _ => match small {
@@ -204,6 +204,12 @@ fn aimed(w: &World, player: PlayerId, rng: &mut Rng) -> PlayerCommand {
             1 => C::DeliverOrder { market: entity, item, amount },
             2 => C::AskVillage { store: entity, item: yes.then_some(item) },
             3 if rng.below(4) == 0 => C::Draw {},
+            4 => match rng.below(4) {
+                0 => C::UseSkill {},
+                1 => C::SetSkill { skill: rng.below(50) as u8, on: yes },
+                2 => C::Pocket { item, amount, out: yes },
+                _ => C::DropItems { item, amount },
+            },
             _ => C::Sheathe {},
         },
     }

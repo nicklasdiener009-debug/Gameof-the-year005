@@ -24,14 +24,14 @@ namespace FFBeast
 		{
 			switch (What)
 			{
-			case Kind::Stag: case Kind::Hind: return {1.f, 0.10f, 0.10f, {1.50f, 0.25f, -1.05f}, 0.20f, 0.17f, false};
-			case Kind::Boar: return {0.95f, 0.07f, 0.09f, {0.25f, 0.25f, 0.25f}, 0.10f, 0.30f, false};
-			case Kind::Hare: return {1.35f, 0.32f, 0.30f, {1.15f, 0.35f, -0.70f}, 0.45f, 0.32f, true};
-			case Kind::Sheep: return {0.95f, 0.06f, 0.08f, {1.20f, 0.30f, -0.80f}, 0.15f, 0.40f, false};
-			case Kind::Dog: return {1.05f, 0.18f, 0.12f, {1.15f, 0.35f, -0.80f}, 0.15f, 0.24f, false};
-			case Kind::Wolf: return {1.10f, 0.20f, 0.11f, {1.15f, 0.35f, -0.80f}, 0.10f, 0.22f, false};
+			case Kind::Stag: case Kind::Hind: return {1.f, 0.10f, 0.10f, {1.78f, 0.42f, -1.10f}, 0.20f, 0.17f, false};
+			case Kind::Boar: return {0.95f, 0.07f, 0.09f, {0.62f, 0.45f, -0.25f}, 0.10f, 0.30f, false};
+			case Kind::Hare: return {1.35f, 0.32f, 0.30f, {1.50f, 0.60f, -0.70f}, 0.45f, 0.32f, true};
+			case Kind::Sheep: return {0.95f, 0.06f, 0.08f, {1.55f, 0.45f, -0.85f}, 0.15f, 0.40f, false};
+			case Kind::Dog: return {1.05f, 0.18f, 0.12f, {1.35f, 0.50f, -0.80f}, 0.15f, 0.24f, false};
+			case Kind::Wolf: return {1.10f, 0.20f, 0.11f, {1.35f, 0.50f, -0.80f}, 0.10f, 0.22f, false};
 			case Kind::RidingHorse: case Kind::CartHorse: return {What == Kind::CartHorse ? 0.92f : 1.f, 0.05f, 0.11f, {1.30f, 0.30f, -0.75f}, 0.14f, 0.27f, false};
-			default: return {0.95f, 0.f, 0.16f, {1.15f, 1.05f, -0.35f}, 0.12f, 0.42f, false};
+			default: return {0.95f, 0.f, 0.16f, {1.20f, 1.10f, -0.35f}, 0.12f, 0.42f, false};
 			}
 		}
 		/// How it lies down and gets up again: a sheep on its knees first, a dog sits first. Metres in the model.

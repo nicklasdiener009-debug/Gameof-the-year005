@@ -32,6 +32,8 @@ public:
 private:
 	/// Passes the season on to the land's materials, see Make/brook.py.
 	void TellSeason(float Seconds);
+	/// How thick the crowns of trees stand around and above the eyes, 0 to 1. valley.py has the same.
+	float LeavesOver(const FVector& Eyes);
 
 	UPROPERTY()
 	TObjectPtr<UMaterialParameterCollection> Year;
@@ -77,6 +79,8 @@ private:
 	bool Plant(const FVector& Eyes, double Within);
 	/// Keeps in mind where something is built: nothing grows through a floor.
 	void OnFrame(const FfFrame& Frame);
+	/// Lays water into the halls of an expedition that flood now, as high as it stands there.
+	void ShowFloods();
 	/// Takes down all land, to be laid anew.
 	void Clear();
 	/// Takes away the plants that stand where something was just built, or lets them grow again.
@@ -100,6 +104,8 @@ private:
 	uint32 Stood = 0;
 	double Corner = 0.0;
 	TMap<FIntPoint, FTile> Drawn;
+	/// The water in the halls that flood, in the order of ff_floods.
+	TArray<TWeakObjectPtr<UStaticMeshComponent>> Floods;
 	TMap<FIntPoint, FRaw> Known;
 	/// Whole tiles near by, for what grows there.
 	TMap<FIntPoint, TSharedPtr<FWhole>> Near;
@@ -110,6 +116,8 @@ private:
 	FFCover::RegionMap Where;
 	/// The nearest is last.
 	TArray<TPair<FIntPoint, int32>> Todo;
+	/// Seconds until the leaves above the eyes are looked at again.
+	float LeavesIn = 0.f;
 	FIntPoint Around = FIntPoint(MIN_int32, MIN_int32);
 
 	struct FGroup

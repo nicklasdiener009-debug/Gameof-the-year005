@@ -58,6 +58,8 @@ pub(super) struct Alive {
     points: BTreeMap<u32, u64>,
     /// Since when each of the others uses something.
     uses: BTreeMap<u32, u64>,
+    /// Since when each claps.
+    claps: BTreeMap<u32, u64>,
 }
 
 /// Even over all numbers, the same on every machine.
@@ -111,6 +113,7 @@ impl Listening {
         self.thunder(client);
         self.words(client);
         self.reaching(client);
+        self.clapping(client);
     }
 
     fn body(&mut self, client: &Client) {
@@ -268,6 +271,23 @@ impl Listening {
             points.insert(p.player.0, p.age_us);
         }
         self.alive.points = points;
+    }
+
+    /// Hands that clap, the own ones too.
+    fn clapping(&mut self, client: &Client) {
+        let own = client.me().player.map(|player| (player, client.me().does, client.me().feet));
+        let mut claps = BTreeMap::new();
+        for (player, does, feet) in client.others().iter().map(|o| (o.player, o.does, o.feet)).chain(own) {
+            if does.doing != (Doing::Claps {}) {
+                continue;
+            }
+            let new =
+                claps.insert(player.0, does.since).is_none() && self.alive.claps.get(&player.0) != Some(&does.since);
+            if new && self.now > 1.0 {
+                self.play("claps", Some(feet.map(|mm| (mm / 1000.0) as f32)), 1.0);
+            }
+        }
+        self.alive.claps = claps;
     }
 
     /// Somebody else puts a hand into a chest.

@@ -39,6 +39,10 @@ const SWING_STEPS: u64 = STEPS_PER_SECOND / 2;
 const BOAR_RESTS: u64 = 90 * STEPS_PER_SECOND;
 /// It gives up a charge that reaches nobody.
 const CHARGE_STEPS: u64 = 6 * STEPS_PER_SECOND;
+/// A wolf that leaves is gone once it is so far from everybody. Nearer, the picture would take it for one shot.
+const GONE_MM: u64 = 70_000;
+/// Or after this long, if it is shut in.
+const FLEE_STEPS: u64 = 40 * STEPS_PER_SECOND;
 
 wire_struct! {
     /// One that is after somebody.
@@ -57,6 +61,8 @@ wire_struct! {
         pub hurt: u8,
         /// When a blade last met it.
         pub met: u64,
+        /// A wolf that is done with people and runs off. `came` is then when it turned.
+        pub leaves: bool,
     }
 }
 
@@ -135,7 +141,7 @@ impl World {
         let far = ahead * self.beast_pace(b.kind) as i64 / STEPS_PER_SECOND as i64;
         let part = |n: i32| (far * i64::from(n) / i64::from(cos(0))) as i32;
         let (x, z) = (b.x.saturating_add(part(sin(b.heading))), b.z.saturating_add(part(cos(b.heading))));
-        Some(Seen { id, kind: b.kind, x, z, fleeing: false })
+        Some(Seen { id, kind: b.kind, x, z, fleeing: b.leaves })
     }
 
     fn beast_pace(&self, kind: u8) -> u64 {
@@ -215,6 +221,7 @@ impl World {
                     strikes_at: self.step + STEPS_PER_SECOND,
                     hurt: 0,
                     met: 0,
+                    leaves: false,
                 };
                 self.beasts.all.insert(id, wolf);
             }
@@ -266,6 +273,7 @@ impl World {
             strikes_at: self.step + warn,
             hurt: 0,
             met: 0,
+            leaves: false,
         };
         self.beasts.all.insert(boar.id, beast);
         self.events.push((Audience::Place { pos }, Event::Noticed { by: attacker(BOAR), who, pos }));
@@ -347,6 +355,9 @@ impl World {
         let Some(b) = self.beasts.all.get(&id) else { return };
         let (kind, mut pos) = (b.kind, Pos::new(b.x, self.map.height(b.x, b.z), b.z));
         let (came, strikes_at, mut goal, mut heading) = (b.came, b.strikes_at, b.goal, b.heading);
+        if b.leaves {
+            return self.wolf_leaves(id);
+        }
         // Whom it is after, or else whoever is nearest.
         let after = prey.iter().find(|p| p.id == b.prey).or_else(|| {
             let near = prey.iter().filter(|_| kind == WOLF);
@@ -358,7 +369,12 @@ impl World {
             (WOLF, Some(p)) => flat(pos, p.pos) > LOST_MM || !night || self.step > came + stays,
             (_, Some(p)) => flat(pos, p.pos) > LOST_MM || self.step > strikes_at + CHARGE_STEPS,
         };
-        let Some(p) = after.filter(|_| !done) else { return self.beast_leaves(id) };
+        let Some(p) = after.filter(|_| !done) else {
+            return match kind {
+                WOLF => self.wolf_leaves(id),
+                _ => self.beast_leaves(id),
+            };
+        };
         let away = flat(pos, p.pos);
         let lit = kind == WOLF && self.light_at(pos, self.number("stray_light_mm", 14_000)).is_some();
         // A boar stands and snorts before it comes.
@@ -418,7 +434,45 @@ impl World {
         }
     }
 
-    /// A wolf is gone into the dark. A boar runs off and goes home.
+    /// A wolf runs off into the dark, away from whoever is nearest, until nobody can see it go.
+    fn wolf_leaves(&mut self, id: u16) {
+        let Some(b) = self.beasts.all.get(&id) else { return };
+        let (leaves, mut goal, mut heading) = (b.leaves, b.goal, b.heading);
+        let came = if leaves { b.came } else { self.step };
+        let mut pos = Pos::new(b.x, self.map.height(b.x, b.z), b.z);
+        let there = self.players.all().filter(|(_, p)| p.here && !p.put_away);
+        let nearest = there.min_by_key(|(id, p)| (flat(pos, p.pos), *id)).map(|(_, p)| p.pos);
+        let Some(from) = nearest.filter(|at| flat(pos, *at) <= GONE_MM && self.step <= came + FLEE_STEPS) else {
+            self.beasts.all.remove(&id);
+            return;
+        };
+        if !leaves || (self.step + u64::from(id)).is_multiple_of(LOOK) || goal == (pos.x, pos.z) {
+            let away = towards(from, pos);
+            let part = |n: i32| (20_000 * i64::from(n) / i64::from(cos(0))) as i32;
+            let to = (pos.x.saturating_add(part(sin(away))), pos.z.saturating_add(part(cos(away))));
+            let solids = (&*self.map, &self.building);
+            let land = Land { ground: &*self.map, solids: &solids };
+            let way = Ways::default().find(land, (pos.x, pos.z), to);
+            let corner = way.iter().flatten().find(|c| flat(pos, Pos::new(c.0, 0, c.1)) > 200);
+            goal = corner.copied().unwrap_or((pos.x, pos.z));
+        }
+        let at = Pos::new(goal.0, pos.y, goal.1);
+        let left = flat(pos, at);
+        if left > 0 {
+            heading = towards(pos, at);
+            let far = (self.beast_pace(WOLF) / STEPS_PER_SECOND).min(left) as i64;
+            let part = |n: i32| (far * i64::from(n) / i64::from(cos(0))) as i32;
+            let next = (pos.x.saturating_add(part(sin(heading))), pos.z.saturating_add(part(cos(heading))));
+            if self.map.land().inside(next.0, next.1) {
+                pos = Pos::new(next.0, pos.y, next.1);
+            }
+        }
+        if let Some(b) = self.beasts.all.get_mut(&id) {
+            (b.x, b.z, b.heading, b.goal, b.came, b.leaves) = (pos.x, pos.z, heading, goal, came, true);
+        }
+    }
+
+    /// A boar runs off and goes home.
     pub(crate) fn beast_leaves(&mut self, id: u16) {
         let Some(b) = self.beasts.all.remove(&id) else { return };
         if b.kind != BOAR {

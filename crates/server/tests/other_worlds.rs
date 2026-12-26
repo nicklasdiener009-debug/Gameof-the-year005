@@ -39,7 +39,11 @@ fn a_raider_crosses_to_another_server_and_comes_home() {
     let conjure = w.at[0].players[0].conjuring("fine_axe");
     w.send(0, conjure);
     w.until("an axe", |w| w.at[0].players[0].has("fine_axe") > 0);
-    w.send(0, PlayerCommand::Equip { gear: [1, 0, 0, 0] });
+    w.send(0, PlayerCommand::Equip { gear: [1, 0, 0, 0].into() });
+    let pieces = |s: &Stage| {
+        let world = &s.server().game().world;
+        world.players().all().flat_map(|(id, _)| world.pieces(id)).map(|p| (p.item, p.left)).collect::<Vec<_>>()
+    };
     w.until("it is hers", |w| pieces(&w.at[0]).len() == 1);
     let own = pieces(&w.at[0]);
 
@@ -63,7 +67,7 @@ fn a_raider_crosses_to_another_server_and_comes_home() {
             strangers.push((at, eve));
             continue;
         }
-        eve.say(&ClientMessage::Ready { yes: true, map: ff_base::StateHash([1; 16]) });
+        eve.say(&ClientMessage::Ready { yes: true, map: ff_base::StateHash([1; 16]), wants: 0 });
         strangers.push((at, eve));
     }
     for _ in 0..60 * 10 {
@@ -133,7 +137,7 @@ fn over_bad_lines(line: Profile, seed: u64) {
         w.until("it", |w| w.at[0].players[0].has(id) > 0);
     }
     let planks = w.at[0].players[0].has("plank");
-    w.send(0, PlayerCommand::Equip { gear: [1, 0, 0, 0] });
+    w.send(0, PlayerCommand::Equip { gear: [1, 0, 0, 0].into() });
     w.until("it is hers", |w| pieces(&w.at[0]).len() == 1);
     let own = pieces(&w.at[0]);
     w.until("a raid on the other world", |w| w.at[0].players[0].client.progress().raid.away != 0);

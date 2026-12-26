@@ -238,19 +238,17 @@ impl Screens {
             "equip" => self.game.gear = serde_json::from_value(wish["gear"].clone()).map_err(|_| "invalid")?,
             // whatever it takes, the sample has it
             "forge" => {
-                let number = |key: &str| wish[key].as_u64().map(|n| n as u8).ok_or("invalid");
-                let (weapon, parts) = (number("weapon")?, number("parts")?);
+                let number = |key: &str| wish[key].as_u64().map(|n| n as u32).ok_or("invalid");
+                let (weapon, parts) = (number("weapon")? as u8, number("parts")?);
                 if wish["work"].as_array().is_none_or(|work| work.len() != 6) {
                     return Err("invalid");
                 }
                 // armour stands above the weapons: 16, four for each place, and its make
                 if weapon >= 16 {
                     let worn = self.game.gear.get_mut(usize::from(weapon >> 2 & 3) + 1).ok_or("invalid")?;
-                    *worn = *worn & !15 | parts << 2 | weapon & 3;
+                    *worn = u32::from(weapon & 3) | parts << 2;
                 } else {
-                    let of = [parts & 7, parts >> 3 & 3, parts >> 5];
-                    self.game.gear[0] = weapon | 0x80;
-                    self.game.gear.iter_mut().skip(1).zip(of).for_each(|(make, part)| *make = *make & 15 | part << 4);
+                    (self.game.gear[0], self.game.gear[4]) = (u32::from(weapon) | 0x80, parts);
                 }
                 let alike = |w: &OwnWeapon| if weapon < 16 { w.weapon < 16 } else { w.weapon >> 2 == weapon >> 2 };
                 self.game.weapons.iter_mut().filter(|w| alike(w)).for_each(|w| w.held = false);
@@ -263,6 +261,8 @@ impl Screens {
                 self.game.weapons.push(OwnWeapon {
                     weapon,
                     parts,
+                    class: 1,
+                    tier: 3,
                     left: 60,
                     full: 60,
                     held: true,

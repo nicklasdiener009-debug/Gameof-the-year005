@@ -152,7 +152,7 @@ fn a_boar_warns_charges_who_comes_too_near_and_runs_off() {
 fn an_arrow_turns_a_boar_on_the_archer() {
     let (mut g, _) = night(&[("wolf_every_seconds", 0), ("boar_charge_pct", 5)]);
     g.conjure(&["arrow"]);
-    g.act(PlayerCommand::Equip { gear: [BOW, 0, 0, 0] });
+    g.act(PlayerCommand::Equip { gear: [BOW, 0, 0, 0].into() });
     let me = g.pos();
     let near = g.w.game_near(g.w.step(), &[(me.x, me.z)], 2_000_000).into_iter().filter(|a| a.kind == BOAR);
     let boar = near.min_by_key(|a| (flat(Pos::new(a.x, 0, a.z), Pos::new(me.x, 0, me.z)) as u64, a.id)).unwrap().id;
@@ -190,10 +190,31 @@ fn an_arrow_turns_a_boar_on_the_archer() {
 fn a_beast_takes_no_armour_and_the_world_still_loads() {
     let (mut g, _) = night(&[("wolf_bite_pct", 100)]);
     g.conjure(&["plate_helm", "plate_legs"]);
-    g.act(PlayerCommand::Equip { gear: [0, 3, 0, 3] });
+    g.act(PlayerCommand::Equip { gear: [0, 3, 0, 3].into() });
     let worn = g.w.pieces(g.me).to_vec();
     assert_eq!(worn.len(), 2);
     until(&mut g, 120, "never struck down", |g| g.w.fights().has_fallen(g.me));
     assert_eq!(g.w.pieces(g.me).len(), 2);
     same_after_loading(&mut g, 30);
+}
+
+#[test]
+fn a_wolf_that_is_done_runs_off_before_it_is_gone() {
+    let (mut g, bo) = night(&[("wolf_pack", 1), ("wolf_bite_pct", 0), ("wolf_stays_seconds", 5)]);
+    until(&mut g, 30, "none comes", |g| !seen(g, g.me, WOLF).is_empty());
+    let first = seen(&g, g.me, WOLF)[0].0;
+    until(&mut g, 30, "it never turns", |g| g.w.beasts().get(first).is_none_or(|b| b.leaves));
+    same_after_loading(&mut g, 30);
+    let nearest = |g: &Game, at: Pos| {
+        let both = [g.me, bo].map(|who| flat(at, g.w.players().get(who).unwrap().pos));
+        both[0].min(both[1])
+    };
+    let mut last = 0.0;
+    for _ in 0..60 * STEPS_PER_SECOND {
+        let Some(b) = g.w.beasts().get(first) else { break };
+        last = nearest(&g, Pos::new(b.x, 0, b.z));
+        g.run(1);
+    }
+    assert!(g.w.beasts().get(first).is_none(), "still here: {:?}", g.w.beasts());
+    assert!(last > 65_000.0, "gone at {last} mm, where it would fall over in front of them");
 }

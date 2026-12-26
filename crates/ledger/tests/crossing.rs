@@ -318,9 +318,9 @@ impl Play {
                         *host.found.entry(what).or_default() += 2;
                     }
                     10..=24 if has > 0 => {
-                        host.round.drop(host.now, player, what, 1 + has / 2, Pos::default(), &host.bags).unwrap_or(());
-                        // Refused when time is up; then nothing has left the bag.
-                        if host.round.piles().count() > piles.len() {
+                        // Refused when time is up; then nothing has left the bag. What lies there may just have grown.
+                        let laid = host.round.drop(host.now, player, what, 1 + has / 2, Pos::default(), &host.bags);
+                        if laid.is_ok() {
                             minus(host.bags.of(player), what, 1 + has / 2);
                         }
                     }

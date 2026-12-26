@@ -330,12 +330,14 @@ impl World {
         self.content.structure(id).is_some_and(|s| matches!(s.id.as_str(), "spike_bed" | "snare"))
     }
 
-    pub(crate) fn room_for_trap(&self, team: TeamId, site: SiteId) -> bool {
+    pub(crate) fn room_for_trap(&self, who: Who, site: SiteId) -> bool {
+        let more = self.able(who.id, ff_content::Ability::MoreTraps);
+        let more = if more { self.number("skill_traps", 0) } else { 0 };
         let traps = self.building.all().filter(|(_, b)| {
             let Shape::Block { ref kind, .. } = b.shape else { return false };
-            b.team == team && b.site == site && self.is_trap(kind)
+            b.team == who.team && b.site == site && self.is_trap(kind)
         });
-        (traps.count() as u64) < self.number("traps_per_site", 4)
+        (traps.count() as u64) < self.number("traps_per_site", 4) + more
     }
 
     /// The item is used up as the work starts, whatever comes of it.
@@ -435,9 +437,12 @@ impl World {
             return Err(Refusal::Busy {});
         }
         let now = self.tick();
-        let hours = &mut self.hours;
-        hours.raids.go_home(&hours.rules, now, who.id)?;
-        let ticks = hours.rules.homing.min(u32::MAX.into()) as u32;
+        let mut rules = self.hours.rules.clone();
+        if self.able(who.id, ff_content::Ability::Homing) {
+            rules.homing = rules.homing * self.number("skill_homing_pct", 100).clamp(1, 100) / 100;
+        }
+        self.hours.raids.go_home(&rules, now, who.id)?;
+        let ticks = rules.homing.min(u32::MAX.into()) as u32;
         self.tell(who.id, Event::HomingBegun { ticks });
         Ok(())
     }

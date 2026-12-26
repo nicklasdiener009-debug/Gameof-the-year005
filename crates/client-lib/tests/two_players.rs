@@ -269,6 +269,9 @@ fn two_players_look_at_the_same_machine() {
     let name = |g: &Game, r: &str| g.desks[0].known.name("recipe", r);
     let (plank, beam) = (name(&g, "plank"), name(&g, "timber_beam"));
 
+    // A bench opens on making by hand; its own running is the other side.
+    (0..2).for_each(|who| g.click(who, "Let it run by itself"));
+
     // Ada chooses in her window, and Bob's shows it.
     g.click(0, &plank);
     g.run(120);
@@ -1438,6 +1441,75 @@ fn a_splitter_one_sets_into_a_belt_shows_for_the_other() {
 }
 
 #[test]
+fn each_of_two_players_learns_skills_by_what_they_do() {
+    let mut content = easy_content();
+    content.balance.insert("skill_rank_1".into(), 1);
+    let mut g = Game::on(Stage::with("menus-skills", FAST, content));
+    let branch = |g: &mut Game, who, n: usize| g.ask(who, json!({"ask": "skills"}))["branches"][n].clone();
+    assert_eq!(branch(&mut g, 0, 2)["rank"], 0);
+    g.stage.conjure(0, &["plank"]);
+    g.until("the first rank", |g| branch(g, 0, 2)["rank"] == 1);
+    let heard = |g: &mut Game, who: usize, what: &str| {
+        g.draw(who, vec![]);
+        g.desks[who].told.iter().rfind(|n| n["what"] == what).cloned()
+    };
+    assert!(heard(&mut g, 0, "ranked_building").is_some());
+    assert!(heard(&mut g, 1, "ranked_building").is_none(), "the other has done nothing");
+    g.open(0, Screen::Skills);
+    g.click(0, "Building");
+    g.draw(0, vec![]);
+    g.click(0, "Long Arm");
+    g.until("the skill", |g| branch(g, 0, 2)["skills"][0]["mine"] == true);
+    assert_eq!(branch(&mut g, 1, 2)["skills"][0]["mine"], false);
+    // The page asks anew when it is opened.
+    g.open(0, Screen::Skills);
+    g.click(0, "Building");
+    g.draw(0, vec![]);
+    g.click(0, "Long Arm");
+    g.until("given back", |g| branch(g, 0, 2)["skills"][0]["mine"] == false);
+}
+
+/// One learns to share a meal, and the other is fed by it; a cry on the skill key is told to both and rests.
+#[test]
+fn a_skill_of_one_of_two_players_reaches_the_other() {
+    let mut content = easy_content();
+    (1..=5).for_each(|n| _ = content.balance.insert(format!("skill_rank_{n}"), 1));
+    for s in content.skills.iter_mut().filter(|s| ["shared_table", "war_cry"].contains(&&*s.id)) {
+        (s.needs, s.branch, s.stage) = (None, 1, 1);
+    }
+    let mut g = Game::on(Stage::with("menus-shared", FAST, content));
+    g.stage.conjure(0, &["barley_bread", "barley_pottage"]);
+    let fed = |g: &mut Game, who: usize, item: &str| {
+        let seen = g.ask(who, json!({"ask": "trades"}));
+        let one = seen["fare"].as_array().unwrap().iter().find(|f| f["item"] == item).unwrap().clone();
+        one["left"].as_u64().unwrap() > 0
+    };
+    assert_eq!(g.send(0, json!({"do": "eat", "item": "barley_bread"})), json!({"ok": true}));
+    g.until("bread eaten", |g| fed(g, 0, "barley_bread"));
+    assert!(!fed(&mut g, 1, "barley_bread"));
+    let mine = |g: &mut Game| g.ask(0, json!({"ask": "skills"}))["have"].as_u64().unwrap();
+    for (n, skill) in ["shared_table", "war_cry"].into_iter().enumerate() {
+        assert_eq!(g.send(0, json!({"do": "set_skill", "skill": skill, "on": true})), json!({"ok": true}));
+        g.until("the skill", |g| mine(g) == n as u64 + 1);
+    }
+    assert_eq!(g.send(0, json!({"do": "eat", "item": "barley_pottage"})), json!({"ok": true}));
+    g.until("both are fed", |g| fed(g, 0, "barley_pottage") && fed(g, 1, "barley_pottage"));
+
+    g.stage.players[0].client.send(PlayerCommand::Draw {});
+    g.run(30);
+    g.stage.players[0].client.send(PlayerCommand::UseSkill {});
+    g.until("it rests", |g| !g.stage.players[0].client.rests().is_empty());
+    assert!(g.stage.players[1].client.rests().is_empty());
+    for who in 0..2 {
+        g.draw(who, vec![]);
+        assert!(g.desks[who].told.iter().any(|n| n["what"] == "skill" && n["skill"] == "war_cry"), "player {who}");
+    }
+    let rests = g.ask(0, json!({"ask": "skills"}))["branches"][0]["skills"].clone();
+    let cry = rests.as_array().unwrap().iter().find(|s| s["id"] == "war_cry").unwrap();
+    assert!(cry["rests"].as_u64().unwrap() > 60 && cry["key"] == true);
+}
+
+#[test]
 fn each_of_two_players_takes_up_trades_and_eats_for_themselves() {
     let mut g = Game::new("menus-trades");
     g.stage.conjure(0, &["barley_bread"]);
@@ -1479,6 +1551,26 @@ fn each_of_two_players_takes_up_trades_and_eats_for_themselves() {
     let end = at(&g);
     let gone = [0, 1].map(|who| end[who] - start[who]);
     assert!(gone[1] * 100 > gone[0] * 108, "{gone:?}");
+}
+
+/// Chosen with the number of its card. The page is gone at once, and everybody sees it, she too.
+#[test]
+fn a_gesture_is_chosen_with_its_number() {
+    let mut g = Game::new("menus-gesture");
+    g.run(30);
+    g.open(0, Screen::Gestures);
+    let four = |pressed| Event::Key {
+        key: egui::Key::Num4,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: Default::default(),
+    };
+    g.draw(0, vec![four(true), four(false)]);
+    g.run(30);
+    let claps = |does: ff_client_core::BodyNews| does.doing == ff_client_core::Doing::Claps {};
+    assert!(claps(g.stage.players[0].client.me().does));
+    assert!(g.stage.players[1].client.others().iter().any(|o| claps(o.does)));
 }
 
 #[test]
@@ -1736,4 +1828,56 @@ fn who_is_struck_down_wakes_beside_a_bedroll_that_the_other_sees() {
     let bed = ff_api::EntityId(other.as_u64().unwrap() as u32);
     let bed = g.stage.players[who].client.waking().1.iter().find(|b| b.0 == bed).unwrap().1;
     g.until("beside it", |g| g.stage.players[who].client.me().pos.within(bed, 4000));
+}
+
+/// From one microphone to the other sound card, with who speaks on the screen, and mute.
+#[test]
+fn what_one_says_is_heard_by_the_other() {
+    let mut g = Game::new("menus-voice");
+    let (mut ada, _hers) = ff_game::Listening::new().unwrap();
+    let (mut bob, mut card) = ff_game::Listening::new().unwrap();
+    let hears = ff_game::Hears { seconds: 0.016, voices: 1.0, ..Default::default() };
+    g.run(60);
+    // A hum of 0.4 s, and as long a pause.
+    let mut spoken = 0;
+    let mut second = |g: &mut Game, talks: bool| {
+        let (mut loud, mut seen) = (0.0f32, false);
+        for frame in 0..60 {
+            let hum = |n: usize| {
+                let t = (spoken + n) as f32 / 48_000.0;
+                (1..8).map(|h| (t * 140.0 * h as f32 * std::f32::consts::TAU).sin() * 0.05).sum::<f32>()
+            };
+            let sound: Vec<f32> = (0..800).map(hum).collect();
+            spoken += 800;
+            let says = talks && frame < 24;
+            assert!(ada.speak(&mut g.stage.players[0].client, &sound, 1, 48_000, says));
+            g.run(1);
+            bob.voices(&mut g.stage.players[1].client, &hears);
+            // Nothing else makes a sound: this card was never told of anything but voices.
+            let mut out = [0.0; 1600];
+            card.fill(&mut out);
+            loud = out.iter().fold(loud, |most, x| most.max(x.abs()));
+            seen |= g.ask(1, json!({"ask": "voices"}))["who"][0]["name"] == "Ada";
+            if says && frame > 5 {
+                assert_eq!(g.ask(0, json!({"ask": "voices"}))["own"], "yes");
+            }
+        }
+        (loud, seen)
+    };
+    let (quiet, seen) = second(&mut g, false);
+    assert!(!seen);
+    let (loud, seen) = second(&mut g, true);
+    assert!(seen && loud > quiet + 0.1, "{quiet} and then {loud}");
+    assert_eq!(g.ask(0, json!({"ask": "voices"}))["own"], Value::Null, "the key is up");
+
+    // Bob has enough of it.
+    let who = g.ask(1, json!({"ask": "talk"}))["speakers"][0].clone();
+    assert_eq!((&who["name"], &who["muted"]), (&json!("Ada"), &json!(false)));
+    let desk = &mut g.desks[1];
+    let wish = json!({"do": "mute", "name": who["name"], "yes": true});
+    desk.known.door(&mut g.stage.players[1].client).send(&wish);
+    second(&mut g, false);
+    let (still, seen) = second(&mut g, true);
+    assert!(!seen && still < quiet + 0.1, "{still}");
+    assert_eq!(g.ask(1, json!({"ask": "talk"}))["speakers"][0]["muted"], true);
 }

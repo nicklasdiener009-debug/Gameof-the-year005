@@ -45,6 +45,8 @@ TRIANGLES = (2400, 420, 110, 16)        # at most, for the levels 0 to 3; SCREEN
 WIDE, HIGH = .50, .42                   # a good is never larger on the belt
 CELLS, CELL = 16, 256
 ACROSS = .56                            # metres of a scan in one cell
+# Made of beads too small for many sides: they are shaded round.
+ROUND, TODAY = {"blackberries"}, []
 # What a coloured part is made of, by the category of its good; else plaster, the calmest.
 BASE = {"textile": "linen", "gear": "linen", "ore": "stone_cut", "by_product": "earth", "wood": "oak"}
 
@@ -251,7 +253,7 @@ def level_of(thing, tree, seen, parts, colour_of):
     """Corners of one level: position, normal, uv, tangent, traces of use. y is up, as in every .glb."""
     mesh = thing.data
     mesh.shade_smooth()
-    mesh.set_sharp_from_angle(angle=math.radians(42))
+    mesh.set_sharp_from_angle(angle=math.radians(80 if ROUND & set(TODAY) else 42))
     mesh.calc_loop_triangles()
     normals = [c.vector.copy() for c in mesh.corner_normals]
     at, normal, uv, tangent, marks, index, found, shade = [], [], [], [], [], [], {}, {}
@@ -482,6 +484,7 @@ def main():
     jobs = dict(list(jobs.items())[number - 1::many])
     bad = []
     for one, build in jobs.items():
+        TODAY[:] = [one]
         try:
             build()
             bpy.context.view_layer.update()

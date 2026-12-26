@@ -159,6 +159,10 @@
     }
    ],
    "gives": {
+    "recipes": [
+     "birch_plank",
+     "pine_plank"
+    ],
     "machines": [
      "farmstead",
      "chest"
@@ -279,7 +283,9 @@
    ],
    "gives": {
     "recipes": [
-     "charcoal"
+     "charcoal",
+     "birch_charcoal",
+     "pine_charcoal"
     ],
     "machines": [
      "mine_head_1",
@@ -5047,6 +5053,8 @@
    "barley_bread",
    "barley_pottage",
    "belt_roller",
+   "birch_charcoal",
+   "birch_plank",
    "braced_frame",
    "brick",
    "brick_panel",
@@ -5082,6 +5090,8 @@
    "padded_hose",
    "padded_jack",
    "peg",
+   "pine_charcoal",
+   "pine_plank",
    "plank",
    "pulley",
    "quicklime",
@@ -5168,6 +5178,7 @@
    "barley_bread",
    "barley_pottage",
    "belt_roller",
+   "birch_log",
    "braced_frame",
    "brick",
    "brick_panel",
@@ -5207,6 +5218,7 @@
    "padded_hose",
    "padded_jack",
    "peg",
+   "pine_log",
    "plank",
    "pulley",
    "quicklime",
