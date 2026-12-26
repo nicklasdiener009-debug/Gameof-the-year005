@@ -4,9 +4,10 @@
 //!
 //! The map itself never changes. What is down is kept here, by the foot of the tree.
 
+use crate::commands::HAND_REACH_MM;
 use crate::guards::towards;
 use crate::{stacks, World};
-use ff_api::{Audience, Box3, EntityId, Event, PlayerId, Solids as _, HAND_REACH_MM};
+use ff_api::{Audience, Box3, EntityId, Event, PlayerId, Solids as _};
 use ff_base::{wire_struct, Pos, Wire as _, STEPS_PER_SECOND};
 use ff_building::Shape;
 use ff_content::ItemId;
