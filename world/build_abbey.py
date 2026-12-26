@@ -14,7 +14,6 @@ import pathlib
 import sys
 
 import numpy as np
-from scipy.ndimage import gaussian_filter1d
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import dijkstra, minimum_spanning_tree
 
@@ -118,7 +117,7 @@ def build(plan):
     for points in BROOKS:
         line = resampled_line(points, 1, 8)
         rr, cc = index(line)
-        level = np.minimum.accumulate(gaussian_filter1d(np.minimum(h[rr, cc], GROUND_LEVEL + 3), 15) - .6)
+        level = np.minimum.accumulate(pack.gaussian_filter1d(np.minimum(h[rr, cc], GROUND_LEVEL + 3), 15) - .6)
         d, at = nearest(line, level, 60)
         beside, d = d, np.where(r < RIM + 8, d, land.FAR)       # it comes out of the rock and goes back into it
         w = 1 - smooth(4, 26, d)

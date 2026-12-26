@@ -30,7 +30,7 @@ def spread():
             if (x.get("by_hand") or machs & set(x["machines"])) and all(p["item"] in have for p in x["inputs"]):
                 for p in x["outputs"]:
                     if p["item"] not in have: have.add(p["item"]); grew = True
-HANDPICK = {"iron_ore","copper_ore","limestone","clay","sand","oak_log","flax","barley"} | {i for i, e in I.items() if e.get("felled")}  # gathered by hand near the camp
+HANDPICK = {"iron_ore","copper_ore","limestone","clay","sand","oak_log","flax","barley"} | {i for i, e in I.items() if e.get("falls_after")}  # gathered by hand near the camp
 have |= HANDPICK
 order = [u for u in U.values() if u["how"]=="start"] + sorted((u for u in U.values() if u["how"]=="milestone"), key=lambda u:(S[u["stage"]]["order"],u["order"]))
 given = {}

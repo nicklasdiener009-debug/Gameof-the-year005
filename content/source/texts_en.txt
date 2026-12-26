@@ -344,7 +344,7 @@ structure.stone_belt_wall.description | A workshop wall with a hole at belt heig
 structure.stone_door.description | A brick wall with a door in it, on proper iron hinges.
 structure.name_board.description | Say what this corner of the factory is, before anybody has to ask.
 structure.fingerpost.description | Points the way. Useful the day your factory outgrows your memory.
-structure.lamp_post.description | Two lanterns on an iron post. The night shift is grateful.
+structure.lamp_post.description | Two lanterns on an iron post. Strays stay out of its light at night.
 structure.raising_crane.description | A treadwheel, a jib and a good rope. What your team has raised by hand once, it sets up near here in one go.
 structure.fire_stack.description | Logs stacked against bare rock, and two buckets of cold water beside them. Light it, wait for the glow, and stand back.
 structure.flood_gate.description | A little dam above soft ground. It fills by itself; open it, and the flood washes the vein out. A gate left alone until it is full gives by far the most.
@@ -356,7 +356,8 @@ structure.vine_trellis.description | Leaves for between the wheels. It smells be
 structure.sundial.description | The only clock in the yard that nobody has to wind.
 structure.weather_vane.description | A wheel and an arrow that always look for the wind.
 structure.fountain.description | Water that turns no wheel and drives nothing. That is the point of it.
-structure.brazier.description | A basket of embers to stand around.
+structure.brazier.description | A basket of embers to stand around. Strays stay out of its light at night.
+structure.bedroll.description | Whoever is struck down can wake beside it, instead of where the team began. Lay it where you work.
 structure.banner.description | Your colours, where visitors can see them.
 structure.pennant_line.description | Small flags on a rope. Nobody needs it, and everybody likes it.
 structure.rail_fence.description | Keeps paths apart from places where things swing.

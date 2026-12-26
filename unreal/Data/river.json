@@ -1,0 +1,21 @@
+{
+	"about": "Logs that float down a river from a Log Slide to a Log Boom, and wait there, to film: make.py act --script=unreal/Data/river.json --map=the big map. `yard` and `do` are explained in factory.json and act.json.",
+	"seconds": 40,
+	"yard": {
+		"ahead": 4,
+		"steps": [
+			{ "stand": "map", "east": 503, "north": -2934 },
+			{ "build": "log_boom", "east": 0, "north": 6, "turn": 1 },
+			{ "stand": "map", "east": 484, "north": -2884 },
+			{ "build": "log_slide", "east": 0, "north": 3 },
+			{ "logs": "oak_log", "amount": 8, "seconds": 26, "from": { "east": 0, "north": 3 }, "to": { "east": 19, "north": -44 } },
+			{ "logs": "pine_log", "amount": 8, "seconds": 32, "from": { "east": 0, "north": 3 }, "to": { "east": 19, "north": -44 } }
+		]
+	},
+	"do": [
+		{ "at": 0, "for": 4, "turn": 165, "up": -8 },
+		{ "at": 6, "for": 14, "forward": 0.5 },
+		{ "at": 22, "for": 6, "turn": 30, "up": -6 },
+		{ "at": 30, "for": 6, "turn": -60 }
+	]
+}

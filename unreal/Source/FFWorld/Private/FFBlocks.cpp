@@ -318,7 +318,7 @@ namespace
 		{
 			return {};
 		}
-		const TArray<TSharedPtr<FJsonValue>>*Names, *Rows, *Over;
+		const TArray<TSharedPtr<FJsonValue>>*Names = nullptr, *Rows = nullptr, *Over = nullptr;
 		if (!FFileHelper::LoadFileToString(Text, *Path) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), File) ||
 			!File || !File->TryGetArrayField(TEXT("meshes"), Names) || !File->TryGetArrayField(TEXT("copies"), Rows) ||
 			!File->TryGetArrayField(TEXT("over"), Over))

@@ -174,6 +174,16 @@ impl Entry {
         let at = self.at.clone();
         self.maybe(field)?.ok_or(format!("{at}: {field} is missing"))
     }
+    /// Sorts of trees or rocks that give this, each with after how many pieces it falls. `felled` is what kept saves
+    /// call trees that never fell.
+    fn falls_after(&mut self) -> Result<BTreeMap<String, u16>, String> {
+        self.skip(&["felled"]);
+        let sorts: BTreeMap<String, u16> = self.or("falls_after")?;
+        if sorts.values().any(|pieces| !(1..=1000).contains(pieces)) {
+            return self.wrong("falls_after needs numbers from 1 to 1000");
+        }
+        Ok(sorts)
+    }
     fn or<T: DeserializeOwned + Default>(&mut self, field: &str) -> Result<T, String> {
         Ok(self.maybe(field)?.unwrap_or_default())
     }
@@ -562,7 +572,7 @@ impl Content {
                 color: 0,
                 stage: stage(&mut e)?,
                 raw: e.or("raw")?,
-                felled: e.or("felled")?,
+                felled: e.falls_after()?,
                 value: e.or("value")?,
             };
             if (item.form == Form::Solid) != (item.stack > 0) {
@@ -907,7 +917,7 @@ impl Content {
                 item: ItemId(n.find(&e.at, "items", &item)?),
                 basic: e.need("basic")?,
                 purity_pct,
-                felled: e.or("felled")?,
+                felled: e.falls_after()?,
             });
             e.skip(&["name"]);
             e.done()?;

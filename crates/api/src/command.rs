@@ -169,6 +169,8 @@ wire_enum! {
         /// Agrees to a raid at this hour. When half of the team does, all are bound. Hours count
         /// from 1970.
         20 SignUp { hour: u32 },
+        /// Where to wake after being struck down: beside this bedroll of the own team, or where it began. Also while lying.
+        84 WakeAt { bed: Option<EntityId> },
         /// Takes the own agreement back, until sign-up closes.
         21 CancelSignUp {},
         /// One blow against a wall of the team that is raided.

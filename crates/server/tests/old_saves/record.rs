@@ -29,6 +29,12 @@ fn record() {
     save(crate::play::guests(Content::from_files(&open).unwrap()), &open);
 }
 
+#[test]
+#[ignore = "writes into tests/saves"]
+fn record_woods() {
+    save(crate::play::woods(keep::today()), &keep::files_of_today());
+}
+
 fn save(s: Script, files: &std::collections::BTreeMap<String, Vec<u8>>) {
     let content = Content::from_files(files).unwrap();
 
@@ -128,6 +134,7 @@ fn everything_is_there(s: &Script, t: &Things) {
 
     // Players.
     let players: Vec<(PlayerId, _)> = w.players().all().collect();
+    assert!(players.iter().any(|(id, _)| w.wakes_at(*id).is_some()), "somebody wakes beside a bedroll");
     assert!(players.iter().any(|(_, p)| p.put_away) && players.iter().any(|(_, p)| !p.here && !p.put_away));
     assert!(players.iter().any(|(id, _)| w.players().crafting(*id).count() > 1));
     assert!(players.iter().any(|(_, p)| p.input.forward != 0));

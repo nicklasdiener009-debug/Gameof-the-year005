@@ -16,7 +16,7 @@ namespace
 	const FLinearColor Going(1.9f, 0.6f, 0.1f, 0.75f);
 	const FLinearColor Coming(0.18f, 0.45f, 0.9f, 0.35f);
 	const FLinearColor Into(0.15f, 0.55f, 2.0f, 0.95f);
-	const FLinearColor Out(2.0f, 0.85f, 0.12f, 0.95f);
+	const FLinearColor GoingOut(2.0f, 0.85f, 0.12f, 0.95f);
 	const FLinearColor Caught(2.0f, 1.7f, 0.5f, 0.95f);
 
 	/// cm.
@@ -979,7 +979,7 @@ void AFFHands::DrawPorts(FSketch& Sketch, const FfBuildable& Kind) const
 	{
 		const FVector At = FFPlace::Vector(Port.pos);
 		const FVector Way = FFPlace::Vector(Port.way).GetSafeNormal();
-		Sketch.Colour = Port.out ? Out : Into;
+		Sketch.Colour = Port.out ? GoingOut : Into;
 		Sketch.Arrow(Port.out ? At + Way * 8.0 : At + Way * 68.0, Port.out ? Way : -Way);
 	}
 }

@@ -18,6 +18,7 @@ from standin import amounts, tables
 
 SECOND, HOUR = 60, 216_000         # steps
 FURTHEST = 300 * HOUR
+LIES = 9 * SECOND                  # whoever is struck down gets up again within this
 MOST_BY_HAND = 90                  # times one recipe is queued
 KINDS = ("shaping_bench", "mill", "kiln", "joiner_bench", "weaving_shed", "hearth")
 
@@ -56,6 +57,7 @@ class Player:
         self.me = world.ask(join=name, team=team)["player"]
         seen = self.look()
         self.home, self.deposits = seen["pos"], seen["deposits"]
+        self.goal, self.falls = None, 0         # where it went last and how near, and how often it was struck down
         self.kept, self.shop, self.time = Counter(), {}, Counter()
         mine = [r for r in data["recipes"].values() if r["stage"] == "settlement" and not r["id"].startswith("alt_")
                 and (r.get("by_hand") or set(r["machines"]) & set(KINDS))]        # only machines this player has a place for
@@ -75,6 +77,10 @@ class Player:
         end = self.w.step + 300 * SECOND
         while (why := self.wish(what, **body)) == "Blocked" and what == "Place" and self.w.step < end:
             self.w.wait(10 * SECOND)        # another player may stand there; what was built twice stays in the way
+        for _ in range(5):
+            if not why or not self.back_after_a_fall(lies=why == "Busy"):
+                break
+            why = self.wish(what, **body)
         if why:
             raise Broken(f"{what} {body} was refused: {why}, standing at {self.look()['pos']}")
         if what == "Place":
@@ -100,8 +106,20 @@ class Player:
                 self.go(came[0], came[2], 500)
             self.time["raising"] += self.w.step - begin
 
+    def back_after_a_fall(self, lies=False):
+        """Strays strike down who is outside at night, and that one wakes at home. Like a person it walks back
+        to where it was. False: it was not struck down."""
+        if lies:
+            self.w.wait(LIES)
+        pos = self.look()["pos"]
+        if not self.goal or math.dist((pos[0], pos[2]), self.goal[:2]) <= self.goal[2] + 3000:
+            return lies
+        self.falls += 1
+        self.go(*self.goal)
+        return True
+
     def go(self, x, z, near=1500):
-        begin = self.w.step
+        begin, self.goal = self.w.step, (x, z, near)
         self.w.ask(player=self.me, walk=[x, z], near=near)
         if not self.w.wait(300 * SECOND, arrived=self.me):
             raise Broken(f"no way to {x}, {z}: stands at {self.look()['pos']}")
@@ -128,8 +146,10 @@ class Player:
         self.go(place["pos"][0], place["pos"][2], 3000)
         begin, want = self.w.step, self.look()["bag"].get(item, 0) + n
         self.do("Mine", deposit=place["id"])
-        if not self.w.wait((n + 10) * 2 * SECOND, bag=[self.me, item, want]):
-            raise Broken(f"gathering {n} {item} takes too long: {self.look()['bag']}")
+        while not self.w.wait((n + 10) * 2 * SECOND, bag=[self.me, item, want]):
+            if not self.back_after_a_fall():
+                raise Broken(f"gathering {n} {item} takes too long: {self.look()['bag']}")
+            self.do("Mine", deposit=place["id"])
         self.time["gathering"] += self.w.step - begin
 
     def with_inputs(self, recipe, times):

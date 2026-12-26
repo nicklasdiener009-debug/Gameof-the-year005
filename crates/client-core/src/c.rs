@@ -1404,8 +1404,8 @@ impl FfClient {
                 | Event::SpellAimed { .. }
                 | Event::SpellBurst { .. }
                 | Event::SpellBroken { .. } => return,
-                // It is heard.
-                Event::Noticed { .. } => return,
+                // Heard, and seen by `Client::fallen`.
+                Event::Noticed { .. } | Event::Felled { .. } => return,
                 Event::Danger { level, hunted } => (new.what, new.amount, new.item) = (87, level.into(), hunted.into()),
                 // The screens show it.
                 Event::BroughtHome { .. } | Event::WagonsSetOut {} | Event::FloodRises { .. } => return,

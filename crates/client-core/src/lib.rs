@@ -383,6 +383,12 @@ impl Client {
         self.view.party.as_ref()
     }
 
+    /// Trees and rocks near by that are down: the foot of each, by x, y and z, and where it fell to: 0 north, 64 east.
+    /// One that is near when it comes in falls just now.
+    pub fn fallen(&self) -> &BTreeMap<(i32, i32, i32), u8> {
+        &self.view.fallen
+    }
+
     /// Where the chests of the big map stand that are empty, near the player.
     pub fn empty_chests(&self) -> &[Pos] {
         &self.view.empty_chests
@@ -391,6 +397,16 @@ impl Client {
     /// What the wall stores of the own team feed and guard, as the server told.
     pub fn wall_stores(&self) -> &[WallStoreSeen] {
         &self.view.wall_stores
+    }
+
+    /// The bedroll this player wakes beside, and all of the own team with their places.
+    pub fn waking(&self) -> &(Option<EntityId>, Vec<(EntityId, Pos)>) {
+        &self.view.waking
+    }
+
+    /// Who struck this player down the last time.
+    pub fn fell_by(&self) -> Option<ff_api::PlayerId> {
+        self.view.fell_by
     }
 
     /// The raid that goes on now, as this player sees it.
@@ -1201,6 +1217,24 @@ impl Client {
         }
     }
 
+    /// Without a server only, where everything stands at once: something half raised by hand, to film it.
+    pub fn show_outline(&mut self, outline: Outline) {
+        if let Source::Offline(_) = self.source {
+            let next = self.view.outlines.last_key_value().map_or(u32::MAX / 2, |(e, _)| e.0 + 1);
+            self.view.outlines.insert(EntityId(next), outline);
+        }
+    }
+
+    /// Without a server only: logs that float from one place to another for so many seconds, to film them.
+    pub fn show_logs(&mut self, from: Pos, to: Pos, item: ItemId, amount: u32, seconds: u64) {
+        if let Source::Offline(_) = self.source {
+            let there = self.moment().0 * ff_base::STEPS_PER_TICK + seconds * ff_base::STEPS_PER_SECOND;
+            let seen = ff_protocol::DriftSeen { from, to, item, amount, there };
+            let new = floating::Drift::all(vec![seen], &self.view.drifts, &self.view.land);
+            self.view.drifts.extend(new);
+        }
+    }
+
     /// The land: heights through `ff_api::Ground`, ore places, sites.
     pub fn land(&self) -> &Arc<Map> {
         &self.view.land
@@ -1215,7 +1249,7 @@ impl Client {
         if way::clear(built, from, to) {
             return Some(vec![from, to]);
         }
-        let solids = (&*self.view.land, &self.view.building);
+        let solids = (&self.view.cleared(), &self.view.building);
         let land = Land { ground: &*self.view.land, solids: &solids };
         let end = |p| if way::blocked(built, p) { way::free_near(land, p, 2000) } else { Some(p) };
         self.ways.find(land, end(from)?, end(to)?)

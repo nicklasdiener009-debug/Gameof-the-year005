@@ -164,3 +164,30 @@ fn the_factory_behind_the_menu_stands_on_the_real_land() {
     let mut client = Client::offline_on(content, Arc::new(land));
     ff_game::prepare(&mut client, include_str!("../../../unreal/Data/menu.json")).unwrap();
 }
+
+/// What keepsakes pay for, and what is half raised by hand, stands ready for the film.
+#[test]
+fn the_film_of_the_keepsakes_can_be_prepared() {
+    let mut client = game();
+    ff_game::prepare(&mut client, include_str!("../../../unreal/Data/keepsakes.json")).unwrap();
+    assert_eq!(client.notes().iter().filter(|n| matches!(n, ff_client_core::Note::Built { .. })).count(), 10);
+    assert_eq!((client.outlines().len(), client.fitted().count()), (2, 3));
+}
+
+/// The film of the logs in the river, on the game's own land.
+#[test]
+#[ignore = "needs the map that world/build_map.py makes"]
+fn the_film_of_the_logs_can_be_prepared() {
+    let map = std::path::PathBuf::from(std::env::var("FF_MAP").expect("FF_MAP names the map pack"));
+    let content = Arc::new(content().unwrap());
+    let land = ff_terrain::Map::from_pack(&content, &std::fs::read(&map).unwrap()).unwrap();
+    let mut client = Client::offline_on(content, Arc::new(land));
+    ff_game::prepare(&mut client, include_str!("../../../unreal/Data/river.json")).unwrap();
+    let first = |c: &Client| c.floating().next().unwrap().0;
+    let before = first(&client);
+    for _ in 0..600 {
+        client.update(16_667);
+    }
+    let after = first(&client);
+    assert!((after[0] - before[0]).hypot(after[2] - before[2]) > 10.0, "{before:?} {after:?}");
+}
