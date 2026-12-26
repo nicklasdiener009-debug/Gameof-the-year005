@@ -82,6 +82,10 @@ impl World {
         }
         self.within_grasp(who, fire)?;
         self.may_leave_goods(who.team)?;
+        // Cold rock doesn't crack at all: the water stays in the bucket.
+        if 2 * self.burnt(lit) < self.number("fire_heats_seconds", 45) {
+            return Err(Refusal::Busy {});
+        }
         let pct = match self.heat(lit) {
             Heat::Glows => 100,
             Heat::Heats | Heat::Cools | Heat::Out => self.number("fire_mistimed_pct", 40),
@@ -99,9 +103,11 @@ impl World {
         self.veins.fires.retain(|id, _| building.get(*id).is_some());
         self.veins.stakes.retain(|id, _| building.get(*id).is_some());
         for (fire, (lit, by)) in self.veins.fires.clone() {
-            let Some(team) = self.building.get(fire).map(|b| b.team) else { continue };
+            let Some((team, site)) = self.building.get(fire).map(|b| (b.team, b.site)) else { continue };
             let (before, now) = (self.heat(lit + STEPS_PER_SECOND), self.heat(lit));
             match now {
+                // Around a raid everything stays as it is: what raiders broke has to be there until the raid is over.
+                Heat::Out if self.raids().parts_locked(team) || self.may_change_walls(team, site).is_err() => {}
                 Heat::Out => self.crack(fire, by, self.number("fire_alone_pct", 15)),
                 Heat::Glows if before != now => self.tell_vein(team, fire, VeinSign::Glows {}),
                 Heat::Cools if before != now => self.tell_vein(team, fire, VeinSign::Cools {}),
@@ -116,11 +122,15 @@ impl World {
         }
     }
 
+    /// For how many seconds.
+    fn burnt(&self, lit: u64) -> u64 {
+        self.step.saturating_sub(lit) / STEPS_PER_SECOND
+    }
+
     fn heat(&self, lit: u64) -> Heat {
-        let burnt = self.step.saturating_sub(lit) / STEPS_PER_SECOND;
         let heats = self.number("fire_heats_seconds", 45);
         let glows = heats + self.number("fire_glows_seconds", 20);
-        match burnt {
+        match self.burnt(lit) {
             n if n < heats => Heat::Heats,
             n if n < glows => Heat::Glows,
             n if n < glows + self.number("fire_cools_seconds", 40) => Heat::Cools,
@@ -155,7 +165,7 @@ impl World {
         let amount = (most * self.number("pocket_pct", 250) / 100).max(1) as u32;
         let mut goods = BTreeMap::from([(item, amount)]);
         // Every so often something lies in it that nobody dug for.
-        if (count + 1).is_multiple_of(self.number("pocket_every", 3).max(1) as u32) {
+        if count.saturating_add(1).is_multiple_of(self.number("pocket_every", 3).max(1) as u32) {
             for (id, n) in self.content.balance.iter().filter_map(|(k, n)| Some((k.strip_prefix("pocket_with_")?, n))) {
                 if let Some(item) = self.content.find_item(id).filter(|_| *n > 0) {
                     *goods.entry(item).or_default() += (*n).min(10_000) as u32;

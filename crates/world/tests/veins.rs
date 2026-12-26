@@ -51,6 +51,8 @@ fn water_on_glowing_rock_bursts_it_and_the_wrong_moment_gives_less() {
 
     // Too early.
     let fire = g.place("fire_stack", at.x, at.z - 2000, 0);
+    g.run(60 * 20);
+    assert_eq!(g.attempt(PlayerCommand::Quench { fire }), Err(Refusal::Busy {}), "cold rock");
     g.run(60 * 5);
     g.act(PlayerCommand::Quench { fire });
     assert_eq!(lying(&g, "iron_ore"), full + full * 40 / 100);
