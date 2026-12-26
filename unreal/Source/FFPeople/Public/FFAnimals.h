@@ -3,12 +3,13 @@
 #include "GameFramework/Actor.h"
 #include "FFAnimals.generated.h"
 
+class UPrimitiveComponent;
+class USkeletalMesh;
 class UStaticMesh;
-class UStaticMeshComponent;
 struct FfFrame;
 
-/// Sheep in the pasture, geese in their pen, dogs at the kennel, and those of the villages and farmsteads: drawn from the pack's parts, or as plain shapes without them.
-/// The game in the wild is plain shapes until it is drawn properly. Only to look at.
+/// Sheep in the pasture, geese in their pen, dogs at the kennel, those of the villages and farmsteads, and the game in the wild.
+/// Each is one skin on bones that FFBeast moves; without the pack a plain ball stands for it. Only to look at.
 UCLASS()
 class FFPEOPLE_API AFFAnimals : public AActor
 {
@@ -28,19 +29,20 @@ private:
 
 	void OnFrame(const FfFrame& Frame);
 	void Settle();
+	void Load();
 	void Fill(FYard& Yard);
 	void Empty(FYard& Yard);
-	USceneComponent* Joint(USceneComponent* On, const FVector& At);
-	void Shape(USceneComponent* On, UStaticMesh* Mesh, const FVector& At, const FVector& Size, const FLinearColor& Colour);
-	void FillWild(FBeast& Beast, uint32 What);
-	void DrawWild(const FfFrame& Frame);
-	void Remove(const FBeast& Beast);
+	/// `Kind` as FFBeast counts them.
+	void Make(FBeast& Beast, int32 Kind, uint32 Seed, double Size);
+	void Remove(FBeast& Beast);
+	/// Where it is now, in centimetres and degrees.
+	void Move(FBeast& Beast, const FVector& At, double Yaw, float Time, float Graze, bool bAlert, double LookAt, bool bFalls, bool bOnLand);
+	void DrawWild(const FfFrame& Frame, const FVector& Eyes, float Time);
 
-	UPROPERTY() TObjectPtr<UStaticMesh> Cylinder;
 	UPROPERTY() TObjectPtr<UStaticMesh> Ball;
-	UPROPERTY() TObjectPtr<UStaticMesh> Box;
+	UPROPERTY() TArray<TObjectPtr<USkeletalMesh>> Meshes;
 	/// Everything made, so that it is not collected.
-	UPROPERTY() TArray<TObjectPtr<USceneComponent>> Parts;
+	UPROPERTY() TArray<TObjectPtr<UPrimitiveComponent>> Parts;
 	TSharedPtr<FInside> In;
 	FDelegateHandle Listening;
 };
