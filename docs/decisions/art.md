@@ -21,3 +21,5 @@
 **2026-12-24, machines that show how they are.** Charcoal Clamp, Tunnel Oven, Waste-Heat Forge and Glasshouse have their final models, each with looks that the game chooses (`crates/client-lib/src/looks.rs`): embers and an open stack, a glow that grows, a hot flue, beds that become green. The rule for models: a look is one part per state, everything else stays the same. A flat pane of `glass_clear` needs a point in its middle, or `far.py` takes it for hidden and leaves it out.
 
 **2026-12-24, better belts keep their colour to the end.** Belts, lifts and pipes of a higher tier were closed by the first tier's ends, corners, feet, heads and joint. `tiers.py` now makes these too, and a belt takes its own (`belt_2_end`) before the shared one (`belt_end`).
+
+**2026-12-26, no plain buildings.** The house of the great clock, the stock pen and the rail track have finished models in the machines' look: single cut stones, pointed arches, warm oak, tile and slate roofs, brass. The clock's hands stay the plain ones, now pointed. Flat faces of the clock's thousands of stones are shaded flat and not divided, which keeps the whole house near 250,000 triangles.
