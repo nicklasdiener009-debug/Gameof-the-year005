@@ -7,6 +7,7 @@ mod figure;
 mod fine;
 pub mod kit;
 pub mod look;
+pub mod measured;
 mod record;
 pub mod relief;
 pub mod screens;
