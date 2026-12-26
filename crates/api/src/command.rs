@@ -175,10 +175,10 @@ wire_enum! {
         44 Equip { gear: [u8; 4] },
         /// Makes the own piece of this kind that is in use whole again, for goods from the bag.
         62 Mend { item: ItemId },
-        /// Makes a weapon by hand from goods in the bag and takes it in use. `weapon` is counted as `Equip` does, `parts`
-        /// as `Piece::parts`. Refused where `Equip` is, and on an expedition. Whoever has three of a kind already gives
+        /// Smiths a weapon or a piece of armour by hand from goods in the bag and takes it in use. `what` and `work` are
+        /// as `ff_combat::Smithed` and `ff_combat::good_work` have them, `parts` as `Piece::parts`. Refused where `Equip` is, and on an expedition. Whoever has three of a kind already gives
         /// up the most worn one.
-        80 Forge { weapon: u8, parts: u8 },
+        80 Forge { what: u8, parts: u8, work: [u8; 6] },
         /// A mark on the team's map, at a place on the land in millimetres. `kind` is one of
         /// `MARK_KINDS`.
         47 Mark { x: i32, z: i32, kind: u8 },

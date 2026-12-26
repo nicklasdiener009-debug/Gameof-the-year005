@@ -498,7 +498,7 @@ impl Catalogue {
             fights: list::<Number>(files, "balance")
                 .unwrap_or_default()
                 .into_iter()
-                .filter(|(id, _)| ["fight_", "gear_", "forge_"].iter().any(|start| id.starts_with(start)))
+                .filter(|(id, _)| ["fight_", "gear_", "forge_", "smith_"].iter().any(|start| id.starts_with(start)))
                 .map(|(id, n)| (id, n.value))
                 .collect(),
             ..Self::default()

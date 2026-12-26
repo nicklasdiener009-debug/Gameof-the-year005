@@ -101,6 +101,26 @@ impl Player {
         self.rest();
     }
 
+    /// Takes the piece out at this part of white heat, strikes five times, each this many seconds after the beat, and
+    /// waits until it has been shown.
+    fn smith(&mut self, heat: f64, late: f64) {
+        let press = |p: &mut Self| {
+            for pressed in [true, false] {
+                let modifiers = Default::default();
+                p.frame(vec![Event::Key { key: Key::Space, physical_key: None, pressed, repeat: false, modifiers }]);
+            }
+        };
+        let wait = |p: &mut Self, seconds: f64| (0..(seconds * 60.0) as usize).for_each(|_| drop(p.frame(vec![])));
+        wait(self, heat * 2.5 - 0.1);
+        press(self);
+        wait(self, 1.05 + late);
+        for _ in 0..5 {
+            press(self);
+            wait(self, 0.7);
+        }
+        wait(self, 2.5);
+    }
+
     fn machine(&self, entity: u64) -> Value {
         self.door.ask(&json!({"ask": "machine", "entity": entity}))
     }
@@ -331,11 +351,23 @@ fn weapon_and_armour_are_chosen() {
     assert!(p.menus.place_of("Make it").is_none(), "there is no crucible steel");
     p.click("Heavy Fitting");
     p.click("Bronze");
+    let before = made(&p);
     p.click("Make it");
+    p.click("Leave it");
+    assert_eq!(made(&p), before, "nothing is taken before the last blow");
+    p.click("Make it");
+    p.smith(0.85, 0.0);
     assert_eq!(made(&p), "[130,48,17,32]");
+    assert!(p.menus.place_of("Mace").is_some(), "it goes on by itself");
     p.click("Head");
     p.click("Plate");
     assert_eq!(made(&p), "[130,51,17,32]", "the mace stays in the hand");
+    p.click("Body");
+    p.click("Plate");
+    p.click("Leather Lining");
+    p.click("Make it");
+    p.smith(0.5, 0.2);
+    assert_eq!(made(&p), "[130,51,23,32]", "the chosen parts of the mace stay as they were");
 }
 
 #[test]

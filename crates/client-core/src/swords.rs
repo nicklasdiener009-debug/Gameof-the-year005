@@ -205,7 +205,7 @@ fn sword(s: &crate::Sword, me: Option<ff_api::PlayerId>) -> FfSword {
         side: s.side.into(),
         own: (Some(s.player) == me).into(),
         weapon: (s.gear[0] & !ff_combat::FINE).into(),
-        armour: [s.gear[1], s.gear[2], s.gear[3]].map(|n| (n & 15).into()),
+        armour: [s.gear[1], s.gear[2], s.gear[3]].map(|n| ff_combat::make_of(n).into()),
         made: [s.gear[1], s.gear[2], s.gear[3]].map(|n| (n >> 4).into()),
     }
 }

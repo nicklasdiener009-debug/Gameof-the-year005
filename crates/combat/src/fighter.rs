@@ -1,7 +1,7 @@
 //! One fighter: what is known about it, and where its blade and body are.
 use crate::maths::*;
 use crate::numbers::Rules;
-use crate::numbers::{FITTINGS, GRIPS, HEADS, MAKES, WEAPONS};
+use crate::numbers::{make_of, FITTINGS, GRIPS, HEADS, WEAPONS};
 use crate::{fine_item, FINE};
 use ff_base::{Bad, Reader, Wire};
 
@@ -38,7 +38,7 @@ impl Input {
 }
 
 /// A weapon and a piece of armour for head, body and limbs, numbered as `WEAPONS` and `MAKES` are. Nothing is a
-/// longsword and work clothes.
+/// longsword and work clothes. The lining of a piece of armour stands above its make, see `worn_as`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Gear {
     pub weapon: u8,
@@ -85,7 +85,8 @@ impl Gear {
         if !parts.exist() || !fine && parts != Parts::default() {
             return None;
         }
-        let known = usize::from(weapon) < WEAPONS.len() && armour.iter().all(|a| usize::from(*a) < MAKES.len());
+        // work clothes have no lining
+        let known = usize::from(weapon) < WEAPONS.len() && armour.iter().all(|a| *a == 0 || make_of(*a) > 0);
         (known && (!fine || fine_item(weapon).is_some())).then_some(Self { weapon, armour, fine, parts })
     }
 

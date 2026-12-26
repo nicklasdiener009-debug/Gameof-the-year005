@@ -1582,7 +1582,8 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
         "mend" => PlayerCommand::Mend { item: item()? },
         "forge" => {
             let number = |key: &str| wish[key].as_u64().and_then(|n| u8::try_from(n).ok()).ok_or("invalid");
-            PlayerCommand::Forge { weapon: number("weapon")?, parts: number("parts")? }
+            let work = serde_json::from_value(wish["work"].clone()).map_err(|_| "invalid")?;
+            PlayerCommand::Forge { what: number("weapon")?, parts: number("parts")?, work }
         }
         "upgrade" => PlayerCommand::Upgrade { entity: entity()? },
         "place_key_part" => {

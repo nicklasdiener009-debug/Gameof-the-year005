@@ -240,10 +240,26 @@ impl Screens {
             "forge" => {
                 let number = |key: &str| wish[key].as_u64().map(|n| n as u8).ok_or("invalid");
                 let (weapon, parts) = (number("weapon")?, number("parts")?);
-                let of = [parts & 7, parts >> 3 & 3, parts >> 5];
-                self.game.gear[0] = weapon | 0x80;
-                self.game.gear.iter_mut().skip(1).zip(of).for_each(|(make, part)| *make = *make & 15 | part << 4);
-                self.game.weapons.iter_mut().for_each(|w| w.held = false);
+                if wish["work"].as_array().is_none_or(|work| work.len() != 6) {
+                    return Err("invalid");
+                }
+                // armour stands above the weapons: 16, four for each place, and its make
+                if weapon >= 16 {
+                    let worn = self.game.gear.get_mut(usize::from(weapon >> 2 & 3) + 1).ok_or("invalid")?;
+                    *worn = *worn & !15 | parts << 2 | weapon & 3;
+                } else {
+                    let of = [parts & 7, parts >> 3 & 3, parts >> 5];
+                    self.game.gear[0] = weapon | 0x80;
+                    self.game.gear.iter_mut().skip(1).zip(of).for_each(|(make, part)| *make = *make & 15 | part << 4);
+                }
+                let alike = |w: &OwnWeapon| if weapon < 16 { w.weapon < 16 } else { w.weapon >> 2 == weapon >> 2 };
+                self.game.weapons.iter_mut().filter(|w| alike(w)).for_each(|w| w.held = false);
+                if let Some(a) = self.game.armory.iter_mut().find(|a| match weapon {
+                    16.. => (a.sets, a.choice) == ((weapon >> 2 & 3) + 1, weapon & 3),
+                    _ => (a.sets, a.choice) == (0, weapon),
+                }) {
+                    a.own += 1;
+                }
                 self.game.weapons.push(OwnWeapon {
                     weapon,
                     parts,

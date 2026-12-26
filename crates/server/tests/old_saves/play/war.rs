@@ -47,7 +47,7 @@ fn arm(s: &mut Script, who: PlayerId, weapon: u8, parts: Parts) {
     for (item, amount) in cost {
         s.get(who, item, amount);
     }
-    s.act(who, PlayerCommand::Forge { weapon, parts: parts.packed() });
+    s.act(who, PlayerCommand::Forge { what: weapon, parts: parts.packed(), work: [0; 6] });
 }
 
 /// `callers` sign up, one of each team.

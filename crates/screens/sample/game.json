@@ -15,7 +15,9 @@
     [{"item": "steel_bar", "amount": 3}, {"item": "oak_log", "amount": 64}, {"item": "iron_bar", "amount": 40}, {"item": "bronze_bar", "amount": 12}, {"item": "crucible_steel", "amount": 0}, {"item": "damask_steel", "amount": 0}, {"item": "sky_steel", "amount": 0}],
     [{"item": "plank", "amount": 80}, {"item": "leather", "amount": 5}, {"item": "timber_beam", "amount": 6}, {"item": "rope", "amount": 0}],
     [null, {"item": "lead_bar", "amount": 4}, {"item": "iron_axle", "amount": 2}, {"item": "iron_fitting", "amount": 20}],
-    [{"item": "casting_salt", "amount": 2}]
+    [{"item": "casting_salt", "amount": 2}],
+    [null, {"item": "linen_cloth", "amount": 14}, {"item": "iron_strap", "amount": 9}, {"item": "steel_plate", "amount": 9}],
+    [null, {"item": "leather", "amount": 5}, {"item": "linen_cloth", "amount": 14}, {"item": "iron_strap", "amount": 9}]
   ],
   "armory": [
     {"sets": 0, "choice": 0, "item": "fine_longsword"},

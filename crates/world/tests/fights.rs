@@ -783,7 +783,7 @@ fn nobody_keeps_more_than_three_weapons_of_a_kind() {
         craft(&mut d, a, &format!("~{goods}"));
     }
     for _ in 0..3 {
-        d.act(a, PlayerCommand::Forge { weapon: 0, parts: 1 }).unwrap();
+        d.act(a, PlayerCommand::Forge { what: 0, parts: 1, work: [0; 6] }).unwrap();
     }
     // the one from the factory is another sword, so it is made of the goods in the bag
     d.act(a, PlayerCommand::Equip { gear: [FINE, 0, 0, 0] }).unwrap();
@@ -792,6 +792,39 @@ fn nobody_keeps_more_than_three_weapons_of_a_kind() {
     assert!(d.w.imbalance().is_empty());
     let again = loaded(&d.w, &d.w.sections()).unwrap();
     assert_eq!(again.sections(), d.w.sections());
+}
+
+/// Armour is smithed like weapons, with a lining of its own, and good work lasts longer.
+#[test]
+fn armour_is_smithed_and_good_work_lasts_longer() {
+    use ff_combat::{worn_as, Smithed};
+    let mut d = Duel::with(easy_content(true));
+    let a = d.a;
+    for goods in ["iron_strap", "leather", "riveted_shirt"] {
+        craft(&mut d, a, &format!("~{goods}"));
+    }
+    let shirt = Smithed::Armour { part: 1, make: 2 }.number();
+    let forge = |what, parts, work| PlayerCommand::Forge { what, parts, work };
+    let (perfect, poor) = ([85, 128, 128, 128, 128, 128], [0, 0, 255, 0, 255, 0]);
+    assert_eq!(d.act(a, forge(shirt, 4, perfect)), Err(Refusal::NotPossibleHere {}), "no such lining");
+    assert_eq!(d.act(a, forge(16, 0, perfect)), Err(Refusal::NotPossibleHere {}), "work clothes are nobody's work");
+    assert_eq!(d.act(a, forge(28, 0, perfect)), Err(Refusal::NotPossibleHere {}));
+    let straps = held(&d, a, "iron_strap");
+    d.act(a, forge(shirt, 1, perfect)).unwrap();
+    assert_eq!(held(&d, a, "iron_strap"), straps - 12);
+    assert_eq!(d.w.fights().gear(a).armour, [0, worn_as(2, 1), 0]);
+    d.act(a, forge(shirt, 3, poor)).unwrap();
+    let all: Vec<_> = d.w.pieces(a).iter().map(|p| (p.parts, p.left)).collect();
+    assert_eq!(all, [(1, 42), (3, 30)]);
+    // one is chosen by its lining, any by none, and one that isn't there not at all
+    let wear = |line| PlayerCommand::Equip { gear: [0, 0, worn_as(2, line), 0] };
+    d.act(a, wear(1)).unwrap();
+    assert_eq!(d.act(a, wear(2)), Err(Refusal::NotEnoughItems {}));
+    let again = loaded(&d.w, &d.w.sections()).unwrap();
+    assert_eq!((again.sections(), again.fights().gear(a)), (d.w.sections(), d.w.fights().gear(a)));
+    d.act(a, wear(0)).unwrap();
+    assert_eq!(d.w.fights().gear(a).armour[1], worn_as(2, 3), "the most worn one");
+    assert!(d.w.imbalance().is_empty());
 }
 
 /// Nobody is given a weapon: it is put together by hand from parts, each of which makes it fight in its own way. It
@@ -806,7 +839,7 @@ fn weapons_are_put_together_by_hand() {
     let mut d = Duel::with(c);
     let oak = Parts { head: 1, grip: 2, fitting: 0 };
     let bronze = Parts { head: 3, grip: 1, fitting: 2 };
-    let forge = |parts: Parts| PlayerCommand::Forge { weapon: 0, parts: parts.packed() };
+    let forge = |parts: Parts| PlayerCommand::Forge { what: 0, parts: parts.packed(), work: [0; 6] };
     let (a, b) = (d.a, d.b);
     assert_eq!(d.w.fights().gear(a).weapon, FISTS);
     // bare hands are bare hands after loading too
@@ -822,8 +855,11 @@ fn weapons_are_put_together_by_hand() {
     // a sword is neither had for the asking nor from nothing, and there are only parts that there are
     assert_eq!(d.act(a, PlayerCommand::Equip { gear: [0; 4] }), Err(Refusal::NotEnoughItems {}));
     assert_eq!(d.act(a, forge(oak)), Err(Refusal::NotEnoughItems {}));
-    assert_eq!(d.act(a, PlayerCommand::Forge { weapon: 0, parts: 7 }), Err(Refusal::NotPossibleHere {}));
-    assert_eq!(d.act(a, PlayerCommand::Forge { weapon: FISTS, parts: 0 }), Err(Refusal::NotPossibleHere {}));
+    assert_eq!(d.act(a, PlayerCommand::Forge { what: 0, parts: 7, work: [0; 6] }), Err(Refusal::NotPossibleHere {}));
+    assert_eq!(
+        d.act(a, PlayerCommand::Forge { what: FISTS, parts: 0, work: [0; 6] }),
+        Err(Refusal::NotPossibleHere {})
+    );
     for goods in ["oak_log", "timber_beam", "bronze_bar", "leather", "iron_axle"] {
         craft(&mut d, a, &format!("~{goods}"));
     }

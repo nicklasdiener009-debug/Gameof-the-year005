@@ -229,7 +229,9 @@ fn two_fight_with_what_they_have_made() {
     };
     // a long oak sword against a bronze axe with a counterweight
     let made = [(0, Parts { head: 1, grip: 2, fitting: 0 }), (1, Parts { head: 3, grip: 1, fitting: 1 })];
-    for (one, (weapon, parts)) in [&mut a, &mut b].into_iter().zip(made) {
+    // and one smiths better than the other
+    let works = [[85, 128, 128, 128, 128, 128], [0; 6]];
+    for ((one, (weapon, parts)), work) in [&mut a, &mut b].into_iter().zip(made).zip(works) {
         one.raw.command(1, PlayerCommand::Equip { gear: [0; 4] });
         let cost = ff_combat::forge_cost(s.server().game().world.content(), weapon, parts).unwrap();
         let after = 2 + cost.len() as u32;
@@ -244,10 +246,14 @@ fn two_fight_with_what_they_have_made() {
         for _ in 0..30 {
             s.frame();
         }
-        one.raw.command(after, PlayerCommand::Forge { weapon, parts: parts.packed() });
+        one.raw.command(after, PlayerCommand::Forge { what: weapon, parts: parts.packed(), work });
         one.raw.until(&mut s, "a weapon", |r| r.answer(after).is_some());
         assert_eq!(one.raw.answer(after), Some(Answer::Done {}));
         assert_eq!(gear(one), Some([weapon | FINE, parts.head << 4, parts.grip << 4, parts.fitting << 4]));
+        let world = &s.server().game().world;
+        let [piece] = world.pieces(one.raw.id) else { panic!() };
+        let plain = ff_combat::full_wear(world.content(), piece.item, parts);
+        assert_eq!(piece.left, if work[0] == 0 { plain } else { plain * 14 / 10 });
     }
     a.raw.command(5, PlayerCommand::Draw {});
     b.raw.command(6, PlayerCommand::Draw {});
@@ -266,11 +272,12 @@ fn two_fight_with_what_they_have_made() {
     assert_eq!(struck, [true; 2]);
     assert_eq!((Some(a.told().unwrap().3[0].gear), Some(b.told().unwrap().3[0].gear)), (gear(&b), gear(&a)));
     // what has struck is a little more worn, and each is told of their own
-    for (one, (_, parts)) in [&a, &b].into_iter().zip(made) {
-        let [piece] = s.server().game().world.pieces(one.id) else { panic!() };
-        let item = piece.item;
+    for ((one, (_, parts)), work) in [&a, &b].into_iter().zip(made).zip(works) {
+        let world = &s.server().game().world;
+        let [piece] = world.pieces(one.id) else { panic!() };
         assert!(piece.parts == parts.packed());
-        assert!(piece.left < ff_combat::full_wear(s.server().game().world.content(), item, parts));
+        let good = ff_combat::good_work(world.content(), work);
+        assert!(piece.left < ff_combat::most_wear(world.content(), piece.item, parts, good));
     }
 }
 

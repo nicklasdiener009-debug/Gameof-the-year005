@@ -29,6 +29,7 @@ mod round_plan;
 mod rounds;
 pub mod settings;
 pub mod sheet;
+mod smith;
 pub mod stage;
 pub mod start;
 pub mod team;

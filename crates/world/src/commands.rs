@@ -279,7 +279,7 @@ impl World {
             }
             PlayerCommand::Equip { gear } => self.equip(who, gear),
             PlayerCommand::Mend { item } => self.mend(who, item),
-            PlayerCommand::Forge { weapon, parts } => self.forge(who, weapon, parts),
+            PlayerCommand::Forge { what, parts, work } => self.forge(who, what, parts, work),
             PlayerCommand::Sheathe {} => self.sheathe(who),
             PlayerCommand::Fight { seen, yaw, pitch, turn, reach, buttons, right, forward } => {
                 let (right, forward) = if self.is_snared(id) {

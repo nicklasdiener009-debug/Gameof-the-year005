@@ -183,7 +183,7 @@ mod tests {
             (PlayerCommand::Sheathe {}, &[37]),
             (PlayerCommand::Equip { gear: [1, 2, 3, 0] }, &[44, 1, 2, 3, 0]),
             (PlayerCommand::Mend { item: ItemId(4) }, &[62, 4]),
-            (PlayerCommand::Forge { weapon: 1, parts: 9 }, &[80, 1, 9]),
+            (PlayerCommand::Forge { what: 1, parts: 9, work: [85, 128, 1, 2, 3, 4] }, &[80, 1, 9, 85, 128, 1, 2, 3, 4]),
             (
                 PlayerCommand::Fight {
                     seen: 300,

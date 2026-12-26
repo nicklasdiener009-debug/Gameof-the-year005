@@ -2545,3 +2545,43 @@ fn parts_make_every_weapon_its_own() {
     // a plain weapon has no parts
     assert_eq!(Gear::from_bytes([1, 0x10, 0, 0]), None);
 }
+
+/// The same as `the_smith_is_told_what_the_server_counts` of `ff-menus`.
+#[test]
+fn good_work_is_judged() {
+    let all = [
+        ([85, 128, 128, 128, 128, 128], 100),
+        ([0, 0, 255, 0, 255, 0], 0),
+        ([70, 128, 134, 120, 128, 140], 79),
+        ([120, 118, 138, 128, 128, 128], 63),
+        ([85, 0, 0, 0, 0, 0], 25),
+    ];
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/data");
+    let content = Content::load(&folder).unwrap();
+    for (work, good) in all {
+        assert_eq!(crate::good_work(&content, work), good, "{work:?}");
+    }
+}
+
+/// A lining keeps off some of one kind of blow, weighs something, and changes nothing else.
+#[test]
+fn a_lining_helps_against_one_kind_of_blow() {
+    let r = rules();
+    let wears = |line| {
+        let mut f = Fighter::new(&r, 1);
+        f.gear.armour = [crate::worn_as(2, line); 3];
+        f
+    };
+    let lets = |weapon: u8, stab, line| {
+        let mut by = Fighter::new(&r, 0);
+        (by.gear.weapon, by.stab) = (weapon, stab);
+        r.lets(&by, &wears(line), 1)
+    };
+    for (line, helps) in [(1, 0), (2, 1), (3, 2)] {
+        for (n, (weapon, stab)) in [(0, false), (2, false), (0, true)].into_iter().enumerate() {
+            let (with, without) = (lets(weapon, stab, line), lets(weapon, stab, 0));
+            assert_eq!(with < without, n == helps, "lining {line} against {n}: {with} of {without}");
+        }
+        assert!(r.light(&wears(line)) < r.light(&wears(0)));
+    }
+}

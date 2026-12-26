@@ -571,12 +571,14 @@ impl Client {
         armour.chain(weapons).filter_map(has).collect()
     }
 
-    /// The weapons that the player owns, those of one kind beside each other.
+    /// The weapons and the armour that the player owns, those of one kind beside each other.
     pub fn own_weapons(&self) -> Vec<OwnWeapon> {
         let (content, own) = (&self.view.content, self.view.team);
         let gear = Gear::from_bytes(self.view.gear).unwrap_or_default();
         let whole = |p: &Piece| {
-            let weapon = ff_combat::weapon_of(content, p.item)?;
+            let armour = || ff_combat::armour_of(content, p.item);
+            let armour = || armour().map(|(part, make)| ff_combat::Smithed::Armour { part, make }.number());
+            let weapon = ff_combat::weapon_of(content, p.item).or_else(armour)?;
             let full = ff_combat::full_wear(content, p.item, Parts::from_packed(p.parts)?);
             let mark = if p.maker == own { 0 } else { p.maker.0 + 1 };
             Some(OwnWeapon { weapon, parts: p.parts, left: p.left, full, mark, held: false })
@@ -584,16 +586,21 @@ impl Client {
         let mut all: Vec<OwnWeapon> = self.view.pieces.iter().filter_map(whole).collect();
         all.sort_by_key(|w| (w.weapon, w.parts, w.left));
         // the most worn one of those that are alike is in use
-        let held = |w: &&mut OwnWeapon| gear.fine && (w.weapon, w.parts) == (gear.weapon, gear.parts.packed());
-        if let Some(w) = all.iter_mut().find(held) {
-            w.held = true;
+        let armour = gear.armour.iter().enumerate().map(|(part, worn)| {
+            let make = ff_combat::make_of(*worn);
+            (ff_combat::Smithed::Armour { part, make }.number(), ff_combat::line_of(*worn))
+        });
+        for used in armour.chain(gear.fine.then_some((gear.weapon, gear.parts.packed()))) {
+            if let Some(w) = all.iter_mut().find(|w| (w.weapon, w.parts) == used) {
+                w.held = true;
+            }
         }
         all
     }
 
-    /// The goods that weapons are put together from, with what is in the bag: for each head, grip and fitting, and last
-    /// what a staff takes besides. `None`: this one takes nothing, or this content doesn't know it.
-    pub fn weapon_goods(&self) -> [Vec<Option<(ItemId, u32)>>; 4] {
+    /// The goods that weapons are put together from, with what is in the bag: for each head, grip and fitting, what a
+    /// staff takes besides, and armour for each make and lining. `None`: this one takes nothing, or this content doesn't know it.
+    pub fn weapon_goods(&self) -> [Vec<Option<(ItemId, u32)>>; 6] {
         let bag = |item| self.slots().iter().flatten().filter(|s| s.item == item).map(|s| s.amount).sum();
         ff_combat::part_goods().map(|list| {
             let find = |id: &&str| self.view.content.find_item(id).map(|item| (item, bag(item)));
@@ -604,11 +611,14 @@ impl Client {
     /// What mending the own piece of these goods costs that is in use. `None` when there is nothing to mend.
     pub fn mend_cost(&self, item: ItemId) -> Option<Vec<(ItemId, u32)>> {
         let gear = Gear::from_bytes(self.view.gear).unwrap_or_default();
-        let held = |p: &&Piece| gear.fine && p.parts == gear.parts.packed();
-        let weapon = ff_combat::weapon_of(&self.view.content, item) == Some(gear.weapon);
+        let armour =
+            ff_combat::armour_of(&self.view.content, item).map(|(part, _)| ff_combat::line_of(gear.armour[part]));
+        let weapon = gear.fine && ff_combat::weapon_of(&self.view.content, item) == Some(gear.weapon);
+        let used = armour.or(weapon.then_some(gear.parts.packed()));
+        let held = |p: &&Piece| Some(p.parts) == used;
         let kind = || self.view.pieces.iter().filter(|p| p.item == item);
         let worst = kind().min_by_key(|p| p.left)?;
-        let used = kind().filter(|p| weapon && held(p)).min_by_key(|p| p.left).unwrap_or(worst);
+        let used = kind().filter(held).min_by_key(|p| p.left).unwrap_or(worst);
         ff_combat::mend_cost(&self.view.content, item, Parts::from_packed(used.parts)?, used.left)
     }
 
