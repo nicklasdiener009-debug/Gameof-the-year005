@@ -7,6 +7,7 @@ mod figure;
 mod fine;
 pub mod kit;
 pub mod look;
+mod record;
 pub mod relief;
 pub mod screens;
 pub mod words;
@@ -299,6 +300,7 @@ pub struct Menus {
     character: Character,
     trades: Trades,
     notebook: Notebook,
+    record: record::Record,
     map: Map,
     chat: Chat,
     /// The player pointed; told with the next frame.
@@ -357,6 +359,7 @@ impl Menus {
             waiting: None,
             chosen_at: f64::MIN,
             opened_at: f64::MIN,
+            record: Default::default(),
             scale: 1.0,
             ctx,
             kit,
@@ -633,6 +636,12 @@ impl Menus {
         if !self.before {
             self.link.refresh(door, self.now);
         }
+        if self.before {
+            self.record = Default::default();
+        } else if self.now - self.record.at >= record::PACE {
+            self.record.at = self.now;
+            self.record.take(&door.ask(&serde_json::json!({"ask": "factory"})));
+        }
         match self.open {
             Some(Screen::Build) => self.build.refresh(door),
             Some(Screen::Machine(_)) => self.machine.refresh(door),
@@ -676,7 +685,7 @@ impl Menus {
             _ if self.link.ended() => Next::Stay,
             Some(Screen::Start) => self.start.show(ui, &self.kit),
             Some(Screen::Build) => self.build.show(ui, &self.kit),
-            Some(Screen::Machine(_)) => self.machine.show(ui, &self.kit),
+            Some(Screen::Machine(_)) => self.machine.show(ui, &self.kit, &self.record),
             Some(Screen::Bag | Screen::Chest(_)) => self.bag.show(ui, &self.kit),
             Some(Screen::Stage) => self.stage.show(ui, &self.kit),
             Some(Screen::Contract) => self.contract.show(ui, &self.kit),
@@ -686,7 +695,7 @@ impl Menus {
             Some(Screen::Gear) => self.gear.show(ui, &self.kit),
             Some(Screen::Character) => self.character.show(ui, &self.kit),
             Some(Screen::Trades) => self.trades.show(ui, &self.kit),
-            Some(Screen::Notebook) => self.notebook.show(ui, &self.kit),
+            Some(Screen::Notebook) => self.notebook.show(ui, &self.kit, &self.record),
             Some(Screen::Map) => self.map.show(ui, &self.kit),
             Some(Screen::Chat) => self.chat.show(ui, &self.kit),
             Some(Screen::Planner) => self.planner.show(ui, &self.kit),

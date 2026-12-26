@@ -115,5 +115,8 @@
 	"call.ends": "Over in {time}",
 	"call.bring": "Bring {item}: {given} of {amount}",
 	"call.won": "The prize is yours.",
-	"call.yours": "Yours. Waiting there: {n}. Stand by it."
+	"call.yours": "Yours. Waiting there: {n}. Stand by it.",
+	"notebook.force_graph": "Force, last ten minutes",
+	"notebook.force_now": "Taken now {used} (gold), given {given} (green)",
+	"notebook.uptime": "{group}. Up-time {n}%"
 }
