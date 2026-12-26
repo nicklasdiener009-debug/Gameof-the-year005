@@ -7,6 +7,7 @@ mod clocked;
 mod common;
 
 mod course;
+mod crouching;
 mod doorways;
 mod feels;
 mod fencing;

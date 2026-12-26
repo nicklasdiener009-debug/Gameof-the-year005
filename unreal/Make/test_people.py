@@ -272,6 +272,15 @@ class People(unittest.TestCase):
         self.assertGreater(got["soles"], 0.0, "the feet go through the boat")
         self.assertGreater(got["knees"], 0.5, "the legs are not bent")
 
+    def test_who_crouches_is_lower(self):
+        for rate in (30, 144):
+            got = self.measured("crouch", rate)
+            for low in ("still", "goes"):
+                self.assertAlmostEqual(got["tall"] - got[low], 0.45, delta=0.12)
+            self.assertAlmostEqual(got["after"], got["tall"], delta=0.03)
+            self.assertGreater(got["low"], -0.01, "a foot goes through the ground (metres)")
+            self.assertGreater(got["knees"], -0.001, "a knee bends the wrong way")
+
     def test_a_swimmer_keeps_the_head_out(self):
         for rate in (30, 144):
             got = self.measured("swim", rate)

@@ -1119,10 +1119,11 @@ impl Online {
             walker.input = Input { jump: false, ..wanted };
         }
         self.held = used;
-        let Input { right, forward, turn, jump, sprint } = used;
-        swing
-            .filter(|_| !lies)
-            .map_or(Stride::Walk(Move { number, right, forward, turn, jump, sprint, look_up: *look_up }), Stride::Fight)
+        let Input { right, forward, turn, jump, sprint, crouch } = used;
+        swing.filter(|_| !lies).map_or(
+            Stride::Walk(Move { number, right, forward, turn, jump, sprint, crouch, look_up: *look_up }),
+            Stride::Fight,
+        )
     }
 
     fn walk(&mut self, view: &mut View, microseconds: u64) {
@@ -1280,7 +1281,9 @@ fn animal(from: &(u64, GameSeen), to: &(u64, GameSeen), now: f64) -> Animal {
 /// A step of somebody without a sword in the hand.
 fn on_foot(stride: &Stride) -> Input {
     match *stride {
-        Stride::Walk(Move { right, forward, turn, jump, sprint, .. }) => Input { right, forward, turn, jump, sprint },
+        Stride::Walk(Move { right, forward, turn, jump, sprint, crouch, .. }) => {
+            Input { right, forward, turn, jump, sprint, crouch }
+        }
         Stride::Fight(Swing { right, forward, turn, .. }) => Input { right, forward, turn, ..Input::default() },
     }
 }

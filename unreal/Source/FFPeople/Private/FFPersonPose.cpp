@@ -66,7 +66,7 @@ namespace FFPerson
 			Waves = 60;
 			Afloat = Prone = Stroke = Tipped = 0;
 			Lies = {};
-			Loose = Hurry = 0;
+			Loose = Hurry = Bowed = Hang = 0;
 			Raised[0] = Raised[1] = Waving = Nods = 0;
 			Met = Offset;
 			Told[0] = Told[1] = {};
@@ -340,6 +340,17 @@ namespace FFPerson
 		Extra[Neck] = Yawed(-Against * 0.5f) * Extra[Neck];
 		Extra[Head] = Yawed(-Against * 0.5f) * Extra[Head];
 
+		// Bent low: the hips go down and back over bent knees, the back leans over them, the eyes stay ahead.
+		const bool bLow = W.bCrouches && !Mode.bFlying && !Mode.bRides && !Mode.bClimbs && !Mode.bSwims && Mode.What != Does::Gathering;
+		Bowed += ((bLow ? 1.f : 0.f) - Bowed) * (bStarted ? Ease(9, Time) : 1);
+		Hang += ((bLow && Mode.What == Does::Nothing && !Mode.bCarries && !W.Fight.bHeld ? 1.f : 0.f) - Hang) * (bStarted ? Ease(9, Time) : 1);
+		const auto Bow = [this](int Bone, float Much) { Extra[Bone] = Quat::Round({1, 0, 0}, Bowed * Much) * Extra[Bone]; };
+		Bow(Pelvis, 0.30f);
+		Bow(Spine1, 0.16f);
+		Bow(Spine2, 0.14f);
+		Bow(Neck, -0.20f);
+		Bow(Head, -0.32f);
+
 		// Knees and back take up a landing.
 		Dip.Go(0, 9, Time);
 		Extra[Spine1] = Quat::Round({1, 0, 0}, Dip.At * 1.3f) * Extra[Spine1];
@@ -418,7 +429,7 @@ namespace FFPerson
 			}
 		}
 		const float Down = 0.175f * Leaning.At.Length() + Clamp(Dip.At, -0.02f, 0.34f);
-		MoveAll(Leaning.At * 0.42f + Vec{Sway, -Down, 0} + (Mode.bSwims ? Vec{} : Lies));
+		MoveAll(Leaning.At * 0.42f + Vec{Sway, -Down - 0.36f * Bowed, -0.12f * Bowed} + (Mode.bSwims ? Vec{} : Lies));
 	}
 
 	/// The whole body but its root.
@@ -664,17 +675,17 @@ namespace FFPerson
 
 	// ---- hands
 
-	/// The arms swing wider than in the clips, and a runner's elbows open a little.
+	/// The arms swing wider than in the clips, a runner's elbows open a little, and who crouches has the hands before the knees.
 	void PersonPose::SwingArms()
 	{
-		if (Loose < 0.004f) { return; }
+		if (Loose + Hang < 0.004f) { return; }
 		for (int Side = 0; Side < 2; ++Side)
 		{
 			const auto& A = M.Arm[Side];
 			// The left arm is ahead when the right foot lands. Ahead is a turn back round the axis to the left.
 			const float Ahead = -std::cos(2 * Pi * Phase) * (Side == 0 ? 1.f : -1.f);
-			const Quat Swing = Quat::Round({1, 0, 0}, -Loose * (Ahead * Mix(0.10f, 0.20f, Hurry) + 0.10f * Hurry));
-			const Quat Open = Quat::Round({1, 0, 0}, Loose * Hurry * (0.20f - 0.10f * Ahead));
+			const Quat Swing = Quat::Round({1, 0, 0}, -Loose * (Ahead * Mix(0.10f, 0.20f, Hurry) + 0.10f * Hurry) - 0.42f * Hang);
+			const Quat Open = Quat::Round({1, 0, 0}, -0.25f * Hang + Loose * Hurry * (0.20f - 0.10f * Ahead));
 			const Vec Joint = Now[A[UpperArm]].P, Elbow = Now[A[LowerArm]].P, Moved = Joint + Swing * (Elbow - Joint);
 			for (const int B : M.OnArm[Side])
 			{

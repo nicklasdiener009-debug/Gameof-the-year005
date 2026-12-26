@@ -54,6 +54,8 @@ struct Raider {
     id: PlayerId,
     pos: Pos,
     soft: bool,
+    /// From so many percent of the usual distance they are noticed.
+    seen: u64,
 }
 
 struct Numbers {
@@ -136,7 +138,8 @@ impl World {
         for (id, _, team) in self.hours.raids.visitors() {
             let Some(p) = self.players.get(id).filter(|p| !p.put_away && !self.fights.has_fallen(id)) else { continue };
             let soft = boots.is_some_and(|b| p.bag.count(b) > 0);
-            raiders.entry(team).or_default().push(Raider { id, pos: p.pos, soft });
+            let seen = if p.input.crouch { self.number("creep_notice_pct", 55) } else { 100 };
+            raiders.entry(team).or_default().push(Raider { id, pos: p.pos, soft, seen });
         }
         if known.is_empty() && raiders.is_empty() {
             return;
@@ -189,8 +192,9 @@ impl World {
             let ahead = || between(towards(pos, r.pos), post.faces).unsigned_abs() < SIDEWAYS;
             r.pos.y.abs_diff(pos.y) <= UP_MM
                 && flat(r.pos, post.home) <= n.leash
-                && away <= n.notice
-                && (out.is_some() || (ahead() || !r.soft && away <= n.feels) && self.watch_sees(id, pos, r.pos))
+                && away <= n.notice * if out.is_some() { 100 } else { r.seen } / 100
+                && (out.is_some()
+                    || (ahead() || !r.soft && away <= n.feels * r.seen / 100) && self.watch_sees(id, pos, r.pos))
         };
         if out.is_none() {
             if !look {

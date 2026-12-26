@@ -80,6 +80,7 @@ wire_struct! {
         pub turn: u16,
         pub jump: bool,
         pub sprint: bool,
+        pub crouch: bool,
         /// How far up the player looks, in steps of 3 degrees, -30 to 30. Only for others to
         /// see: it is no part of the command, so it is in no log and no save.
         pub look_up: i8,
@@ -89,7 +90,10 @@ wire_struct! {
 impl Move {
     /// What the simulation gets.
     pub fn command(&self) -> PlayerCommand {
-        let Self { right, forward, turn, jump, sprint, .. } = *self;
+        let Self { right, forward, turn, jump, sprint, crouch, .. } = *self;
+        if crouch {
+            return PlayerCommand::Creep { right: Axis::new(right), forward: Axis::new(forward), turn };
+        }
         PlayerCommand::Move { right: Axis::new(right), forward: Axis::new(forward), turn, jump, sprint }
     }
 }

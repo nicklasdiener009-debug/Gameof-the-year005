@@ -34,7 +34,7 @@ impl One {
     }
 }
 
-const NORTH: Input = Input { right: 0, forward: 127, turn: 0, jump: false, sprint: false };
+const NORTH: Input = Input { right: 0, forward: 127, turn: 0, jump: false, sprint: false, crouch: false };
 const STILL: Input = Input { forward: 0, ..NORTH };
 
 #[test]
@@ -125,6 +125,7 @@ fn random_swims_stay_out_of_everything() {
                 turn: rng.below(65536) as u16,
                 jump: rng.below(3) == 0,
                 sprint: rng.below(2) == 0,
+                crouch: rng.below(4) == 0,
             };
             for _ in 0..30 {
                 one.go(input, 1, &river, &b);

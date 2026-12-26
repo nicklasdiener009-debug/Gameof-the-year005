@@ -1137,7 +1137,8 @@ pub fn walkers(client: &Client) -> Vec<Walker> {
         })
     };
     let rides = |player: PlayerId| client.vehicles().iter().any(|v| v.rider == Some(player));
-    let on_foot = client.others().iter().filter(|o| !rides(o.player) && !sits(o.feet));
+    let on_foot =
+        client.others().iter().filter(|o| !rides(o.player) && !sits(o.feet) && !o.moving.has(Moving::CROUCHES));
     // Only strangers turn the factory down, or it would swell with every step of the own team.
     let others = on_foot.map(|o| {
         walker(

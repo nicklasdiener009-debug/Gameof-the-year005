@@ -15,10 +15,12 @@ const FULL: i64 = 127;
 /// Millimetres a second, walking and running.
 pub const WALK_MM_S: i32 = 4000;
 pub const SPRINT_MM_S: i32 = 7000;
+pub const CREEP_MM_S: i32 = 1700;
 
 /// Starting values, as parts of a millimetre in one step.
 const WALK: i64 = per_step(WALK_MM_S as i64);
 const SPRINT: i64 = per_step(SPRINT_MM_S as i64);
+const CREEP: i64 = per_step(CREEP_MM_S as i64);
 /// 6 m/s up against 15 m/s2 down: 1.2 m high, 0.8 s long.
 const JUMP: i64 = per_step(6000);
 const GRAVITY: i64 = per_step(15_000) / STEPS_PER_SECOND as i64;
@@ -308,7 +310,12 @@ fn wish(input: &Input, pace: i64) -> (i64, i64) {
     let (sin, cos) = (i64::from(sin(input.turn)), i64::from(cos(input.turn)));
     let (x, z) = (forward * sin + right * cos, forward * cos - right * sin);
     let long = (isqrt((x * x + z * z) as u128) as i64).max(FULL * i64::from(UNIT));
-    let speed = (if input.sprint { SPRINT } else { WALK }) * pace / 100;
+    let speed = match () {
+        () if input.crouch => CREEP,
+        () if input.sprint => SPRINT,
+        () => WALK,
+    } * pace
+        / 100;
     (speed * x / long, speed * z / long)
 }
 

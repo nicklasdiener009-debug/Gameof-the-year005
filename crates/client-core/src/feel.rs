@@ -7,6 +7,7 @@ use std::f64::consts::TAU;
 
 const WALK_MM_S: f64 = ff_players::WALK_MM_S as f64;
 const SPRINT_MM_S: f64 = ff_players::SPRINT_MM_S as f64;
+const CREEP_MM_S: f64 = ff_players::CREEP_MM_S as f64;
 
 /// Millimetres a second, gained in a second: full walking speed in 0.09 s, and to a stand a little sooner.
 const START: f64 = 45_000.0;
@@ -135,6 +136,10 @@ impl Feel {
                     let axis = |speed: f64| Axis::new((speed * part).round().clamp(-127.0, 127.0) as i8);
                     (*right, *forward) = (axis(east * cos - north * sin), axis(east * sin + north * cos));
                 }
+            }
+            // So slow that nobody has to get going.
+            PlayerCommand::Creep { right, forward, turn } => {
+                self.speed = full_speed(*right, *forward, *turn, CREEP_MM_S);
             }
             _ => {}
         }

@@ -257,7 +257,7 @@ impl Offline {
             | PlayerCommand::OfferTrade { .. }
             | PlayerCommand::RobCart { .. }
             | PlayerCommand::RobStore { .. } => return Err(Refusal::NotPossibleHere {}),
-            PlayerCommand::Move { .. } => return Err(Refusal::Invalid {}),
+            PlayerCommand::Move { .. } | PlayerCommand::Creep { .. } => return Err(Refusal::Invalid {}),
         };
         self.factory.change(&view.content, site, &change).map(|_| ())
     }

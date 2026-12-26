@@ -866,6 +866,9 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
     let port = |p: &FfPort| Some(PortRef { entity: EntityId(p.entity), port: p.port.try_into().ok()? });
     let axis = |v: i32| Axis::new(v.clamp(-127, 127) as i8);
     Some(match w.what {
+        1 if w.on != 0 && w.jump == 0 => {
+            PlayerCommand::Creep { right: axis(w.right), forward: axis(w.forward), turn: w.turn as u16 }
+        }
         1 => PlayerCommand::Move {
             right: axis(w.right),
             forward: axis(w.forward),
@@ -1192,7 +1195,7 @@ impl FfClient {
             player: o.player.0,
             turn: o.turn.into(),
             // the header has the numbers
-            moving: u32::from(o.moving.to_bytes().first().copied().unwrap_or(0)) | if swims(o.feet) { 8 } else { 0 },
+            moving: u32::from(o.moving.to_bytes().first().copied().unwrap_or(0)) | if swims(o.feet) { 16 } else { 0 },
             team: o.team.0.into(),
             feet: metres(o.feet),
             look_up: o.look_up,

@@ -71,7 +71,7 @@ enum {
 
 /* What a player can wish. In brackets: the fields of FfWish that count. */
 enum {
-    FF_MOVE = 1,         /* right, forward, turn, jump, sprint; holds until the next one */
+    FF_MOVE = 1,         /* right, forward, turn, jump, sprint, on (1: crouched); holds until the next one */
     FF_PLACE = 2,        /* list (machine, transport or structure), id, pos, turn in quarters;
                           * a horse or hand cart is a transport and appears in FfFrame.vehicles */
     FF_PLACE_LINE = 3,   /* id (transport), from, to, via, via_count */
@@ -193,7 +193,7 @@ enum {
     FF_END_STRANGER = 22 /* another computer answers at this address */
 };
 /* FfBody.moving is a sum of these. */
-enum { FF_WALKS = 1, FF_SPRINTS = 2, FF_IN_AIR = 4, FF_SWIMS = 8 };
+enum { FF_WALKS = 1, FF_SPRINTS = 2, FF_IN_AIR = 4, FF_CROUCHES = 8, FF_SWIMS = 16 };
 
 /* FfBody.doing and FfMe.doing. A single act, such as building something, shows for a second,
  * and as long as the same is done again within that time. The others last as long as they last.

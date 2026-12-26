@@ -1211,9 +1211,10 @@ impl View {
 
     /// Are the hands free for this? The same rule as in the world; only the middle of a blow is not known here.
     fn hands_free(&self, command: &PlayerCommand) -> bool {
-        use PlayerCommand::{CancelSignUp, Draw, Fight, Move, SetCrest, SetLook, Sheathe, SignUp, StopCrafting};
+        use PlayerCommand::{CancelSignUp, Creep, Draw, Fight, Move, SetCrest, SetLook, Sheathe, SignUp, StopCrafting};
         match command {
             Move { .. }
+            | Creep { .. }
             | Fight { .. }
             | StopCrafting {}
             | SignUp { .. }
@@ -1358,7 +1359,10 @@ impl View {
             PlayerCommand::Draw {} if self.walker.riding.is_some() => return Err(Refusal::NotPossibleHere {}),
             PlayerCommand::Draw {} | PlayerCommand::Sheathe {} | PlayerCommand::Fight { .. } => {}
             PlayerCommand::Equip { .. } | PlayerCommand::Mend { .. } | PlayerCommand::Forge { .. } => {}
-            PlayerCommand::Move { .. } | PlayerCommand::StopCrafting {} | PlayerCommand::SetCrest { .. } => {}
+            PlayerCommand::Move { .. }
+            | PlayerCommand::Creep { .. }
+            | PlayerCommand::StopCrafting {}
+            | PlayerCommand::SetCrest { .. } => {}
             PlayerCommand::Mark { .. } | PlayerCommand::Unmark { .. } => {}
             PlayerCommand::SetLook { look } => {
                 ff_api::Look::from_bytes(look.bytes()).ok_or(Refusal::Invalid {})?;

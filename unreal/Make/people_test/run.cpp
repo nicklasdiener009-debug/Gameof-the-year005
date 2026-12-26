@@ -453,6 +453,24 @@ static int Rowed(const Moves& M, float Rate)
 	return 0;
 }
 
+/// Goes down, walks bent low, stops and stands up again.
+static int Crouched(const Moves& M, float Rate)
+{
+	Watch One(M, 7, Rate);
+	One.For(1, 0);
+	const auto Eyes = [&] { return One.Body.Now[M.KeyBone[Head]].P.Y; };
+	const float Tall = Eyes();
+	One.S.bCrouches = true;
+	One.For(1.5f, 0);
+	const float Still = Eyes();
+	One.For(3, 1.7f);
+	const float Goes = Eyes();
+	One.S.bCrouches = false;
+	One.For(1.5f, 0);
+	std::printf("{\"tall\": %f, \"still\": %f, \"goes\": %f, \"after\": %f, \"low\": %f, \"limbs\": %f, \"knees\": %f}\n", Tall, Still, Goes, Eyes(), One.Low, One.Limbs, One.Knees);
+	return 0;
+}
+
 /// Treads water, swims, and walks out at a bank: where the head, the hands and the feet are.
 static int Swam(const Moves& M, float Rate)
 {
@@ -633,6 +651,7 @@ int main(int Count, char** Args)
 	if (!std::strcmp(Args[2], "reach")) { return Reached(M, Rate); }
 	if (!std::strcmp(Args[2], "climb")) { return Climbed(M, Rate); }
 	if (!std::strcmp(Args[2], "row")) { return Rowed(M, Rate); }
+	if (!std::strcmp(Args[2], "crouch")) { return Crouched(M, Rate); }
 	if (!std::strcmp(Args[2], "swim")) { return Swam(M, Rate); }
 	if (!std::strcmp(Args[2], "between")) { return BetweenPoses(M, Rate); }
 	if (!std::strcmp(Args[2], "cost")) { return Cost(M, Rate); }

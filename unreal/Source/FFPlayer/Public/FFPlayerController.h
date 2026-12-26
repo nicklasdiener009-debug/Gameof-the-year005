@@ -20,6 +20,7 @@ struct FFFWish
 	double TurnUp = 0.0;
 	bool bJump = false;
 	bool bSprint = false;
+	bool bCrouch = false;
 	/// Takes the weapon in the hand or puts it away. Only in the frame in which the key went down.
 	bool bWeapon = false;
 	/// With a weapon in the hand: a sum of FF_STRIKE, FF_GUARD and FF_STEP_ASIDE, and 1 for a thrust.

@@ -41,6 +41,7 @@ namespace FFPerson
 		double For = 0;               // seconds since that began; the same for everybody who watches
 		bool bCarries = false;        // a load in both arms
 		float Seat = 0;               // height of the saddle, 0 on foot
+		bool bCrouches = false;       // bent low, also while walking
 		bool bSwims = false;          // the feet hang in deep water, head and neck are out
 		bool bRows = false;           // on the bench of a rowing boat, whose keel is where the feet would stand
 		bool bHasThing = false;       // what the hands are at stands in this box
@@ -147,6 +148,7 @@ namespace FFPerson
 		float Afloat = 0, Prone = 0, Stroke = 0, Tipped = 0; // how far the strokes have taken over, how flat the body lies, where the stroke is
 		Vec Lies, Held[2];                           // where lying in the water has the hips, beside where standing has them; the wrists
 		bool bLands = false;                         // out of the water in this very picture
+		float Bowed = 0, Hang = 0;                     // how far somebody has gone down who crouches, and their free arms with them
 		float Loose = 0, Hurry = 0;                  // how freely chest and arms swing with the steps, and how far it is a run
 		float HipsWay = 0, Level = 1, Short = 0, Life = 0, Sway = 0;
 		std::array<Quat, Keys> Extra;

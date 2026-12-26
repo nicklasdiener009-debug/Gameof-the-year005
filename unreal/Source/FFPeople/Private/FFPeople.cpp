@@ -893,6 +893,7 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 			What.Yaw = Wrap(float(FMath::DegreesToRadians(90.0 - Yaw)));
 			What.Seconds = One.Waited;
 			What.bOnGround = !(Is.moving & FF_IN_AIR);
+			What.bCrouches = Is.moving & FF_CROUCHES;
 			What.bSwims = !Ride && Is.moving & FF_SWIMS;
 			What.LookUp = Now.LookUp;
 			What.What = Sword ? Does::Nothing : Now.What;

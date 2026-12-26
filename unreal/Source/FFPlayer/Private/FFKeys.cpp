@@ -17,6 +17,7 @@ namespace
 			{TEXT("move_right"), EKeys::D},
 			{TEXT("jump"), EKeys::SpaceBar},
 			{TEXT("sprint"), EKeys::LeftShift},
+			{TEXT("crouch"), EKeys::LeftAlt},
 			{TEXT("build_menu"), EKeys::B, TEXT("build_menu")},
 			{TEXT("bag"), EKeys::Tab, TEXT("bag")},
 			{TEXT("map"), EKeys::M, TEXT("map")},

@@ -445,21 +445,27 @@ impl Client {
         Some(self.view.join_code.text()).filter(|code| !code.is_empty())
     }
 
-    /// Queues a wish. A `Move` or `Fight` holds until the next one of either; `seen` is filled in here. Gives the number under which
+    /// Queues a wish. A `Move`, `Creep` or `Fight` holds until the next one of either; `seen` is filled in here. Gives the number under which
     /// `Note::Done`, `Note::Refused` or `Note::NotKnown` answers; 0 for these two, which nobody answers.
     pub fn send(&mut self, command: PlayerCommand) -> u32 {
         if let PlayerCommand::Move { right, forward, turn, jump, sprint } = command {
             let (right, forward) = (right.get(), forward.get());
             // As the server has it: nobody runs with a key part in both arms.
             let sprint = sprint && self.view.does.doing != (ff_protocol::Doing::Carrying {});
-            self.view.walker.hold(ff_players::Input { right, forward, turn, jump, sprint });
+            self.view.walker.hold(ff_players::Input { right, forward, turn, jump, sprint, crouch: false });
+            (self.view.swing, self.view.pressed) = (None, 0);
+            return 0;
+        }
+        if let PlayerCommand::Creep { right, forward, turn } = command {
+            let (right, forward) = (right.get(), forward.get());
+            self.view.walker.hold(ff_players::Input { right, forward, turn, crouch: true, ..Default::default() });
             (self.view.swing, self.view.pressed) = (None, 0);
             return 0;
         }
         if let PlayerCommand::Fight { yaw, pitch, turn, reach, buttons, right, forward, .. } = command {
             let (right, forward) = (right.get(), forward.get());
             // without a sword in the hand this is walking
-            self.view.walker.hold(ff_players::Input { right, forward, turn, jump: false, sprint: false });
+            self.view.walker.hold(ff_players::Input { right, forward, turn, ..Default::default() });
             self.view.walker.input.jump = false;
             // no fighter can do more, and the server refuses it
             let (yaw, pitch) = (yaw.clamp(-180_000, 180_000), pitch.clamp(-180_000, 180_000));

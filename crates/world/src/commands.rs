@@ -225,13 +225,16 @@ impl World {
         if self.is_guest(id) && (!guests_may(command) || elsewhere) {
             return Err(Refusal::NotYours {});
         }
-        use PlayerCommand::{CancelSignUp, Draw, Fight, Mount, Move, SetCrest, SetLook, Sheathe, SignUp, StopCrafting};
+        use PlayerCommand::{
+            CancelSignUp, Creep, Draw, Fight, Mount, Move, SetCrest, SetLook, Sheathe, SignUp, StopCrafting,
+        };
         if let Some(r) = self.round() {
             if r.pocket(id).is_none() {
                 return Err(Refusal::NotInGame {});
             }
             match command {
                 Move { .. }
+                | Creep { .. }
                 | Fight { .. }
                 | Draw {}
                 | Sheathe {}
@@ -251,6 +254,7 @@ impl World {
         }
         let needs_hands = match command {
             Move { .. }
+            | Creep { .. }
             | Fight { .. }
             | StopCrafting {}
             | SignUp { .. }
@@ -292,7 +296,11 @@ impl World {
                 self.wish(who, (seen, turn), (yaw, pitch), (reach, buttons), (right, forward))
             }
             // `Fight` moves them
-            PlayerCommand::Move { .. } if self.fights.is_armed(id) || self.fights.has_fallen(id) => return Ok(()),
+            PlayerCommand::Move { .. } | PlayerCommand::Creep { .. }
+                if self.fights.is_armed(id) || self.fights.has_fallen(id) =>
+            {
+                return Ok(())
+            }
             PlayerCommand::Move { right, forward, turn, jump, sprint } => {
                 let (right, forward) = (right.get(), forward.get());
                 if right != 0 || forward != 0 || jump {
@@ -304,7 +312,12 @@ impl World {
                 let (right, forward, jump) = if self.is_snared(id) { (0, 0, false) } else { (right, forward, jump) };
                 // Nobody runs with a key part in both arms.
                 let sprint = sprint && self.hours.raids.carries(id).is_none();
-                return self.players.set_input(id, Input { right, forward, turn, jump, sprint });
+                return self.players.set_input(id, Input { right, forward, turn, jump, sprint, crouch: false });
+            }
+            PlayerCommand::Creep { right, forward, turn } => {
+                self.player(id, &PlayerCommand::Move { right, forward, turn, jump: false, sprint: false })?;
+                let Some(held) = self.players.get(id).map(|p| p.input) else { return Ok(()) };
+                return self.players.set_input(id, Input { crouch: true, ..held });
             }
             PlayerCommand::Mine { deposit } => return self.mine(who, deposit),
             PlayerCommand::Quench { fire } => return self.quench(who, fire),
@@ -1292,6 +1305,7 @@ fn guests_may(command: &PlayerCommand) -> bool {
     matches!(
         command,
         C::Move { .. }
+            | C::Creep { .. }
             | C::Draw {}
             | C::Sheathe {}
             | C::Fight { .. }

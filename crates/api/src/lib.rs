@@ -220,13 +220,17 @@ mod tests {
             (PlayerCommand::RobStore { store: EntityId(7) }, &[61, 7]),
             (PlayerCommand::SetLook { look: crate::Look { skin: 1, bare: 1, dye: 3 } }, &[58, 1, 1, 3]),
             (PlayerCommand::CallHorse {}, &[77]),
+            (
+                PlayerCommand::Creep { right: Axis::new(-1), forward: Axis::new(127), turn: 300 },
+                &[90, 1, 254, 1, 172, 2],
+            ),
             (PlayerCommand::ChooseTrades { first: Some(Trade::Porter {}), second: None }, &[56, 1, 1, 0]),
             (PlayerCommand::Eat { item: ItemId(300) }, &[57, 172, 2]),
             (PlayerCommand::Treat { item: ItemId(300), part: 6 }, &[60, 172, 2, 6]),
             (PlayerCommand::ChooseGuild { guild: Guild::Alchemists {} }, &[46, 5]),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 58), (60, 62), (76, 77), (80, 80), (83, 83), (85, 85)]);
+        tags_with::<PlayerCommand>(18, &[(19, 58), (60, 62), (76, 77), (80, 80), (83, 83), (85, 85), (90, 90)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },

@@ -209,6 +209,8 @@ wire_enum! {
         58 SetLook { look: Look },
         /// The nearest free horse of the team comes here, if it hears it: within `horse_call_mm`.
         77 CallHorse {},
+        /// Walks bent low, until the next `Move`: slow, quiet and seen later. As there, relative to the view.
+        90 Creep { right: Axis, forward: Axis, turn: u16 },
     }
 }
 

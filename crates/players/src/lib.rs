@@ -4,7 +4,7 @@ mod bag;
 mod walk;
 
 pub use bag::Bag;
-pub use walk::{step as walk, swims, Afloat, Motion, SPRINT_MM_S, WALK_MM_S};
+pub use walk::{step as walk, swims, Afloat, Motion, CREEP_MM_S, SPRINT_MM_S, WALK_MM_S};
 
 use ff_api::{Box3, Ground, PlayerId, Refusal, Solids, Stack, TeamId, LONGEST_NAME};
 use ff_base::{Bad, Pos, Reader, Wire, STEPS_PER_SECOND, STEPS_PER_TICK};
@@ -30,6 +30,8 @@ pub struct Input {
     pub turn: u16,
     pub jump: bool,
     pub sprint: bool,
+    /// Bent low: slow, quiet and seen later. Nobody runs like that.
+    pub crouch: bool,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -201,7 +203,8 @@ impl Who {
         let Player { name, team, pos, input, here, put_away, bag } = &self.player;
         (name.clone(), *team, *pos, (*here, *put_away)).put(out);
         (input.right, input.forward, input.turn).put(out);
-        (input.jump, input.sprint).put(out);
+        // one number for both, as old saves have it for running alone
+        (input.jump, if input.crouch { 2 } else { u8::from(input.sprint) }).put(out);
         bag.write(out);
         self.motion.put(out);
         self.mining.put(out);
@@ -212,8 +215,11 @@ impl Who {
     fn read(content: &Content, r: &mut Reader) -> Result<Self, Bad> {
         let (name, team, pos, (here, put_away)) = <(String, TeamId, Pos, (bool, bool))>::get(r)?;
         let (right, forward, turn) = Wire::get(r)?;
-        let (jump, sprint) = Wire::get(r)?;
-        let input = Input { right, forward, turn, jump, sprint };
+        let (jump, gait) = <(bool, u8)>::get(r)?;
+        if gait > 2 {
+            return Err(Bad::Value);
+        }
+        let input = Input { right, forward, turn, jump, sprint: gait == 1, crouch: gait == 2 };
         let bag = Bag::read(content, r, BAG_SLOTS)?;
         let new = Self {
             player: Player { name, team, pos, input, here, put_away, bag },
