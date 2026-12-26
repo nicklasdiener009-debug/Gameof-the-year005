@@ -22,6 +22,8 @@ pub struct Item {
     pub color: u32,
     pub stage: StageId,
     pub raw: bool,
+    /// The trees of the map that give it when they are felled, and after how many pieces one falls.
+    pub felled: BTreeMap<String, u16>,
     /// What the market pays for one piece; 0 = it doesn't take this.
     pub value: u32,
 }
@@ -593,7 +595,8 @@ impl Content {
     /// What a tree or rock of this sort on the map gives by hand, and after how many pieces it falls, if it is one
     /// that is felled.
     pub fn felled(&self, sort: &str) -> Option<(ItemId, u16)> {
-        self.resources.iter().find_map(|r| r.felled.get(sort).map(|n| (r.item, *n)))
+        let logs = self.items.iter().enumerate().find_map(|(n, i)| i.felled.get(sort).map(|f| (ItemId(n as u16), *f)));
+        logs.or_else(|| self.resources.iter().find_map(|r| r.felled.get(sort).map(|f| (r.item, *f))))
     }
 
     pub fn trade(&self, trade: Trade) -> Option<&Knack> {

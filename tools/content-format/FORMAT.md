@@ -29,7 +29,7 @@ Split a kind over as many files as you like (one per stage works well), so that 
 
 Fields marked * are required.
 
-**items**: `id* name* form*` (solid, liquid, gas) `stage* category*`, `stack` (required for solids), `color` (`#rrggbb` in small letters, how it looks in a pipe; required for liquids), `description`, `tags`, `raw` (comes out of the ground), `disposable` (the player may destroy it), `value` (it can be sold for this; leave out if not sellable), `rarity`.
+**items**: `id* name* form*` (solid, liquid, gas) `stage* category*`, `stack` (required for solids), `color` (`#rrggbb` in small letters, how it looks in a pipe; required for liquids), `description`, `tags`, `raw` (comes out of the ground), `falls_after` (as in resources, for wood that comes from no grove), `disposable` (the player may destroy it), `value` (it can be sold for this; leave out if not sellable), `rarity`.
 
 **recipes**: `id* name* stage* machines*` (any of these can run it) `inputs* outputs* duration_ms*`. Each input and output is `{"item", "amount"}`. Mark an unwanted output with `"by_product": true`; at least one output is the main product. Also `power_w` (replaces the machine's), `by_hand`, `alternate` (found by exploring; the game must be finishable without it). Outputs never depend on chance.
 

@@ -102,7 +102,13 @@ const WOODS: u32 = 48;
 /// `tests/saves/README.md`.
 /// The chests of a round and how far its teams are. Rounds from before that have goods in the round itself.
 const SPOILS: u32 = 43;
-const LAYOUTS: [(u32, u16); 40] = [
+/// What players came home with from an expedition and have not heard yet. Only there while there is some.
+const HOMECOMINGS: u32 = 45;
+/// What the teams of a round hope to find there. Only there while one has asked for something.
+const WANTS: u32 = 46;
+/// The wagons on the road of a round. Only there while there are some.
+const WAGONS: u32 = 50;
+const LAYOUTS: [(u32, u16); 43] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -140,6 +146,9 @@ const LAYOUTS: [(u32, u16); 40] = [
     (REPORTS, 1),
     (WHARF, 1),
     (SPOILS, 1),
+    (HOMECOMINGS, 1),
+    (WANTS, 1),
+    (WAGONS, 1),
     (SKILLS, 1),
     (WOODS, 1),
     (VEINS, 1),
@@ -226,6 +235,9 @@ impl World {
             !self.reports.is_empty(),
             !self.contracts.books.is_empty() || self.market.as_ref().is_some_and(|m| !m.spot_rows().is_empty()),
             self.expedition.is_some(),
+            !self.homecomings.is_empty(),
+            self.expedition.as_ref().is_some_and(|e| !e.wants.is_empty()),
+            self.expedition.as_ref().is_some_and(|e| !e.wagons.is_empty()),
             !self.learners.is_empty(),
             !self.woods.is_empty(),
             !self.veins.is_quiet(),
@@ -283,6 +295,9 @@ impl World {
             GUILDS => self.guilds.write(out),
             MARKS => self.marks.put(out),
             CARRIED => self.carried.put(out),
+            WANTS => self.expedition.as_ref().expect("round section").wants.put(out),
+            WAGONS => self.expedition.as_ref().expect("round section").wagons.put(out),
+            HOMECOMINGS => self.homecomings.put(out),
             CALLS => self.calls.put(out),
             WHARF => {
                 self.contracts.books.put(out);
@@ -333,6 +348,9 @@ impl World {
         let spells = parts.remove(&(SPELLS, 0));
         let marks = parts.remove(&(MARKS, 0));
         let carried = parts.remove(&(CARRIED, 0));
+        let homecomings = parts.remove(&(HOMECOMINGS, 0));
+        let wants = parts.remove(&(WANTS, 0));
+        let wagons = parts.remove(&(WAGONS, 0));
         let wild = parts.remove(&(WILD, 0));
         let tending = parts.remove(&(TENDING, 0));
         let calls = parts.remove(&(CALLS, 0));
@@ -422,6 +440,20 @@ impl World {
         }
         if let Some(bytes) = carried {
             world.carried = read("carried", bytes, names, Wire::get)?;
+        }
+        if let Some(bytes) = wagons {
+            let wagons = read("wagons", bytes, None, Wire::get)?;
+            if !world.wagons_fit(&wagons) {
+                return Err("wagons: they don't fit to the round".into());
+            }
+            world.expedition.as_mut().expect("checked").wagons = wagons;
+        }
+        if let Some(bytes) = wants {
+            let wants = read("commissions", bytes, names, Wire::get)?;
+            world.expedition.as_mut().ok_or("commissions without a round")?.wants = wants;
+        }
+        if let Some(bytes) = homecomings {
+            world.homecomings = read("homecomings", bytes, names, Wire::get)?;
         }
         if let Some(bytes) = parcels {
             world.parcels = read("parcels", bytes, names, Wire::get)?;

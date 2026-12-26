@@ -250,6 +250,32 @@
     "plank"
    ]
   },
+  "birch_plank": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "saw",
+   "line": "A pale log goes through the swinging saw and falls apart into light planks.",
+   "in": [
+    "birch_log"
+   ],
+   "out": [
+    "plank"
+   ]
+  },
+  "pine_plank": {
+   "machines": [
+    "shaping_bench"
+   ],
+   "motion": "saw",
+   "line": "A red-barked log goes through the swinging saw, chips fly, and planks fall aside.",
+   "in": [
+    "pine_log"
+   ],
+   "out": [
+    "plank"
+   ]
+  },
   "timber_beam": {
    "machines": [
     "shaping_bench"
@@ -284,6 +310,32 @@
    "line": "Logs are stacked in the closed kiln, smoke pours out of the top and black charcoal is raked out.",
    "in": [
     "oak_log"
+   ],
+   "out": [
+    "charcoal"
+   ]
+  },
+  "birch_charcoal": {
+   "machines": [
+    "kiln"
+   ],
+   "motion": "bake",
+   "line": "White logs are stacked in the closed kiln, smoke pours out of the top and charcoal is raked out.",
+   "in": [
+    "birch_log"
+   ],
+   "out": [
+    "charcoal"
+   ]
+  },
+  "pine_charcoal": {
+   "machines": [
+    "kiln"
+   ],
+   "motion": "bake",
+   "line": "Pine logs spit and crackle in the closed kiln, thick smoke rises and charcoal is raked out.",
+   "in": [
+    "pine_log"
    ],
    "out": [
     "charcoal"

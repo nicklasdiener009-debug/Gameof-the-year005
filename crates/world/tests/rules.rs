@@ -476,12 +476,12 @@ fn any_tree_gives_wood_and_a_grove_does_so_all_over() {
     }
     g.act(PlayerCommand::Chop { at: foot });
     g.run(60 * 3);
-    assert_eq!(g.has("oak_log"), 3);
+    assert_eq!((g.has("pine_log"), g.has("oak_log")), (3, 0), "each tree gives its own wood");
     let (deposit, at) = g.deposit(g.item("oak_log")).unwrap();
     g.walk(at.x, at.z - 11_000);
     g.act(PlayerCommand::Mine { deposit });
     g.run(60 * 2);
-    assert_eq!(g.has("oak_log"), 5);
+    assert_eq!(g.has("oak_log"), 2);
     g.assert_balanced();
 }
 

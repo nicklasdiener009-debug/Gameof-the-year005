@@ -25,6 +25,7 @@ mod danger;
 mod defences;
 mod fights;
 mod finds;
+mod floods;
 mod folk;
 mod gear;
 mod guards;
@@ -51,6 +52,7 @@ mod tend;
 mod travel;
 mod veins;
 mod village;
+mod wagons;
 mod walls;
 mod watch;
 mod ways;
@@ -139,6 +141,7 @@ pub struct World {
     hours: RaidHours,
     guests: guests::Guests,
     carried: std::collections::BTreeMap<ff_api::TripId, carried::Carried>,
+    homecomings: std::collections::BTreeMap<PlayerId, travel::Homecoming>,
     contracts: orders::Contracts,
     villages: village::AllVillages,
     expedition: Option<round::Expedition>,
@@ -205,6 +208,7 @@ impl World {
             hours,
             guests: Default::default(),
             carried: Default::default(),
+            homecomings: Default::default(),
             contracts: Default::default(),
             villages: Default::default(),
             expedition: None,

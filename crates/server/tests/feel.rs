@@ -6,9 +6,10 @@ mod clocked;
 mod common;
 
 use common::*;
-use ff_api::{PlayerCommand, TeamId};
-use ff_client_core::{key, Fingers, State, Use};
-use ff_content::{ItemId, DRAWING};
+use ff_api::{Event, PlayerCommand, TeamId};
+use ff_base::Pos;
+use ff_client_core::{key, Fingers, Note, State, Use};
+use ff_content::{Content, ItemId, DRAWING, SURVEY_MAP};
 use ff_net::clockwork::Relay;
 use ff_net::relay::{Profile, AWFUL, HOME, MOBILE};
 use ff_server::Options;
@@ -202,7 +203,7 @@ fn voices() {
 }
 
 /// The test map with two entrances, an exit 12 m from the first, a chest at it, and guards further off.
-fn round_map(s: &Stage, guards: i32) -> Arc<Map> {
+fn round_map(s: &Stage, guards: i32, change: impl Fn(&mut Pack, Pos)) -> Arc<Map> {
     let at = s.map.start(TeamId(0));
     let mut pack = Pack::read(&s.map.to_pack()).unwrap();
     let place = |kind: &str, x| Place { kind: kind.into(), x: at.x + x, z: at.z };
@@ -216,6 +217,7 @@ fn round_map(s: &Stage, guards: i32) -> Arc<Map> {
     let mut spots = vec![spot("chest", 0, 0)];
     spots.extend((0..guards).map(|n| spot("guard", -10_000 + n % 8 * 2500, 9_000 + n / 8 * 2500)));
     pack.blocks = Blocks::new(vec![], vec![], spots).unwrap();
+    change(&mut pack, at);
     Arc::new(Map::from_pack(&s.content, &pack.write()).unwrap())
 }
 
@@ -227,12 +229,22 @@ struct Trip {
 }
 
 fn trip(name: &str, line: Profile, seed: u64, guards: i32) -> Trip {
-    let mut content = easy_content();
+    trip_with(name, easy_content(), line, seed, guards, |_, _| {})
+}
+
+fn trip_with(
+    name: &str,
+    mut content: Content,
+    line: Profile,
+    seed: u64,
+    guards: i32,
+    change: impl Fn(&mut Pack, Pos),
+) -> Trip {
     for (number, value) in [("first_exit", 2), ("exit", 2)] {
         content.balance.insert(format!("expedition_{number}_seconds"), value);
     }
     let mut s = Stage::with(name, REAL, content).on_the_clock();
-    let map = round_map(&s, guards);
+    let map = round_map(&s, guards, change);
     s.server.take().unwrap().stop().unwrap();
     s.start(Options { round_maps: vec![map.clone()], ..open() });
     let secret = s.server().invitation().split_once('#').unwrap().1.to_string();
@@ -325,14 +337,14 @@ fn trips() {
         );
         let content = s.server().game().world.content().clone();
         let parts: Vec<_> = content.parts.iter().map(|p| p.item).collect();
-        // At home it is read, and where there is nothing left to learn it is a key part.
-        let drawing = content.find_item(DRAWING).unwrap();
+        // At home these are read, and where there is nothing left to learn or to show each is a key part.
+        let papers = [DRAWING, SURVEY_MAP].map(|id| content.find_item(id).unwrap());
         let more = |a: &BTreeMap<ItemId, u32>, b: &BTreeMap<ItemId, u32>, item: ItemId| a.get(&item) > b.get(&item);
         for p in 0..2 {
             let mut want = before[p].clone();
             // Each thing in the chest came home whole or, when the line broke before, not at all.
             for &(_, item, n) in looted.iter().filter(|_| p == 0) {
-                if item == drawing {
+                if papers.contains(&item) {
                     for _ in 0..n {
                         if let Some(part) = parts.iter().find(|i| more(&after[p], &want, **i)) {
                             *want.entry(*part).or_default() += 1;
@@ -345,6 +357,69 @@ fn trips() {
             assert_eq!(after[p], want, "seed {seed}, player {p}, loot {looted:?}");
         }
     }
+}
+
+/// Both see the king's wagons drive by, and rob one where it halts. The guards look away.
+#[test]
+fn wagons() {
+    let mut content = easy_content();
+    for number in ["guard_notice_mm", "guard_hears_run_mm", "guard_hears_walk_mm", "guard_hears_fight_mm"] {
+        content.balance.insert(format!("expedition_{number}"), 0);
+    }
+    content.balance.insert("expedition_wagons_leave_seconds".into(), 20);
+    content.balance.insert("expedition_wagon_halt_seconds".into(), 8);
+    let Trip { mut s, home, relays: _relays, .. } = trip_with("feel-wagons", content, HOME, 1, 0, |pack, at| {
+        pack.places.push(Place { kind: "wagon_halt".into(), x: at.x, z: at.z + 1500 });
+        pack.roads = vec![(0..=12).map(|n| (at.x + (n - 6) * 10_000, at.z + 1500)).collect()];
+    });
+    (0..2).for_each(|p| s.players[p].client.ready(true));
+    s.until(60, "a round", |s| (0..2).all(|p| plays(s, p) && s.players[p].client.world_id() != Some(home)));
+    s.until(60, "wagons", |s| s.players.iter().all(|p| p.client.carts().len() == 3));
+    let heard = |p: &Player| p.notes.iter().any(|n| matches!(n, Note::Event(Event::WagonsSetOut {})));
+    assert!(s.players.iter().all(heard));
+    // as they are drawn: never a jump, and never back
+    let mut last = s.players[0].client.carts().iter().map(|c| c.feet[0]).collect::<Vec<_>>();
+    let mut most: f64 = 0.0;
+    for _ in 0..60 * 60 {
+        s.frame();
+        let now = s.players[0].client.carts().iter().map(|c| c.feet[0]).collect::<Vec<_>>();
+        for (a, b) in last.iter().zip(&now) {
+            assert!(b - a > -1.0, "it goes back by {}", a - b);
+            most = most.max(b - a);
+        }
+        last = now;
+        if s.players[0].client.round().is_some_and(|r| r.chests.iter().any(|c| c.0 .0 > ff_api::WAGONS)) {
+            break;
+        }
+    }
+    println!("farthest in a picture: {most:.0} mm");
+    assert!(most < 120.0);
+    s.run(60);
+    let crates = |s: &Stage, p: usize| {
+        let all = s.players[p].client.round().map_or(vec![], |r| r.chests.clone());
+        all.into_iter().filter(|c| c.0 .0 > ff_api::WAGONS).collect::<Vec<_>>()
+    };
+    let there = crates(&s, 0);
+    assert_eq!(there, crates(&s, 1));
+    // the chest of the land that stands there too comes first
+    for _ in 0..10 {
+        if crates(&s, 1) == there {
+            assert_eq!(press(&mut s, 1), Use::Loot);
+            s.run(30);
+        }
+    }
+    s.until(10, "both see it", |s| crates(s, 0).len() < there.len() && crates(s, 0) == crates(s, 1));
+    // when they go on, too
+    let mut last = s.players[0].client.carts().iter().map(|c| c.feet[0]).collect::<Vec<_>>();
+    let begun = last[0];
+    for _ in 0..60 * 12 {
+        s.frame();
+        let now = s.players[0].client.carts().iter().map(|c| c.feet[0]).collect::<Vec<_>>();
+        assert!(last.iter().zip(&now).all(|(a, b)| (-1.0..120.0).contains(&(b - a))), "{last:?} {now:?}");
+        last = now;
+    }
+    assert!(last[0] > begun + 2000.0, "{begun} {last:?}");
+    assert!(s.server().rounds().all(|(_, g)| g.world.imbalance().is_empty()));
 }
 
 /// Bytes in the worst second to each of two players among many guards who fight them.
@@ -397,4 +472,41 @@ fn coming_in() {
             at(100)
         );
     }
+}
+
+/// The water comes up around both: they are told, see it as high as the other, and drown in it unless they leave.
+#[test]
+fn flood() {
+    let mut content = easy_content();
+    // the land slopes here, so it is deeper than in a hall
+    for (number, value) in [("first_seconds", 40), ("rises_seconds", 40), ("deep_mm", 4000)] {
+        content.balance.insert(format!("expedition_flood_{number}"), value);
+    }
+    let Trip { mut s, home, relays: _relays, .. } = trip_with("feel-flood", content, HOME, 1, 0, |pack, at| {
+        for (kind, by) in [("flood_from", -6_000), ("flood_to", 6_000)] {
+            pack.places.push(Place { kind: kind.into(), x: at.x + by, z: at.z + by });
+        }
+    });
+    (0..2).for_each(|p| s.players[p].client.ready(true));
+    s.until(60, "a round", |s| (0..2).all(|p| plays(s, p) && s.players[p].client.world_id() != Some(home)));
+    let heard = |p: &Player, now: u16| {
+        p.notes.iter().any(|n| matches!(n, Note::Event(Event::FloodRises { part: 0, seconds }) if *seconds == now))
+    };
+    let deep = |s: &Stage, p: usize| {
+        let c = &s.players[p].client;
+        let feet = c.me().pos;
+        c.water(feet.x, feet.z).map_or(0, |w| w - feet.y)
+    };
+    assert_eq!(deep(&s, 0), 0);
+    s.until(60, "water", |s| (0..2).all(|p| deep(s, p) > 300));
+    assert!(s.players.iter().all(|p| heard(p, 0)));
+    assert!((deep(&s, 0) - deep(&s, 1)).abs() < 100, "{} {}", deep(&s, 0), deep(&s, 1));
+    let life = |s: &Stage, p: usize| s.players[p].client.health().life;
+    let whole = life(&s, 0);
+    // over the mouth it takes life, on both screens
+    s.until(60, "drowning", |s| (0..2).all(|p| life(s, p) < whole));
+    assert!(deep(&s, 0) > 1500, "{}", deep(&s, 0));
+    // neither leaves
+    s.until(60, "both home", |s| (0..2).all(|p| s.players[p].client.world_id() == Some(home)));
+    assert!(s.players.iter().all(|p| p.notes.iter().any(|n| matches!(n, Note::Event(Event::TripOver { out: false })))));
 }

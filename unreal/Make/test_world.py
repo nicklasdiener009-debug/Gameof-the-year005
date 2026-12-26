@@ -189,7 +189,8 @@ class World(unittest.TestCase):
             whole = None
             for step, most in enumerate(undergrowth.STEPS):
                 (part,) = undergrowth.make(name, step).values()
-                self.assertLessEqual(len(part["i"]), most * 1.05, name)
+                single = step == 0 and undergrowth.KINDS[name]["part"] == "Bush"
+                self.assertLessEqual(len(part["i"]), (undergrowth.NEAR if single else most) * 1.05, name)
                 self.assertTrue(np.isfinite(part["p"]).all() and np.isfinite(part["n"]).all())
                 self.assertLess(part["i"].max(), len(part["p"]))
                 self.assertTrue(((part["c"] >= 0) & (part["c"] <= 1)).all())

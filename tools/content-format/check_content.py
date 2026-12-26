@@ -185,7 +185,7 @@ FIELDS = {
         {"id": identifier, "name": text, "form": one_of(*FORMS),
          "stage": identifier, "category": identifier},
         {**COMMON_OPT, "description": text, "stack": integer(1, 10000),
-         "tags": list_of(identifier, unique=str), "raw": boolean,
+         "tags": list_of(identifier, unique=str), "raw": boolean, "falls_after": felled,
          "rarity": identifier, "disposable": boolean, "value": integer(1),
          "color": colour}),
     "recipes": record(

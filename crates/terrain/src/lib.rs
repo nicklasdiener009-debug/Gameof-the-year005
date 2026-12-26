@@ -1,11 +1,13 @@
 //! Height map, ore places, sites. Read from a map pack; nothing here changes during play.
 
 mod blocks;
+mod flood;
 mod land;
 mod pack;
 mod test_map;
 
 pub use blocks::{Block, Blocks, Spot};
+pub use flood::{Flood, FloodRules};
 pub use land::{Kind, Land, Thing, ThingKind, CELL_MM, TILE_CELLS, TILE_MM, WATER_CELLS, WATER_MM};
 pub use pack::{Pack, PackDeposit, Place, Site};
 
@@ -109,6 +111,11 @@ impl Map {
 
     pub fn regions(&self) -> &[String] {
         &self.pack.regions
+    }
+
+    /// The roads of the land, the main one first, as points by x and z.
+    pub fn roads(&self) -> &[Vec<(i32, i32)>] {
+        &self.pack.roads
     }
 
     /// Town, visitor gates, raid camps and things to discover.

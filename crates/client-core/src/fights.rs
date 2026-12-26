@@ -46,7 +46,7 @@ pub struct Sword {
     /// From where on the clock a strike comes or a guard covers, in degrees: 0 above, 90 right, -90 left.
     pub side: i16,
     /// Weapon, head, body and limbs, as `ff_combat` counts them.
-    pub gear: [u8; 4],
+    pub gear: ff_api::GearCode,
 }
 
 /// A strike of or against the player that meets a body or a guard on this screen. The server's word on what comes of it
@@ -296,8 +296,8 @@ impl Fights {
     }
 
     /// The server's word on what the own player fights with and wears.
-    pub fn wear(&mut self, gear: [u8; 4]) {
-        self.gear = Gear::from_bytes(gear).unwrap_or_default();
+    pub fn wear(&mut self, gear: ff_api::GearCode) {
+        self.gear = Gear::from_code(gear).unwrap_or_default();
         if let Some(own) = &mut self.own {
             (own.now.gear, own.before.gear) = (self.gear, self.gear);
         }
@@ -518,7 +518,7 @@ mod tests {
             doing: SwordDoing::Nothing {},
             since: 0,
             side: 0,
-            gear: [0; 4],
+            gear: <_>::default(),
         };
         let places = VecDeque::from([(60, walks)]);
         let feet = |now| at(&places, now).unwrap().feet;

@@ -4,8 +4,8 @@ use crate::packed::{self, Packed};
 use crate::snapshot::{MOST_PARTS, PART_BYTES};
 use crate::{Blade, BodyNews, JoinCode, OwnFighter, LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_COMMANDS, MOST_POINTS};
 use ff_api::{
-    Barter, BuildKind, EntityId, Event, Guild, Piece, PlayerId, PortRef, Refusal, RouteStop, SiteChange, SiteId, Stack,
-    TeamId, Trade,
+    Barter, BuildKind, EntityId, Event, GearCode, Guild, Piece, PlayerId, PortRef, Refusal, RouteStop, SiteChange,
+    SiteId, Stack, TeamId, Trade,
 };
 use ff_base::{wire_enum, wire_struct, Bad, Pos, Reader, StateHash, Wire};
 use ff_content::{ClockId, ItemId, MachineId, StageId, StructureId, TransportId, UnlockId};
@@ -41,6 +41,8 @@ pub const MOST_CHESTS: usize = 64;
 pub const FALLEN_MM: i32 = 600_000;
 /// So many at most in one `Fallen`.
 pub const MOST_FALLEN: usize = 4000;
+/// The safe pocket of an expedition holds no more kinds.
+pub const MOST_IN_POCKET: usize = 8;
 
 messages! {
     /// From server to client.
@@ -118,7 +120,7 @@ messages! {
         32 Parcels { list: Vec<ParcelSeen>, gone: Vec<EntityId> } Reliable LIST_BYTES;
         /// What this player fights with and wears, see `PlayerCommand::Equip`. Whenever it changes, and after
         /// `Welcome` unless it is the plain sword and clothes.
-        33 Gear { gear: [u8; 4] } Reliable 8;
+        33 Gear { gear: GearCode } Reliable 24;
         /// All the pieces of gear this player owns. Whenever that changes, and after `Welcome` unless there are none.
         43 Pieces { list: Vec<Piece> } Reliable 512;
         /// Where the others of the own team are, wherever that is, once a second. Never
@@ -135,7 +137,8 @@ messages! {
         /// In a round, whenever it changes. `exits_open` and `ends` are steps of this world,
         /// `leaves` the step at which the exit lets this player out. `chests` are those
         /// within reach of the eye, 10 m: number, item and how many. `danger` is that of the player's group, 0 to 3.
-        39 Round { exits_open: u64, ends: u64, leaves: Option<u64>, danger: u8, chests: Vec<(EntityId, ItemId, u32)> } Reliable 1024;
+        /// `pocket` is what this player has in the safe pocket.
+        39 Round { exits_open: u64, ends: u64, leaves: Option<u64>, danger: u8, chests: Vec<(EntityId, ItemId, u32)>, pocket: Vec<(ItemId, u32)> } Reliable 1024;
         /// All the very rare finds there are just now, whenever anything about them changes.
         /// Everybody learns of them, wherever they are.
         34 Finds { list: Vec<FindSeen> } Reliable 512;
@@ -902,7 +905,7 @@ impl ServerMessage {
             Self::Health { life, parts, .. } => {
                 parts.len() == crate::PARTS && parts.iter().chain([life]).all(|p| *p <= 100)
             }
-            Self::Gear { gear } => ff_combat::Gear::from_bytes(*gear).is_some(),
+            Self::Gear { gear } => ff_combat::Gear::from_code(*gear).is_some(),
             Self::Doors { list } => list.len() <= MOST_ENTRIES,
             Self::Calls { list } => list.len() <= MOST_CALLS,
             Self::Finds { list } => list.len() <= MOST_FINDS && list.iter().all(|f| f.percent <= 100),
@@ -947,7 +950,7 @@ impl ServerMessage {
             Self::World { name, teams } => name.len() <= LONGEST_WORLD_NAME && teams.len() <= MOST_TEAMS_TOLD,
             Self::Welcome { code, .. } => code.fits(),
             Self::Party { ready, open, .. } => ready.len() <= MOST_PARTY && crate::kinds::rising(open.iter()),
-            Self::Round { chests, .. } => chests.len() <= MOST_CHESTS,
+            Self::Round { chests, pocket, .. } => chests.len() <= MOST_CHESTS && pocket.len() <= MOST_IN_POCKET,
             Self::EmptyChests { at } => at.len() <= MOST_CHESTS,
             Self::Fallen { list, up } => list.len() + up.len() <= MOST_FALLEN,
             Self::WallStores { list } => {

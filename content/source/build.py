@@ -28,9 +28,13 @@ items, resources = {}, []
 # Picked up off the land, never made or bought from a vein: eaten as it is (fare in trades.json).
 FORAGE = {"wild_mushroom": "Wild Mushrooms", "blackberries": "Blackberries", "hazelnuts": "Hazelnuts", "bird_eggs": "Bird Eggs"}
 # Any such tree or rock on the map gives this, and falls after so many pieces.
-FELLED = {"oak_log": {"oak": 9, "pine": 8, "birch": 6, "dead_tree": 4}, "limestone": {"boulder": 10, "stone": 4}}
+FELLED = {"oak_log": {"oak": 9, "dead_tree": 4}, "limestone": {"boulder": 10, "stone": 4}}
 for i, name in FORAGE.items():
     items[i] = {"id": i, "name": name, "form": "solid", "stage": SID[0], "category": "food", "raw": True, "value": 1, "stack": 20}
+# Felled by hand like any tree, but never bought from a grove: what the smith wants of them is their wood.
+WOODS = {"birch_log": ("Birch Log", {"birch": 6}), "pine_log": ("Pine Log", {"pine": 8})}
+for i, (name, trees) in WOODS.items():
+    items[i] = {"id": i, "name": name, "form": "solid", "stage": SID[0], "category": "wood", "raw": True, "value": 1, "stack": 100, "falls_after": trees}
 for r in RAW.split(";"):
     head, st, cat, place = r.split(","); i, name = head.split(" ", 1); st = int(st)
     e = {"id": i, "name": name, "form": "liquid" if cat == "liquid" else "solid", "stage": SID[st-1], "category": cat, "raw": True, "value": 1}
@@ -189,7 +193,9 @@ for l in FILL:
     recipe("fill_"+l,"Fill "+nm,st,["cooperage"],4,[{"item":"barrel","amount":2},{"item":l,"amount":40}],[{"item":"barrel_of_"+l,"amount":2}])
     recipe("empty_"+l,"Empty "+nm,st,["cooperage"],3,[{"item":"barrel_of_"+l,"amount":2}],[{"item":l,"amount":40},{"item":"barrel","amount":2}])
 for i in RAID: items[i].update(category="raid_tool", stack=20)
-# Only ever found in a chest of an expedition. At home it teaches the team one found recipe or plan, and is gone.
+# Only ever found in a chest of an expedition, and gone once it is home: the map shows the team places it has not been
+# to, the drawing teaches it one found recipe or plan.
+items["survey_map"] = {"id":"survey_map","name":"Survey Map","form":"solid","stage":SID[0],"category":"find","stack":5}
 items["old_drawing"] = {"id":"old_drawing","name":"Old Drawing","form":"solid","stage":SID[0],"category":"find","stack":5}
 found = []
 for sec, c, n in rows("alternates.txt"):

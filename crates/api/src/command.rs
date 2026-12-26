@@ -13,19 +13,19 @@ pub struct Piece {
     pub maker: TeamId,
     /// The blows it can still take or give, less than 512.
     pub left: u16,
-    /// What a weapon is put together from, in 7 bits as `ff_combat::Parts` packs them. 0 is what the factory makes.
-    pub parts: u8,
+    /// What it is put together from, as `ff_combat::Parts` and `ff_combat::Plies` pack it. 0 is what the factory makes.
+    pub parts: u32,
 }
 
 impl Piece {
-    /// What is left of it and its parts in one number, as saves, messages and the lists of the ledger have it. For
-    /// pieces from before there were parts it is what is left.
-    pub fn packed(&self) -> u16 {
-        self.left & 511 | u16::from(self.parts) << 9
+    /// What is left of it and its parts in one number, as the lists of the ledger have it. For pieces from before there
+    /// were parts it is what is left.
+    pub fn packed(&self) -> u32 {
+        u32::from(self.left & 511) | self.parts << 9
     }
 
-    pub fn unpacked(item: ItemId, maker: TeamId, packed: u16) -> Self {
-        Self { item, maker, left: packed & 511, parts: (packed >> 9) as u8 }
+    pub fn unpacked(item: ItemId, maker: TeamId, packed: u32) -> Self {
+        Self { item, maker, left: (packed & 511) as u16, parts: packed >> 9 }
     }
 }
 
@@ -33,10 +33,79 @@ impl Wire for Piece {
     fn put(&self, out: &mut Vec<u8>) {
         self.item.put(out);
         self.maker.put(out);
-        self.packed().put(out);
+        // as from when there were fewer parts, which had 7 bits; all of them set says that the parts follow
+        let few = self.parts.min(MORE_PARTS);
+        ((self.left & 511) | (few as u16) << 9).put(out);
+        if few == MORE_PARTS {
+            self.parts.put(out);
+        }
     }
     fn get(r: &mut Reader) -> Result<Self, Bad> {
-        Ok(Self::unpacked(Wire::get(r)?, Wire::get(r)?, Wire::get(r)?))
+        let mut piece = Self::unpacked(Wire::get(r)?, Wire::get(r)?, u16::get(r)?.into());
+        if piece.parts == MORE_PARTS {
+            piece.parts = Wire::get(r)?;
+            if piece.parts < MORE_PARTS || piece.parts >= 1 << 23 {
+                return Err(Bad::Value);
+            }
+        }
+        Ok(piece)
+    }
+}
+
+/// See `Piece::put`.
+const MORE_PARTS: u32 = 127;
+
+/// What somebody fights with and wears, as `ff_combat::Gear` counts it: the weapon, the armour on head, body and limbs
+/// with what it is of above its make, and what the weapon is put together from.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct GearCode(pub [u32; 5]);
+
+/// The weapon and the armour on head, body and limbs, all as the factory makes them.
+impl From<[u8; 4]> for GearCode {
+    fn from([weapon, head, body, limbs]: [u8; 4]) -> Self {
+        Self([weapon.into(), head.into(), body.into(), limbs.into(), 0])
+    }
+}
+
+/// Set in the first byte when the longer form follows. No weapon has so high a number.
+const LONG_FORM: u8 = 0x40;
+
+impl Wire for GearCode {
+    /// Four bytes wherever the form from before there were so many materials can say it.
+    fn put(&self, out: &mut Vec<u8>) {
+        let [weapon, head, body, limbs, parts] = self.0;
+        let weapon = weapon as u8 & !LONG_FORM;
+        if head.max(body).max(limbs) < 16 && parts < MORE_PARTS {
+            let above = [parts & 7, parts >> 3 & 3, parts >> 5];
+            let [head, body, limbs] = [0, 1, 2].map(|n| ([head, body, limbs][n] | above[n] << 4) as u8);
+            return [weapon, head, body, limbs].put(out);
+        }
+        [weapon | LONG_FORM].put(out);
+        [head, body, limbs].iter().for_each(|n| (*n as u16).put(out));
+        parts.put(out);
+    }
+    fn get(r: &mut Reader) -> Result<Self, Bad> {
+        let [weapon] = <[u8; 1]>::get(r)?;
+        if weapon & LONG_FORM != 0 {
+            let [head, body, limbs] = [u16::get(r)?, u16::get(r)?, u16::get(r)?].map(u32::from);
+            let parts = u32::get(r)?;
+            // one form for each thing
+            if head.max(body).max(limbs) < 16 && parts < MORE_PARTS {
+                return Err(Bad::Value);
+            }
+            return Ok(Self([(weapon & !LONG_FORM).into(), head, body, limbs, parts]));
+        }
+        let all = <[u8; 3]>::get(r)?.map(u32::from);
+        let [metal, grip, fitting] = all.map(|n| n >> 4);
+        if metal > 7 || grip > 3 || fitting > 3 {
+            return Err(Bad::Value);
+        }
+        let parts = metal | grip << 3 | fitting << 5;
+        if parts == MORE_PARTS {
+            return Err(Bad::Value); // written in the longer form
+        }
+        let [head, body, limbs] = all.map(|n| n & 15);
+        Ok(Self([weapon.into(), head, body, limbs, parts]))
     }
 }
 
@@ -182,13 +251,13 @@ wire_enum! {
         46 ChooseGuild { guild: Guild },
         /// Chooses what to fight with and wear, as `ff-combat` counts them: the weapon, then head,
         /// body and limbs. Holds from then on. `Busy` while a sword is drawn nearby.
-        44 Equip { gear: [u8; 4] },
+        44 Equip { gear: GearCode },
         /// Makes the own piece of this kind that is in use whole again, for goods from the bag.
         62 Mend { item: ItemId },
         /// Smiths a weapon or a piece of armour by hand from goods in the bag and takes it in use. `what` and `work` are
-        /// as `ff_combat::Smithed` and `ff_combat::good_work` have them, `parts` as `Piece::parts`. Refused where `Equip` is, and on an expedition. Whoever has three of a kind already gives
-        /// up the most worn one.
-        80 Forge { what: u8, parts: u8, work: [u8; 6] },
+        /// as `ff_combat::Smithed` and `ff_combat::good_work` have them, `parts` as `Piece::parts`. Refused where `Equip`
+        /// is, and on an expedition. Whoever has three of a kind already gives up the most worn one.
+        80 Forge { what: u8, parts: u32, work: [u8; 6] },
         /// A mark on the team's map, at a place on the land in millimetres. `kind` is one of
         /// `MARK_KINDS`.
         47 Mark { x: i32, z: i32, kind: u8 },
@@ -215,6 +284,12 @@ wire_enum! {
         58 SetLook { look: Look },
         /// The nearest free horse of the team comes here, if it hears it: within `horse_call_mm`.
         77 CallHorse {},
+        /// On an expedition: from the bag into the safe pocket, whose content comes home also after a death, or back
+        /// `out` of it. Not in with a key part, and not within 10 s of a hit.
+        81 Pocket { item: ItemId, amount: u32, out: bool },
+        /// On an expedition: lays something out of the bag on the ground at the player's feet. What was found is for
+        /// anybody; what was brought is only for its owner until their trip is over.
+        82 DropItems { item: ItemId, amount: u32 },
     }
 }
 
@@ -267,6 +342,9 @@ wire_enum! {
         /// Told to a round before a group of this team is admitted: how far the team is at home, and which of the goods
         /// that lie in chests it can make. Chests hold things for the team that opens them.
         33 TeamAhead { team: TeamId, stage: StageId, makes: Vec<ItemId> },
+        /// Told to a round before a group of this team is admitted: the kinds of things that its players have asked
+        /// for at the gate, as the loot tables count them, from 1.
+        34 TeamWants { team: TeamId, kinds: Vec<u8> },
     }
 }
 
