@@ -4,6 +4,7 @@
 //! What the client core doesn't tell yet stays empty: the body, the report of a raid,
 //! expeditions. Such a wish is refused, and the server has the last word on all others.
 
+use crate::fallen;
 use crate::glance;
 use crate::host::{Host, Open};
 use crate::raid;
@@ -81,6 +82,9 @@ impl Door for Real<'_> {
         }
         if question["ask"] == "raid_sight" {
             return raid::sight(self.client);
+        }
+        if question["ask"] == "fallen" {
+            return fallen::answer(self.client);
         }
         if question["ask"] == "expedition" {
             return self.client.round_times().map_or(Value::Null, |(ends, exits, leaves)| {
@@ -1699,6 +1703,8 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
             Some(true) => PlayerCommand::SignUp { hour: client.progress().raid.hour },
             _ => PlayerCommand::CancelSignUp {},
         },
+        // Without one: where the team began.
+        "wake_at" => PlayerCommand::WakeAt { bed: entity().ok() },
         "raid_cross" => PlayerCommand::Cross { raid: client.progress().raid.away },
         "set_mark" => {
             let at = |name: &str| wish[name].as_f64().map(|m| (m * 1000.0) as i32).ok_or("invalid");

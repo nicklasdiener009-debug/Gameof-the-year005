@@ -577,6 +577,7 @@ fn doors(s: &mut Script, who: PlayerId, at: Near) {
     s.act(who, PlayerCommand::SetLook { look: ff_api::Look { skin: 2, bare: 1, dye: 4 } });
     s.structure(who, "timber_door", at(60, 90), 0);
     let wall = s.structure(who, "timber_wall", at(140, 50), 0);
+    s.structure(who, "bedroll", at(200, 90), 0);
     s.act(who, PlayerCommand::Remove { entity: wall });
 }
 

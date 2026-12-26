@@ -114,7 +114,7 @@ fn aimed(w: &World, player: PlayerId, rng: &mut Rng) -> PlayerCommand {
     // Now and then the hour that is really coming.
     let hour = w.raids().next_hour().filter(|_| yes).map_or(amount, |h| h.0);
     let clock = ClockId(rng.below(4) as u16);
-    match rng.below(71) {
+    match rng.below(72) {
         0 => C::Place {
             kind: BuildKind::Machine { id: MachineId(any(rng, c.machines.len())) },
             pos,
@@ -198,6 +198,7 @@ fn aimed(w: &World, player: PlayerId, rng: &mut Rng) -> PlayerCommand {
         67 => C::Chop { at: pos },
         68 => C::Forge { what: small, parts: u32::from(small) << rng.below(12), work: [small; 6] },
         69 => C::Quench { fire: entity },
+        70 => C::WakeAt { bed: yes.then_some(entity) },
         _ => match small {
             0 => C::AcceptOrder { market: entity, item },
             1 => C::DeliverOrder { market: entity, item, amount },
@@ -246,10 +247,11 @@ fn a_stranger_changes_nothing_that_is_not_theirs() {
             ("shaping_bench", 2, 5),
             ("timber_wall", 0, -6),
             ("cart_stop", 15, 12),
+            ("bedroll", -8, 3),
         ];
         g.conjure(&["plank", "peg", "nail", "rope", "iron_bar", "timber_beam", "iron_strap", "steel_frame"]);
         g.conjure(&["brick_panel", "workshop_heart", "hollow_heart", "cut_stone", "cut_stone"]);
-        g.conjure(&["braced_frame", "goods_cart", "gear_shaft"]);
+        g.conjure(&["braced_frame", "goods_cart", "gear_shaft", "linen_thread", "flax_fibre"]);
         let built = things.map(|(id, x, z)| g.place(id, home.x + x * 1000, home.z + z * 1000, 0));
         let (whole, false_one) = (built[1], built[3]);
         for bench in [whole, false_one] {

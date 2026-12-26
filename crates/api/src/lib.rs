@@ -24,6 +24,8 @@ pub use trip::{Arrival, Size, TripId};
 pub const LONGEST_NAME: usize = 24;
 /// The clockwork guard of a base that has stepped off is told of as a player with this number plus that of its post.
 pub const BASE_GUARDS: u32 = 3 << 30;
+/// From here up to `BASE_GUARDS` are the strays: clockwork guards that walk the home world at night.
+pub const STRAYS: u32 = 5 << 29;
 /// On an expedition wagons are numbered from here on, 16 apart. The numbers after a wagon's own are its crates.
 pub const WAGONS: u32 = 1 << 20;
 pub const MOST_WAGONS: u32 = 16;
@@ -154,6 +156,7 @@ mod tests {
             (PlayerCommand::UseSkill {}, &[86]),
             (PlayerCommand::SignUp { hour: 300 }, &[20, 172, 2]),
             (PlayerCommand::CancelSignUp {}, &[21]),
+            (PlayerCommand::WakeAt { bed: Some(EntityId(5)) }, &[84, 1, 5]),
             (PlayerCommand::Mark { x: 1, z: -1, kind: 2 }, &[47, 2, 1, 2]),
             (PlayerCommand::Unmark { mark: EntityId(5) }, &[48, 5]),
             (PlayerCommand::SetCrest { crest: 7 }, &[54, 7]),
@@ -239,7 +242,7 @@ mod tests {
             (PlayerCommand::ChooseGuild { guild: Guild::Alchemists {} }, &[46, 5]),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 58), (60, 62), (76, 77), (79, 83), (85, 86)]);
+        tags_with::<PlayerCommand>(18, &[(19, 58), (60, 62), (76, 77), (79, 86)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },

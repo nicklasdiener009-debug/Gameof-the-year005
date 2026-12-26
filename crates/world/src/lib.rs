@@ -48,11 +48,13 @@ mod sparring;
 mod spells;
 mod spoils;
 mod state;
+mod strays;
 mod tend;
 mod travel;
 mod veins;
 mod village;
 mod wagons;
+mod waking;
 mod walls;
 mod watch;
 mod ways;
@@ -133,6 +135,8 @@ pub struct World {
     calls: Calls,
     /// How the last raid hour went for each team.
     reports: BTreeMap<TeamId, RaidReport>,
+    /// The bedroll each player wakes beside who has one.
+    waking: BTreeMap<PlayerId, ff_api::EntityId>,
     /// What the wall stores feed and guard. Worked out anew after loading.
     store_looks: Vec<StoreLook>,
     sites: Sites,
@@ -145,6 +149,8 @@ pub struct World {
     expedition: Option<round::Expedition>,
     /// Guards to practise with, where the map has a spot for one.
     sparring: BTreeMap<PlayerId, ff_base::Pos>,
+    /// The stray that comes just now, while it draws its sword. Not part of the state.
+    stray_comes: Option<(PlayerId, ff_base::Pos, u16)>,
     /// Only those that are not how everybody starts.
     looks: BTreeMap<PlayerId, Look>,
     travel: Option<travel::Travel>,
@@ -201,6 +207,7 @@ impl World {
             guilds: guilds::Guilds::default(),
             calls: Calls::default(),
             reports: BTreeMap::new(),
+            waking: BTreeMap::new(),
             store_looks: Vec::new(),
             sites,
             hours,
@@ -211,6 +218,7 @@ impl World {
             villages: Default::default(),
             expedition: None,
             sparring,
+            stray_comes: None,
             looks: BTreeMap::new(),
             travel: None,
             marks: BTreeMap::new(),

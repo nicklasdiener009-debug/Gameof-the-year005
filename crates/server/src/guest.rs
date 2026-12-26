@@ -221,6 +221,8 @@ pub struct Guest {
     raid_report: Option<RaidReport>,
     /// The raid that goes on, as last told.
     raid_sight: Option<RaidSight>,
+    /// The bedroll they wake beside, and all of their team, as they were last told.
+    waking: (Option<EntityId>, Vec<(EntityId, Pos)>),
     unlocks: usize,
     told: Option<TeamNews>,
     /// The finds, as it was told.
@@ -498,6 +500,7 @@ impl Guest {
             wall_stores: Vec::new(),
             raid_report: None,
             raid_sight: None,
+            waking: Default::default(),
             unlocks: 0,
             told: None,
             old_machines: old_machines(None, None),
@@ -662,6 +665,11 @@ impl Guest {
         if self.raid_sight != sight {
             self.raid_sight.clone_from(&sight);
             out.push(ServerMessage::RaidSight { sight });
+        }
+        let waking = (world.wakes_at(self.player), world.bedrolls(self.team).collect());
+        if self.waking != waking {
+            self.waking.clone_from(&waking);
+            out.push(ServerMessage::Waking { bed: waking.0, beds: waking.1 });
         }
         out.extend(ServerMessage::answers(std::mem::take(&mut self.answers)));
         let events = news.events.iter().filter(|(to, event)| self.may_know(game, me, to, event));

@@ -414,6 +414,10 @@ pub struct View {
     pub raid_report: Option<RaidReport>,
     /// The raid that goes on now, as this player sees it.
     pub raid_sight: Option<RaidSight>,
+    /// The bedroll this player wakes beside, and all of the own team.
+    pub waking: (Option<EntityId>, Vec<(EntityId, Pos)>),
+    /// Who struck this player down the last time.
+    pub fell_by: Option<PlayerId>,
     pub notes: Vec<Note>,
     /// Wishes not yet answered, by their numbers.
     pub asked: BTreeMap<u32, PlayerCommand>,
@@ -476,6 +480,8 @@ impl View {
             wall_stores: Vec::new(),
             raid_report: None,
             raid_sight: None,
+            waking: Default::default(),
+            fell_by: None,
             notes: vec![],
             asked: BTreeMap::new(),
             happened: vec![],
@@ -500,6 +506,7 @@ impl View {
         self.empty_chests.clear();
         self.wall_stores.clear();
         (self.raid_report, self.raid_sight) = (None, None);
+        (self.waking, self.fell_by) = Default::default();
         self.talk.alarms.clear();
         self.learned += 1;
     }
@@ -1264,6 +1271,7 @@ impl View {
             | StopCrafting {}
             | SignUp { .. }
             | CancelSignUp {}
+            | PlayerCommand::WakeAt { .. }
             | SetCrest { .. }
             | SetLook { .. } => true,
             Draw {} | Sheathe {} => !self.lies() && self.armed == matches!(command, Sheathe {}),
@@ -1414,6 +1422,7 @@ impl View {
             // Only the server knows the raid: it decides.
             PlayerCommand::SignUp { .. }
             | PlayerCommand::CancelSignUp {}
+            | PlayerCommand::WakeAt { .. }
             | PlayerCommand::Damage { .. }
             | PlayerCommand::Steal { .. }
             | PlayerCommand::DropPart {}

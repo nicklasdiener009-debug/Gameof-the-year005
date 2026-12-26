@@ -114,6 +114,7 @@
     "UseHomingStone": "portal_cross",
     "SignUp": {"silent": "heard as Event.SignedUp"},
     "CancelSignUp": "menu_close",
+    "WakeAt": {"silent": "the click on the card is heard"},
     "Damage": ["wall_wood", "wall_stone"],
     "Steal": "creak",
     "DropPart": {"silent": "heard as Event.PartDropped"},
@@ -263,8 +264,9 @@
     "Round": {"silent": "state; no sound yet"},
     "EmptyChests": {"silent": "state; whoever takes from a chest hears Event.GotItems"},
     "WallStores": {"silent": "state for a screen"},
-    "RaidReport": {"silent": "state for a screen; the end is heard as Event.RaidEnded"},
-    "RaidSight": {"silent": "state for a screen; what is heard of a raid are its events"}
+    "RaidSight": {"silent": "state for the screen; what happens in a raid is heard as its own Event"},
+    "Waking": {"silent": "state for a screen"},
+    "RaidReport": {"silent": "state for a screen; the end is heard as Event.RaidEnded"}
   },
   "End": {
     "Other": "link_lost",
@@ -358,6 +360,7 @@
     "Settings": "menu_open",
     "Raid": "menu_open",
     "RaidReport": "paper_stamp",
+    "Fallen": {"silent": "the blow that struck them down is heard as Event.Fell"},
     "Clocks": "book_opens",
     "WallStore": "menu_open",
     "Start": "menu_open"

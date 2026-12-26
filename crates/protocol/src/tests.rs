@@ -491,6 +491,11 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             ],
         ),
         (
+            Waking { bed: Some(EntityId(7)), beds: vec![(EntityId(7), Pos::new(1, -1, 2))] },
+            Reliable,
+            vec![58, 1, 7, 1, 7, 2, 1, 4],
+        ),
+        (
             Voice { player: PlayerId(4), here: true, mate: false, number: 2, name: "a".into(), sound: vec![9] },
             Lossy,
             vec![60, 4, 1, 0, 2, 1, 97, 1, 9],

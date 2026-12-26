@@ -391,6 +391,16 @@ impl Client {
         &self.view.wall_stores
     }
 
+    /// The bedroll this player wakes beside, and all of the own team with their places.
+    pub fn waking(&self) -> &(Option<EntityId>, Vec<(EntityId, Pos)>) {
+        &self.view.waking
+    }
+
+    /// Who struck this player down the last time.
+    pub fn fell_by(&self) -> Option<ff_api::PlayerId> {
+        self.view.fell_by
+    }
+
     /// The raid that goes on now, as this player sees it.
     pub fn raid_sight(&self) -> Option<&RaidSight> {
         self.view.raid_sight.as_ref()
