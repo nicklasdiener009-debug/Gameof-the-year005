@@ -9,10 +9,11 @@ use ff_api::{BuildKind, DepositId, EntityId, PlayerCommand, Refusal, Stack};
 use ff_base::Pos;
 use ff_content::{Amounts, ItemId, MachineId, MachineKind, TransportId, TransportKind};
 use ff_hands::{
-    key, Choice, Eyes, Felt, Fingers, Ghost, Grip, Hit, Look, Proposal, Scene, Section, Setting, Step, Unread, REACH,
+    key, Choice, Eyes, Felt, Fingers, Ghost, Grip, Hit, Look, Moving, Proposal, Scene, Section, Setting, Step, Unread,
+    REACH,
 };
 use ff_protocol::Doing;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::TAU;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -103,6 +104,8 @@ pub struct Planned {
     pub allowed: Result<(), Refusal>,
     /// Also what can't be paid or isn't allowed has a price.
     pub cost: Amounts,
+    /// What would be taken away for it, because it moves.
+    pub goes: Vec<EntityId>,
 }
 
 impl Client {
@@ -208,7 +211,7 @@ impl Client {
         view.hands.looking = Some((look.eye, look.way));
         let Hands { scene, grip, .. } = &view.hands;
         let proposal = grip.tool().propose(&view.content, &*view.land, scene, &look);
-        let ghost = proposal.as_ref().map(|p| planned(view, p));
+        let ghost = proposal.as_ref().map(|p| planned(view, p, grip.tool().moving()));
         view.hands.proposal = proposal;
         let ore = look.hit.and_then(|h| ore_at(view, &h));
         let parcel = parcel_at(view, eye, direction, look.hit.map(|h| h.distance));
@@ -245,7 +248,11 @@ impl Client {
         let mut grip = std::mem::take(&mut view.hands.grip);
         let turn = (look.way[0].atan2(look.way[2]) / TAU * 65536.0).round() as i32 as u16;
         let setting = |e| self.source.setting(view, e);
-        let free = |kind, points: &[Pos], ends| view.line_may_come(kind, points, ends);
+        // What moves now, and what is picked up in this very frame shows its lines in the next.
+        let moving = grip.tool().moving().cloned();
+        let nothing = BTreeSet::new();
+        let gone = moving.as_ref().map_or(&nothing, |m| &m.gone);
+        let free = |kind, points: &[Pos], ends| view.line_may_come(kind, points, ends, gone);
         let sight = ff_hands::Sight {
             content: &view.content,
             ground: &*view.land,
@@ -258,7 +265,7 @@ impl Client {
         let mut plan = None;
         let seconds = if seconds.is_finite() { seconds.clamp(0.0, 1.0) } else { 0.0 };
         let mut shown = grip.step(&sight, fingers, seconds, &mut |p| {
-            let new = planned(view, p);
+            let new = planned(view, p, moving.as_ref());
             let why = new.allowed.clone().err();
             plan = Some(new);
             why
@@ -295,7 +302,7 @@ impl Client {
             fetched.into_iter().for_each(|c| _ = self.send(c));
             shown.felt.push(Felt::Ticks);
         }
-        self.begin(std::mem::take(&mut shown.commands), shown.section.take(), &shown.set);
+        self.begin(std::mem::take(&mut shown.commands), shown.section.take(), &shown.set, shown.moves.take());
         for (key, again) in [(key::UNDO, false), (key::REDO, true)] {
             if fingers.pressed & key != 0 {
                 let any = self.view.hands.work.back(again);
@@ -391,7 +398,13 @@ impl Client {
     }
 
     /// What was clicked goes to the work that is still to do, so that it can be taken back.
-    fn begin(&mut self, commands: Vec<PlayerCommand>, section: Option<Arc<Section>>, set: &Setting) {
+    fn begin(
+        &mut self,
+        commands: Vec<PlayerCommand>,
+        section: Option<Arc<Section>>,
+        set: &Setting,
+        moves: Option<Arc<Moving>>,
+    ) {
         let mut work = std::mem::take(&mut self.view.hands.work);
         let going: Vec<EntityId> = commands
             .iter()
@@ -406,7 +419,7 @@ impl Client {
         };
         if let Some((_, kind)) = commands.first().and_then(swapped) {
             let all: Vec<EntityId> = commands.iter().filter_map(swapped).map(|(e, _)| e).collect();
-            // Belts of an area can be of several kinds. Each kind is a step back of its own.
+            // Belts of an area can be of several kinds.
             let mut kinds: BTreeMap<TransportId, Vec<EntityId>> = BTreeMap::new();
             for entity in all {
                 let built = self.view.building.get(entity).filter(|b| b.team == self.view.team);
@@ -414,7 +427,9 @@ impl Client {
                     kinds.entry(*kind).or_default().push(entity);
                 }
             }
-            kinds.values().for_each(|all| work.swap(&self.view, all, kind));
+            work.swap(&self.view, &kinds.into_values().collect::<Vec<_>>(), kind);
+        } else if let (Some(section), Some(moves)) = (&section, moves) {
+            work.carry(&self.view, &self.source, section, &moves.from);
         } else if let Some(section) = section {
             work.build(&self.view, &section);
         } else if !going.is_empty() && going.len() == commands.len() {
@@ -425,6 +440,7 @@ impl Client {
                 None => work.build(&self.view, &section),
             }
         } else {
+            work.sets(&self.view, &self.source, &commands);
             // Horses and hand carts, and the settings of what stands.
             commands.into_iter().for_each(|c| _ = self.send(c));
         }
@@ -523,8 +539,12 @@ impl Client {
         let hands = &mut self.view.hands;
         let Some(proposal) = hands.proposal.take() else { return 0 };
         let commands = hands.grip.tool_mut().click(&proposal);
+        let moves = hands.grip.tool().moving().cloned();
+        if moves.is_some() {
+            hands.grip.choose(None);
+        }
         if let Ghost::Section { section, .. } = &proposal.ghost {
-            self.begin(vec![], Some(section.clone()), &Setting::default());
+            self.begin(vec![], Some(section.clone()), &Setting::default(), moves);
         }
         let numbers: Vec<u32> = commands.into_iter().map(|c| self.send(c)).collect();
         numbers.first().copied().unwrap_or(0)
@@ -806,10 +826,10 @@ fn changed(view: &View, p: &Proposal) -> Planned {
     let paid = sum.iter().all(|(item, n)| view.count(*item) >= *n);
     let allowed = allowed.and(paid.then_some(()).ok_or(Refusal::NotEnoughItems {}));
     let cost = sum.into_iter().collect();
-    Planned { ghost: p.ghost.clone(), ready: true, turns_back: false, allowed, cost }
+    Planned { ghost: p.ghost.clone(), ready: true, turns_back: false, allowed, cost, goes: vec![] }
 }
 
-fn planned(view: &View, p: &Proposal) -> Planned {
+fn planned(view: &View, p: &Proposal, moving: Option<&Arc<Moving>>) -> Planned {
     let takes = |c: &PlayerCommand| matches!(c, PlayerCommand::Remove { .. });
     if matches!(p.ghost, Ghost::Mark { .. }) && p.commands.first().is_some_and(|c| !takes(c)) {
         return changed(view, p);
@@ -819,11 +839,14 @@ fn planned(view: &View, p: &Proposal) -> Planned {
         let mut answers = p.commands.iter().map(|c| view.can(c).map(|_| ()));
         let first = answers.next().unwrap_or(Ok(()));
         let allowed = first.or_else(|why| answers.any(|a| a.is_ok()).then_some(()).ok_or(why));
-        return Planned { ghost: p.ghost.clone(), ready: true, turns_back: false, allowed, cost: vec![] };
+        return Planned { ghost: p.ghost.clone(), ready: true, turns_back: false, allowed, cost: vec![], goes: vec![] };
     }
     if let Ghost::Section { section, .. } = &p.ghost {
-        let (allowed, cost) = view.ask_section(section);
-        return Planned { ghost: p.ghost.clone(), ready: true, turns_back: false, allowed, cost };
+        let Some(moving) = moving else {
+            let (allowed, cost) = view.ask_section(section);
+            return Planned { ghost: p.ghost.clone(), ready: true, turns_back: false, allowed, cost, goes: vec![] };
+        };
+        return moved(view, p, section, moving);
     }
     // With lines that come along, it is shown and built as one piece of factory.
     if let Some(section) = &p.joined {
@@ -833,9 +856,15 @@ fn planned(view: &View, p: &Proposal) -> Planned {
         // The lines may wait for materials, what they hang on may not.
         let paid = view.ask_section(&parts).1.iter().all(|(item, n)| view.count(*item) >= *n);
         let allowed = allowed.and(paid.then_some(()).ok_or(Refusal::NotEnoughItems {}));
-        let first = section.parts.first().map_or((Pos::default(), 0), |p| (p.pos, p.turn));
+        // Lines without anything new to stand on: the one that was drawn has to be right.
+        let allowed = match p.commands.first().filter(|_| section.parts.is_empty()) {
+            Some(first) => view.ask(first).0.and(allowed),
+            None => allowed,
+        };
+        let start = section.runs.first().and_then(|r| r.points.first()).map_or((Pos::default(), 0), |p| (*p, 0));
+        let first = section.parts.first().map_or(start, |p| (p.pos, p.turn));
         let ghost = Ghost::Section { section: section.clone(), pos: first.0, turn: first.1 };
-        return Planned { ghost, ready: true, turns_back: false, allowed, cost };
+        return Planned { ghost, ready: true, turns_back: false, allowed, cost, goes: vec![] };
     }
     // Floors and walls of an area hold each other up, and the far ones are built on the way.
     let many = Some(&p.commands).filter(|c| c.len() > 1).and_then(|c| section_of(view, c, &Setting::default()));
@@ -843,7 +872,7 @@ fn planned(view: &View, p: &Proposal) -> Planned {
         let (allowed, cost) = view.ask_section(&section);
         let paid = cost.iter().all(|(item, n)| view.count(*item) >= *n);
         let allowed = allowed.and(paid.then_some(()).ok_or(Refusal::NotEnoughItems {}));
-        return Planned { ghost: p.ghost.clone(), ready: true, turns_back: false, allowed, cost };
+        return Planned { ghost: p.ghost.clone(), ready: true, turns_back: false, allowed, cost, goes: vec![] };
     }
     let mut allowed = Ok(());
     let mut cost: Amounts = vec![];
@@ -878,7 +907,27 @@ fn planned(view: &View, p: &Proposal) -> Planned {
     if let (true, Ghost::Line { kind, points, .. }) = (p.commands.is_empty(), &p.ghost) {
         cost = view.line_price(*kind, points);
     }
-    Planned { ghost: p.ghost.clone(), ready: !p.commands.is_empty(), turns_back: p.folded, allowed, cost }
+    Planned { ghost: p.ghost.clone(), ready: !p.commands.is_empty(), turns_back: p.folded, allowed, cost, goes: vec![] }
+}
+
+/// Setting down what stands elsewhere now. What it is made of comes back first, so only longer
+/// lines cost anything.
+fn moved(view: &View, p: &Proposal, section: &Section, moving: &Moving) -> Planned {
+    let ours = |e: &EntityId| match view.building.get(*e) {
+        Some(built) if built.team == view.team => Ok(()),
+        Some(_) => Err(Refusal::NotYours {}),
+        None => Err(Refusal::NoSuchThing {}),
+    };
+    let (allowed, mut cost) = view.ask_section_without(section, &moving.gone);
+    for (item, n) in moving.gone.iter().filter_map(|e| view.building.cost(&view.content, *e)).flatten() {
+        cost.iter_mut().filter(|(i, _)| *i == item).for_each(|(_, due)| *due = due.saturating_sub(n));
+    }
+    cost.retain(|(_, n)| *n > 0);
+    let paid = cost.iter().all(|(item, n)| view.count(*item) >= *n);
+    let allowed = moving.from.iter().try_for_each(ours).and(allowed);
+    let allowed = allowed.and(paid.then_some(()).ok_or(Refusal::NotEnoughItems {}));
+    let goes = moving.gone.iter().copied().collect();
+    Planned { ghost: p.ghost.clone(), ready: true, turns_back: false, allowed, cost, goes }
 }
 
 fn ore_at(view: &View, hit: &Hit) -> Option<DepositId> {

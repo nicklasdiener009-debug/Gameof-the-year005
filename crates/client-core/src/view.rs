@@ -999,6 +999,11 @@ impl View {
     /// Whether a whole section could stand here, and its price. What is out of reach or can't be
     /// paid yet is built later, so only the nearest part has to be near.
     pub fn ask_section(&self, section: &Section) -> (Result<(), Refusal>, Amounts) {
+        self.ask_section_without(section, &BTreeSet::new())
+    }
+
+    /// The same as if everything in `gone` had been taken away already.
+    pub fn ask_section_without(&self, section: &Section, gone: &BTreeSet<EntityId>) -> (Result<(), Refusal>, Amounts) {
         let mut sum: BTreeMap<ItemId, u32> = BTreeMap::new();
         let mut add = |list: Amounts| {
             list.into_iter().for_each(|(item, n)| {
@@ -1008,10 +1013,10 @@ impl View {
         };
         section.parts.iter().for_each(|p| add(self.block_price(&p.kind).unwrap_or_default()));
         section.runs.iter().for_each(|r| add(self.line_price(r.kind, &r.points)));
-        (self.may_build(section), sum.into_iter().collect())
+        (self.may_build(section, gone), sum.into_iter().collect())
     }
 
-    fn may_build(&self, section: &Section) -> Result<(), Refusal> {
+    fn may_build(&self, section: &Section, gone: &BTreeSet<EntityId>) -> Result<(), Refusal> {
         let (content, land, me) = (&*self.content, &*self.land, self.walker.pos);
         for part in &section.parts {
             self.may_have(&part.kind)?;
@@ -1026,7 +1031,9 @@ impl View {
         let bodies = self.bodies();
         let all: Vec<usize> = (0..section.parts.len()).collect();
         for (i, p) in section.parts.iter().enumerate() {
-            let stands = |carried| self.building.may_stand(content, land, &bodies, &p.kind, p.pos, p.turn, carried);
+            let stands = |carried| {
+                self.building.may_stand_without(content, land, &bodies, &p.kind, p.pos, p.turn, carried, gone)
+            };
             // Looking for what carries it takes longer.
             stands(false).or_else(|why| match why {
                 Refusal::NotPossibleHere {} | Refusal::TooSteep {} if section.carried_by(content, i, &all) => {
@@ -1037,16 +1044,25 @@ impl View {
             let space = section.space(content, i).ok_or(Refusal::NoSuchThing {})?;
             self.deposit(&p.kind, &space)?;
         }
-        section.runs.iter().try_for_each(|r| self.building.way_free(land, &r.points, [r.from, r.to].map(standing)))
+        section.runs.iter().try_for_each(|r| {
+            let ends = [r.from, r.to].map(standing);
+            self.building.way_free_without(land, &r.points, ends, gone)
+        })
     }
 
     /// Whether a line may come along by itself: of a kind that is known, to things of the own team,
-    /// and with nothing in its way.
-    pub(crate) fn line_may_come(&self, kind: TransportId, points: &[Pos], ends: [Option<EntityId>; 2]) -> bool {
+    /// and with nothing in its way once everything in `gone` has been taken away.
+    pub(crate) fn line_may_come(
+        &self,
+        kind: TransportId,
+        points: &[Pos],
+        ends: [Option<EntityId>; 2],
+        gone: &BTreeSet<EntityId>,
+    ) -> bool {
         let ours = |e: &EntityId| self.building.get(*e).is_some_and(|b| b.team == self.team);
         self.may(|u| u.transports.contains(&kind)).is_ok()
             && ends.iter().flatten().all(ours)
-            && self.building.way_free(&*self.land, points, ends).is_ok()
+            && self.building.line_fits(&self.content, &*self.land, kind, points, ends, gone).is_ok()
     }
 
     /// The price of a line of this way. For ghosts of lines that can't be built or aren't

@@ -96,8 +96,6 @@
   {"id": "marsh_pie", "name": "Millpond Pie", "form": "solid", "stage": "walls", "category": "food", "stack": 20, "value": 3},
   {"id": "field_bowl", "name": "Harvest Bowl", "form": "solid", "stage": "walls", "category": "food", "stack": 20, "value": 7},
   {"id": "game_pasties", "name": "Huntsman's Pasties", "form": "solid", "stage": "walls", "category": "food", "stack": 20, "value": 3},
-  {"id": "road_hamper", "name": "Road Hamper", "form": "solid", "stage": "walls", "category": "material", "stack": 100, "value": 19},
-  {"id": "ward_hamper", "name": "Infirmary Hamper", "form": "solid", "stage": "walls", "category": "material", "stack": 100, "value": 29},
   {"id": "snare_lure", "name": "Sweet Root Bait", "form": "solid", "stage": "walls", "category": "material", "stack": 100, "value": 3},
   {"id": "barrel_of_water", "name": "Barrel of Water", "form": "solid", "stage": "walls", "category": "barrel", "stack": 50, "value": 11},
   {"id": "barrel_of_coal_tar", "name": "Barrel of Coal Tar", "form": "solid", "stage": "walls", "category": "barrel", "stack": 50, "value": 10},

@@ -137,6 +137,7 @@ void AFFFactory::BeginPlay()
 		}
 	}
 	Air = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Made/Effects/Air.Air"), nullptr, LOAD_NoWarn);
+	TellShapes();
 	if (FCString::Stristr(FCommandLine::Get(), TEXT("-FFFactorySample")))
 	{
 		SetActorTickEnabled(true);
@@ -153,6 +154,31 @@ void AFFFactory::BeginPlay()
 		Listening = Link->OnFrame.AddUObject(this, &AFFFactory::OnFrame);
 	}
 #endif
+}
+
+void AFFFactory::TellShapes() const
+{
+	UFFLinkSubsystem* Link = GetGameInstance()->GetSubsystem<UFFLinkSubsystem>();
+	if (!Link)
+	{
+		return;
+	}
+	Link->Shapes.Reset();
+	TArray<FString> Lines;
+	Models->Marks.ParseIntoArrayLines(Lines);
+	int32 Number = 0;
+	for (const FString& Line : Lines)
+	{
+		TArray<FString> Words;
+		if (Line.ParseIntoArrayWS(Words) > 1 && Words[0] == TEXT("model"))
+		{
+			if (Models->Models.IsValidIndex(Number) && Models->Models[Number])
+			{
+				Link->Shapes.Add(Words[1], Models->Models[Number]);
+			}
+			++Number;
+		}
+	}
 }
 
 void AFFFactory::EndPlay(const EEndPlayReason::Type Reason)

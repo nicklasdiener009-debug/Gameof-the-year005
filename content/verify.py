@@ -30,6 +30,10 @@ def spread():
 HANDPICK = {"iron_ore","copper_ore","limestone","clay","sand","oak_log","flax","barley"}  # gathered by hand near the camp
 have |= HANDPICK
 order = [u for u in U.values() if u["how"]=="start"] + sorted((u for u in U.values() if u["how"]=="milestone"), key=lambda u:(S[u["stage"]]["order"],u["order"]))
+given = {}
+for u in order:   # a step that gives what an earlier one gave shows the player a gift that is none
+    for kind, names in u["gives"].items():
+        for x in names: need(x not in given, f"unlock {u['id']} gives {x}, which {given.get(x)} already gave"); given[x] = u["id"]
 last_stage = 1
 def deliver(st):
     s = next(x for x in S.values() if x["order"]==st)

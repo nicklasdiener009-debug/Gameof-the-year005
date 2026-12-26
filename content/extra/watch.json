@@ -2396,36 +2396,6 @@
     "game_pasties"
    ]
   },
-  "road_hamper": {
-   "machines": [
-    "kitchen"
-   ],
-   "motion": "press",
-   "line": "A slatted lid comes down over pies and stoppered tea.",
-   "in": [
-    "marsh_pie",
-    "trail_tea",
-    "plank"
-   ],
-   "out": [
-    "road_hamper"
-   ]
-  },
-  "ward_hamper": {
-   "machines": [
-    "kitchen"
-   ],
-   "motion": "press",
-   "line": "Linen folds over bowls and cups and a knot draws tight.",
-   "in": [
-    "field_bowl",
-    "whey_cup",
-    "linen_cloth"
-   ],
-   "out": [
-    "ward_hamper"
-   ]
-  },
   "rain_pea": {
    "machines": [
     "seed_field"
@@ -5959,6 +5929,36 @@
    ],
    "out": [
     "iron_wedge"
+   ]
+  },
+  "road_hamper": {
+   "machines": [
+    "kitchen"
+   ],
+   "motion": "press",
+   "line": "A slatted lid comes down over pies and stoppered tea.",
+   "in": [
+    "marsh_pie",
+    "trail_tea",
+    "plank"
+   ],
+   "out": [
+    "road_hamper"
+   ]
+  },
+  "ward_hamper": {
+   "machines": [
+    "kitchen"
+   ],
+   "motion": "press",
+   "line": "Linen folds over bowls and cups and a knot draws tight.",
+   "in": [
+    "field_bowl",
+    "whey_cup",
+    "linen_cloth"
+   ],
+   "out": [
+    "ward_hamper"
    ]
   },
   "fill_varnish": {

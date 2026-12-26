@@ -54,8 +54,12 @@ glass_and_paper | 1 | make potash 10
 glass_and_paper | 2 | make glass_pane 5, make paper 5
 herbs_and_clean_cloth | 1 | make boiled_bandage 5
 herbs_and_clean_cloth | 2 | make herbal_salve 3
+the_kitchen_garden | 1 | make seed_tray 6, make pea 6
+the_kitchen_garden | 2 | make compost 6
 gears_to_choose | 1 | make patient_gears 1
 gears_to_choose | 2 | make axle_grease 5, make greased_drive 1
+the_copper_kitchen | 1 | make trail_tea 3
+the_copper_kitchen | 2 | make marsh_pie 3
 heavy_frames | 1 | make gearbox 10
 heavy_frames | 2 | make steel_frame 10
 heavy_frames | 3 | make vault_rib 5, make roof_truss 5, make tower_crane 1

@@ -13,11 +13,11 @@ use crate::Lobby;
 use ff_api::EntityId;
 use ff_client_core::c::{
     ff_frame, read_sized, read_text, round_maps, with, write_text, FfBlow, FfClient, FfFights, FfMe, FfPoint, FfPos,
-    FfRoundMap, FfSword,
+    FfRoundMap, FfSpell, FfSword,
 };
 use ff_drawing::{BatchHead, Good, Moved, Pile, Row};
 use ff_menus::c::{start, FfmMenus};
-use ff_menus::{Blow, Door, Fight};
+use ff_menus::{Blow, Door, Fight, Rival, Spell};
 use ff_sound::{Head, Speaker, Volumes};
 use ff_terrain::Map;
 use serde_json::Value;
@@ -362,7 +362,7 @@ pub unsafe extern "C" fn ff_speaker_close(speaker: *mut FfSpeaker) {
 }
 
 /// What the menus show of the own fight.
-fn fight(me: &FfMe, fights: &FfFights, swords: &[FfSword], blows: &[FfBlow]) -> Fight {
+fn fight(me: &FfMe, fights: &FfFights, swords: &[FfSword], blows: &[FfBlow], spells: &[FfSpell]) -> Fight {
     let place = |p: &FfPoint| [p.x, p.z];
     let own = swords.iter().find(|s| s.own != 0);
     let from = |b: &FfBlow| {
@@ -384,10 +384,30 @@ fn fight(me: &FfMe, fights: &FfFights, swords: &[FfSword], blows: &[FfBlow]) -> 
         lies: fights.lies != 0,
         gets_up_in: fights.gets_up_in,
         feet: place(&me.feet),
-        turn: own.map_or(me.turn as f32 * 360.0 / 65_536.0, |s| s.turn),
+        // where the eyes look; the body follows them more slowly
+        turn: me.turn as f32 * 360.0 / 65_536.0,
+        answer: fights.answer,
         blows: blows
             .iter()
             .map(|b| Blow { what: b.what, by: b.by, who: b.who, damage: b.damage, from: from(b) })
+            .collect(),
+        rivals: swords
+            .iter()
+            .filter(|s| own.is_some_and(|own| own.team != s.team))
+            .map(|s| Rival {
+                feet: place(&s.feet),
+                turn: s.turn,
+                weapon: s.weapon,
+                doing: s.doing,
+                stab: s.stab != 0,
+                spent: s.spent != 0,
+                since: s.since,
+                side: s.side,
+            })
+            .collect(),
+        spells: spells
+            .iter()
+            .map(|s| Spell { spell: s.spell, at: place(&s.at), radius: s.radius, left: s.left })
             .collect(),
     }
 }
@@ -416,20 +436,18 @@ impl Door for GameDoor {
         unsafe {
             let frame = ff_frame(self.client).as_ref()?;
             let fights = frame.fights.as_ref()?;
-            let list = |from: *const FfSword, count| {
+            unsafe fn list<'a, T>(from: *const T, count: usize) -> &'a [T] {
+                // SAFETY: the frame says how many there are.
                 if count == 0 {
-                    &[][..]
+                    &[]
                 } else {
-                    std::slice::from_raw_parts(from, count)
+                    unsafe { std::slice::from_raw_parts(from, count) }
                 }
-            };
+            }
             let swords = list(fights.swords, fights.sword_count);
-            let blows = if fights.blow_count == 0 {
-                &[][..]
-            } else {
-                std::slice::from_raw_parts(fights.blows, fights.blow_count)
-            };
-            Some(fight(&frame.me, fights, swords, blows))
+            let blows = list(fights.blows, fights.blow_count);
+            let spells = list(fights.spells, fights.spell_count);
+            Some(fight(&frame.me, fights, swords, blows, spells))
         }
     }
 

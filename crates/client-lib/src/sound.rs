@@ -121,8 +121,8 @@ pub struct Listening {
     /// What the music is asked for, as [`Mood::cue`] counts, and until when.
     cue: (u8, f64),
     ended: bool,
-    /// Who holds a sword, and whether they strike.
-    armed: BTreeMap<u32, bool>,
+    /// Who holds a sword: 1 while bare hands wind up, 2 while they strike or draw a bow.
+    armed: BTreeMap<u32, u8>,
     events: Vec<String>,
     /// When the next hoof or stroke falls and the wheels roll on, by horse, cart or boat.
     rolling: BTreeMap<u32, (f64, f64)>,
@@ -219,10 +219,19 @@ impl Listening {
     pub fn fought(&mut self, client: &Client, blows: &[FfBlow]) {
         let me = client.player().map(|p| p.0);
         for b in blows {
+            // A strike is heard when it lands on this screen, not when the word on it comes. Then only what was not
+            // known yet is added.
+            if b.felt != 0 {
+                if b.what == 3 {
+                    self.event("Event.Clashed", 0, Some([b.at.x, b.at.y, b.at.z].map(|v| v as f32)));
+                }
+                continue;
+            }
             // The numbers are those of `FfBlow.what` in `ff_client.h`.
             let name = match b.what {
                 1 => "Event.Struck",
-                2 | 3 => "Event.Blocked",
+                TOUCHED if b.part >= 0 => "Event.Struck",
+                2 | 3 | TOUCHED => "Event.Blocked",
                 4 => "Event.Clashed",
                 5 => "Event.Fell",
                 6 => "Event.GotUp",
@@ -247,7 +256,8 @@ impl Listening {
             let gear = |player: u32| client.swords().iter().find(|s| s.player.0 == player).map(|s| s.gear);
             let which = match b.what {
                 1 => struck(gear(b.by), gear(b.who), b.part),
-                2 | 3 => blocked(gear(b.by), gear(b.who)),
+                TOUCHED if b.part >= 0 => struck(gear(b.by), gear(b.who), b.part),
+                2 | 3 | TOUCHED => blocked(gear(b.by), gear(b.who)),
                 // A burst that met somebody sounds like a hit.
                 _ => usize::from(b.what == 10 && b.who > 0),
             };
@@ -266,24 +276,29 @@ impl Listening {
         for s in client.swords() {
             let at = (Some(s.player) != me).then(|| s.feet.map(|mm| (mm / 1000.0) as f32));
             // A bow is heard when it is drawn; its arrow and the staves are told as events.
-            let bow = weapon(s.gear) == BOW;
-            let strikes = if bow {
-                matches!(s.doing, SwordDoing::WindsUp { .. })
-            } else {
-                matches!(s.doing, SwordDoing::Strikes { .. })
-            };
-            let swing = match weapon(s.gear) {
+            let weapon = weapon(s.gear);
+            let winds = matches!(s.doing, SwordDoing::WindsUp { .. });
+            let strikes = if weapon == BOW { winds } else { matches!(s.doing, SwordDoing::Strikes { .. }) };
+            // Bare hands have no blade to see coming, so another's are heard before they hit.
+            let warns = weapon == FISTS && winds && at.is_some();
+            let swing = match weapon {
                 1 | 2 => "swing_axe",
                 FISTS => "fists_swing",
                 BOW => "bow_draw",
                 _ => "swing_sword",
             };
+            let phase = if strikes { 2 } else { u8::from(warns) };
             match self.armed.get(&s.player.0).copied() {
                 None if self.now > 1.0 => self.event("PlayerCommand.Draw", 0, at),
-                Some(false) if strikes && self.play(swing, at, 1.0) => self.events.push(swing.into()),
+                Some(before) if before != phase && phase > 0 => {
+                    let name = if strikes { swing } else { "fists_warn" };
+                    if self.play(name, at, 1.0) {
+                        self.events.push(name.into());
+                    }
+                }
                 _ => {}
             }
-            armed.insert(s.player.0, strikes);
+            armed.insert(s.player.0, phase);
         }
         for &player in self.armed.keys().filter(|p| !armed.contains_key(p)).copied().collect::<Vec<_>>().iter() {
             // Whoever went out of sight with the sword in the hand is not heard to put it away.
@@ -748,11 +763,31 @@ fn is_of_wood(client: &Client, entity: EntityId) -> bool {
     structure(client, entity).is_some_and(|id| id.starts_with("timber") || id == "palisade")
 }
 
-/// Its place in the list of `Event.AlarmRang` in `events.json`: wire, geese, bell, mirror, dog.
+/// Its place in the list of `Event.AlarmRang` in `events.json`, by what stands there.
 fn alarm(client: &Client, entity: EntityId) -> usize {
-    // The bell in the hub of a machine.
-    let id = structure(client, entity).unwrap_or("bell");
-    ["wire", "geese", "bell", "mirror", "dog"].iter().position(|w| id.contains(w)).unwrap_or(0)
+    let machine = || match client.building().get(entity)?.shape {
+        Shape::Block { kind: BuildKind::Machine { id }, .. } => client.content().machine(id).map(|m| m.id.as_str()),
+        _ => None,
+    };
+    alarm_of(structure(client, entity).or_else(machine).unwrap_or_default())
+}
+
+/// In the order of `ff_raids::Tool`: wire, geese, bell, mirror, dogs, portcullis, clockwork guard,
+/// spike bed, snare. Anything else rang the bell in its hub.
+fn alarm_of(id: &str) -> usize {
+    const TOOLS: [&str; 9] = [
+        "tripwire",
+        "goose_pen",
+        "alarm_bell",
+        "mirror_tower",
+        "kennel",
+        "portcullis",
+        "watch_post",
+        "spike_bed",
+        "snare",
+    ];
+    const BELL: usize = 2;
+    TOOLS.iter().position(|t| *t == id).unwrap_or(BELL)
 }
 
 /// The name in `events.json` of what happened, which of its sounds, and where.
@@ -872,6 +907,8 @@ fn heard(client: &Client, h: &Happened) -> Option<(String, usize, Option<Place>)
 
 /// As `ff_combat` counts the weapons.
 const FISTS: u8 = 4;
+/// `FF_TOUCHED` of `FfBlow.what`.
+const TOUCHED: u32 = 12;
 const BOW: u8 = 5;
 
 fn weapon(gear: [u8; 4]) -> u8 {
@@ -1098,6 +1135,14 @@ mod tests {
         assert_eq!(expedition(&kings, [201.0, 0.0, 0.0]), 9);
         assert_eq!(expedition(&[at("great_headframe", 0)], [500.0, 0.0, 0.0]), 7);
         assert_eq!(expedition(&[at("sunken_abbey", 0)], [0.0; 3]), 6);
+    }
+
+    #[test]
+    fn every_defence_has_its_own_alarm() {
+        let tools = ["tripwire", "goose_pen", "kennel", "watch_post", "spike_bed", "snare"];
+        assert_eq!(tools.map(super::alarm_of), [0, 1, 4, 6, 7, 8]);
+        // A machine that is being robbed rings the bell in its hub.
+        assert_eq!(super::alarm_of("hearth"), 2);
     }
 
     #[test]
