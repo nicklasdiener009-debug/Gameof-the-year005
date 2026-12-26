@@ -16,13 +16,18 @@ namespace FFPerson
 		Vec Hand;               // the guard of the weapon
 		Vec Way{0, 1, 0};       // along the blade
 		float Turn = 0;         // how far the blade is turned to the right of ahead, radians
-		uint32_t Weapon = 0;    // as the rules count: 0 longsword, 1 axe, 2 mace, 3 dagger, 4 fists
+		uint32_t Weapon = 0;    // as the rules count: 0 longsword, 1 axe, 2 mace, 3 dagger, 4 fists, 5 bow, 6 shield, 7 to 9 staves
 		uint32_t Armour[3] = {}; // head, body, limbs: 0 work clothes, 1 padded, 2 riveted, 3 plate
+		uint32_t Made[3] = {};   // head, grip and fitting of a made one, FfSword.made
+		float Drawn = 0;         // how far a bow is drawn, 0 to 1
+		bool bGuards = false;
 		bool bLies = false, bReels = false;
 	};
 
 	/// The hands on the grip, so far below the guard along the blade, in metres: the right one, and the left of the longer weapons.
 	constexpr float RightGrip = 0.052f, LeftGrip = 0.2f;
+	/// From the grip of a bow to its string, and how much further that is drawn, in metres.
+	constexpr float StringAt = 0.16f, Pull = 0.36f;
 
 	/// What is known about a person in this picture. The world here: metres, y up, a turn of 0 looks along z.
 	struct Seen

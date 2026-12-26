@@ -315,13 +315,8 @@ impl Fights {
     /// Breath of the own fighter and what its next strike or shot takes, 1 is a full breath. Only for showing it.
     pub fn breath(&self) -> Option<(f32, f32)> {
         let f = self.own()?;
-        let cost = match self.rules.spell(f) {
-            Some(spell) => spell.cost,
-            None if f.gear.weapon == ff_combat::BOW => self.rules.bow.cost,
-            None => return Some((f.stamina as f32 / 100_000.0, self.rules.strike_cost(f) as f32 / 100_000.0)),
-        };
         // a fighter counts breath in thousandths of a point, and a full one has 100 points
-        Some((f.stamina as f32 / 100_000.0, cost as f32 / 100.0))
+        Some((f.stamina as f32 / 100_000.0, self.rules.next_cost(f) as f32 / 100_000.0))
     }
 
     /// Is the own bow or staff being made ready, or held so?

@@ -13,6 +13,8 @@ const LONGEST_HOST: usize = 253;
 const MOST_PLACES: usize = 8;
 /// More worlds than this and the oldest invitation is forgotten.
 const MOST_WORLDS: usize = 50;
+/// On so many days of play a deleted world of our own can be brought back.
+const DAYS_DELETED: u64 = 7;
 
 /// What a friend sends: where a world is, and the code of a team in it.
 /// `host:port#fingerprint/CODE`, or without the last part to begin a team of one's own. Before the
@@ -95,6 +97,11 @@ pub struct World {
     pub port: u16,
     /// Seconds since 1970 of the last time in it, or 0.
     pub played: u64,
+    /// The player deleted this world of our own: on so many more days it can be brought back.
+    /// 0: nobody can bring it back, so its folder is to be removed, and then it.
+    pub deleted: Option<u64>,
+    /// The day since 1970 that was counted last.
+    pub day: u64,
 }
 
 impl World {
@@ -212,12 +219,12 @@ impl Start {
     pub fn ask(&self, question: &Value) -> Option<Value> {
         match question["ask"].as_str()? {
             "start" => {
-                let mut worlds: Vec<&World> = self.book.worlds.iter().collect();
-                worlds.sort_by_key(|w| (std::cmp::Reverse(w.played), w.id));
+                let mut worlds: Vec<&World> = self.book.worlds.iter().filter(|w| w.deleted != Some(0)).collect();
+                worlds.sort_by_key(|w| (w.deleted.is_some(), std::cmp::Reverse(w.played), w.id));
                 let shown = worlds.iter().map(|w| {
                     let days = (w.played > 0).then(|| self.now.saturating_sub(w.played) / 86_400);
                     let host = w.address.split(['#', ',']).next().unwrap_or_default();
-                    json!({"id": w.id, "name": w.name, "mine": w.mine, "open": w.open, "friends": w.friends, "far": w.far, "host": host, "days": days})
+                    json!({"id": w.id, "name": w.name, "mine": w.mine, "open": w.open, "friends": w.friends, "far": w.far, "host": host, "days": days, "deleted": w.deleted})
                 });
                 Some(json!({"name": self.book.name, "worlds": shown.collect::<Vec<_>>()}))
             }
@@ -236,7 +243,8 @@ impl Start {
         }
     }
 
-    /// Carries out `start_world`, `join_world`, `play_world`, `forget_world` and `rename_player`.
+    /// Carries out `start_world`, `join_world`, `play_world`, `forget_world`, `rename_world`, `delete_world`,
+    /// `restore_world` and `rename_player`.
     /// `None`: not one of these. `secret` makes a new token.
     pub fn send(
         &mut self,
@@ -246,19 +254,49 @@ impl Start {
         let text = |key: &str| wish[key].as_str().unwrap_or_default();
         let known = wish["world"].as_u64().and_then(|id| self.book.worlds.iter().position(|w| w.id == id));
         let missing = Some(Err("no_such_thing"));
+        let ours = |w: &World| w.mine && w.deleted.is_none();
         Some(match wish["do"].as_str()? {
             "rename_player" => {
                 self.book.name = tidy(text("name"));
                 Ok(None)
             }
             "forget_world" => {
-                // A world of our own is a folder full of work. Nothing here throws that away.
+                // A world of our own is a folder full of work: `delete_world`.
                 let Some(n) = known.filter(|n| !self.book.worlds[*n].mine) else { return missing };
                 self.book.worlds.remove(n);
                 Ok(None)
             }
-            "let_friends_in" => {
+            "rename_world" => {
+                let Some(n) = known.filter(|n| ours(&self.book.worlds[*n])) else { return missing };
+                let name = tidy(text("name"));
+                if name.is_empty() {
+                    return Some(Err("no_world_name"));
+                }
+                self.book.worlds[n].name = name;
+                Ok(None)
+            }
+            "delete_world" => {
                 let Some(n) = known.filter(|n| self.book.worlds[*n].mine) else { return missing };
+                let today = self.now / 86_400;
+                let world = &mut self.book.worlds[n];
+                if world.deleted.is_none() {
+                    world.day = today;
+                }
+                world.deleted = match (world.deleted, wish["for_good"] == true) {
+                    (None, true) => return missing,
+                    (Some(_), true) => Some(0),
+                    (deleted, false) => deleted.or(Some(DAYS_DELETED)),
+                };
+                Ok(None)
+            }
+            "restore_world" => {
+                let there = |w: &World| w.mine && w.deleted.is_some_and(|left| left > 0);
+                let Some(n) = known.filter(|n| there(&self.book.worlds[*n])) else { return missing };
+                self.book.worlds[n].deleted = None;
+                Ok(None)
+            }
+            "let_friends_in" => {
+                let Some(n) = known.filter(|n| ours(&self.book.worlds[*n])) else { return missing };
                 let world = &mut self.book.worlds[n];
                 world.friends = wish["friends"].as_bool().unwrap_or(world.friends);
                 world.far = wish["far"].as_bool().unwrap_or(world.far);
@@ -294,12 +332,24 @@ impl Start {
                 },
             },
             "play_world" => {
-                let Some(n) = known else { return missing };
+                let Some(n) = known.filter(|n| self.book.worlds[*n].deleted.is_none()) else { return missing };
                 self.book.worlds[n].offered = None;
                 Ok(Some(Enter { world: self.book.worlds[n].id, new: false }))
             }
             _ => return None,
         })
+    }
+
+    /// Once at every start of the game. Only one day counts then, however far the clock went: it may
+    /// be wrong, and nobody loses a world because they were away.
+    pub fn count_the_day(&mut self) {
+        let today = self.now / 86_400;
+        for world in self.book.worlds.iter_mut().filter(|w| w.day != today) {
+            if let Some(left) = &mut world.deleted {
+                *left = left.saturating_sub(1);
+                world.day = today;
+            }
+        }
     }
 
     fn add(&mut self, mut world: World) -> Enter {
@@ -395,6 +445,58 @@ mod tests {
 
         let kept: Book = serde_json::from_str(&serde_json::to_string(&s.book).unwrap()).unwrap();
         assert_eq!(kept, s.book);
+    }
+
+    #[test]
+    fn a_world_of_our_own_is_renamed_and_deleted() {
+        let mut s = Start { now: 1000 * 86_400, ..Start::default() };
+        s.book.name = "Ada".into();
+        send(&mut s, json!({"do": "start_world", "name": "Home"})).unwrap();
+        let wish = |what: &str| json!({"do": what, "world": 1, "name": " The  mill "});
+        assert_eq!(send(&mut s, json!({"do": "rename_world", "world": 1, "name": " "})), Err("no_world_name"));
+        assert_eq!(send(&mut s, wish("rename_world")), Ok(None));
+        assert_eq!(s.book.worlds[0].name, "The mill");
+        let for_good = json!({"do": "delete_world", "world": 1, "for_good": true});
+        assert_eq!(send(&mut s, for_good.clone()), Err("no_such_thing"), "never in one step");
+        assert_eq!(send(&mut s, wish("restore_world")), Err("no_such_thing"));
+
+        let left = |s: &Start| s.ask(&json!({"ask": "start"})).unwrap()["worlds"][0]["deleted"].clone();
+        assert_eq!(left(&s), Value::Null);
+        send(&mut s, wish("delete_world")).unwrap();
+        assert_eq!(left(&s), json!(7));
+        for what in ["play_world", "rename_world", "let_friends_in"] {
+            assert_eq!(send(&mut s, wish(what)), Err("no_such_thing"), "{what}");
+        }
+        s.count_the_day();
+        assert_eq!(left(&s), json!(7), "the same day");
+        // A clock that jumps years takes one day, too, and so does one that jumps back.
+        for (now, days) in [(9000, 6), (1000, 5), (1001, 4), (1002, 3), (1003, 2), (1004, 1)] {
+            s.now = now * 86_400;
+            s.count_the_day();
+            send(&mut s, wish("delete_world")).unwrap();
+            assert_eq!(left(&s), json!(days));
+        }
+        send(&mut s, wish("restore_world")).unwrap();
+        assert!(send(&mut s, wish("play_world")).unwrap().is_some());
+
+        send(&mut s, wish("delete_world")).unwrap();
+        assert_eq!(left(&s), json!(7), "all of them again");
+        for day in 2001..=2007 {
+            s.now = day * 86_400;
+            s.count_the_day();
+        }
+        assert!(s.book.worlds[0].deleted == Some(0) && left(&s).is_null());
+        assert_eq!(send(&mut s, wish("restore_world")), Err("no_such_thing"));
+        s.book.worlds[0].deleted = Some(3);
+        send(&mut s, for_good).unwrap();
+        assert_eq!(s.book.worlds[0].deleted, Some(0));
+
+        // Only our own: a friend's is forgotten.
+        let join = json!({"do": "join_world", "invitation": format!("friend:4020#{PRINT}")});
+        send(&mut s, join).unwrap();
+        for what in ["rename_world", "delete_world"] {
+            assert_eq!(send(&mut s, json!({"do": what, "world": 2, "name": "x"})), Err("no_such_thing"));
+        }
     }
 
     #[test]

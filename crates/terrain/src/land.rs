@@ -251,23 +251,21 @@ impl Land {
         Pos::new(x, self.height(x, z), z)
     }
 
-    /// The upright box of a tree or rock that stops a body.
-    fn thing_box(&self, column: usize, row: usize, thing: &Thing) -> Box3 {
+    /// The foot and the upright box of a tree or rock: what stops a body.
+    fn thing_box(&self, column: usize, row: usize, thing: &Thing) -> (Pos, Box3) {
         let kind = &self.kinds[usize::from(thing.kind)];
         let at = |tile: usize, cm: u16| self.corner_mm() + tile as i32 * TILE_MM + i32::from(cm) * 10;
         let sized = |mm: u16| i32::from(mm) * i32::from(thing.size_pct) / 100;
         let foot = self.on_ground(at(column, thing.x_cm), at(row, thing.z_cm));
         let half = sized(kind.half_mm);
         // On a slope the lower side must not hang in the air.
-        Box3 {
-            low: foot.plus(Pos::new(-half, -half, -half)),
-            high: foot.plus(Pos::new(half, sized(kind.height_mm), half)),
-        }
+        let low = foot.plus(Pos::new(-half, -half, -half));
+        (foot, Box3 { low, high: foot.plus(Pos::new(half, sized(kind.height_mm), half)) })
     }
 
     /// Calls `each` for every tree and rock whose box overlaps `area`: tile by tile from
     /// south to north and west to east, inside a tile in its own order.
-    pub fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
+    pub fn standing(&self, area: &Box3, each: &mut dyn FnMut(&ThingKind, Pos, &Box3)) {
         let reach = self.kinds.iter().map(|k| i64::from(k.half_mm) * 255 / 100).max().unwrap_or(0);
         let corner = i64::from(self.corner_mm());
         let tile = i64::from(TILE_MM);
@@ -280,13 +278,32 @@ impl Land {
                 let things = &self.things[row * self.side + column];
                 let first = things.partition_point(|t| i64::from(t.z_cm) * 10 < south);
                 for thing in things[first..].iter().take_while(|t| i64::from(t.z_cm) * 10 <= north) {
-                    let solid = self.thing_box(column, row, thing);
+                    let (foot, solid) = self.thing_box(column, row, thing);
                     if solid.overlaps(area) {
-                        each(&solid);
+                        each(&self.kinds[usize::from(thing.kind)], foot, &solid);
                     }
                 }
             }
         }
+    }
+
+    /// The boxes of `standing`.
+    pub fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
+        self.standing(area, &mut |_, _, solid| each(solid));
+    }
+
+    /// For made-up maps: a tree or rock of the sort `name`, of its own size, at a place.
+    pub fn plant(&mut self, name: &str, half_mm: u16, height_mm: u16, x: i32, z: i32) {
+        let kind = self.kinds.iter().position(|k| k.name == name).unwrap_or_else(|| {
+            self.kinds.push(ThingKind { name: name.into(), half_mm, height_mm });
+            self.kinds.len() - 1
+        });
+        let corner = self.corner_mm();
+        let split = |v: i32| (((v - corner) / TILE_MM) as usize, (((v - corner) % TILE_MM) / 10) as u16);
+        let ((column, x_cm), (row, z_cm)) = (split(x), split(z));
+        let things = &mut self.things[row * self.side + column];
+        let at = things.partition_point(|t| t.z_cm <= z_cm);
+        things.insert(at, Thing { kind: kind as u8, x_cm, z_cm, turn: 0, size_pct: 100 });
     }
 }
 
