@@ -3,7 +3,7 @@
 
 use crate::glance::{place_at, place_of_any as place};
 use crate::real::no_raids;
-use ff_api::{Event, PlayerId, RaidSide, TeamId};
+use ff_api::{Event, PlayerId, RaidSide, TeamId, VeinSign};
 use ff_client_core::Client;
 use ff_content::ItemId;
 use serde_json::{json, Value};
@@ -69,13 +69,17 @@ pub fn news(client: &Client, event: &Event) -> Option<Value> {
         Event::WasReal { .. } => json!({"what": "was_real"}),
         Event::CartRobbed { .. } => json!({"what": "cart_robbed"}),
         Event::TripOver { out } => json!({"what": if *out { "trip_home" } else { "trip_lost" }}),
+        Event::Vein { sign, .. } => match sign {
+            VeinSign::Lit {} => json!({"what": "vein_lit"}),
+            VeinSign::Glows {} => json!({"what": "vein_glows"}),
+            VeinSign::Cools {} => json!({"what": "vein_cools"}),
+            VeinSign::Cracked { item: id, amount } => json!({"what": "vein_cracked", "item": item(id), "n": amount}),
+            VeinSign::Rings { metres } => json!({"what": "vein_rings", "n": metres}),
+            VeinSign::Heart { item: id, amount } => json!({"what": "vein_heart", "item": item(id), "n": amount}),
+            VeinSign::Silent {} => json!({"what": "vein_silent"}),
+        },
         Event::Danger { hunted: true, .. } => json!({"what": "hunted"}),
         Event::Danger { level, .. } => json!({"what": if *level > 1 { "danger_high" } else { "danger" }}),
-        // What is otherwise only heard. The menus show these to whoever asked for subtitles.
-        Event::Noticed { who, .. } if Some(*who) == client.player() => json!({"what": "caption_noticed"}),
-        Event::Loosed { by, .. } if Some(*by) != client.player() => json!({"what": "caption_arrow"}),
-        Event::SpellAimed { by, .. } if Some(*by) != client.player() => json!({"what": "caption_spell"}),
-        Event::HorseDown { .. } => json!({"what": "caption_horse"}),
         // Nobody's blow is a trap: a spike bed hurts, and a snare only holds.
         Event::Struck { by: PlayerId(0), who, damage, .. } if Some(*who) == client.player() => {
             json!({"what": if *damage > 0 { "spiked" } else { "snared" }})
@@ -100,6 +104,11 @@ pub fn news(client: &Client, event: &Event) -> Option<Value> {
             json!({"what": if ours(team) { "call_ours" } else { "call_theirs" }, "call": call(*kind)?})
         }
         Event::CallOver { kind } => json!({"what": "call_over", "call": call(*kind)?}),
+        // What is otherwise only heard. The menus show these to whoever asked for subtitles.
+        Event::Noticed { who, .. } if Some(*who) == client.player() => json!({"what": "caption_noticed"}),
+        Event::Loosed { by, .. } if Some(*by) != client.player() => json!({"what": "caption_arrow"}),
+        Event::SpellAimed { by, .. } if Some(*by) != client.player() => json!({"what": "caption_spell"}),
+        Event::HorseDown { .. } => json!({"what": "caption_horse"}),
         _ => return None,
     })
 }

@@ -2253,7 +2253,7 @@ fn whoever_is_put_somewhere_can_be_saved() {
 
 fn gear(weapon: &str, make: &str) -> Gear {
     let number = |all: &[&str], name| all.iter().position(|n| *n == name).unwrap() as u8;
-    Gear { weapon: number(&WEAPONS, weapon), armour: [number(&MAKES, make); 3], fine: false }
+    Gear { weapon: number(&WEAPONS, weapon), armour: [number(&MAKES, make); 3], ..Gear::default() }
 }
 
 /// Two computer fighters of equal skill, for at most a minute. Each comes as near as the own weapon needs, strikes from
@@ -2336,6 +2336,26 @@ fn duel_table() {
         let row: Vec<_> = MAKES.iter().map(|m| share(&r, gear(a, m), gear("weapon", m), 100)).collect();
         println!("{a:>7} {row:?}");
     }
+}
+
+/// `cargo test --release -p ff-combat parts_table -- --ignored --nocapture`: the same for what a sword is made of, against
+/// a steel one without anything.
+#[test]
+#[ignore = "a measurement, printed"]
+fn parts_table() {
+    use crate::{Parts, FITTINGS, GRIPS, HEADS};
+    let r = rules();
+    let made = |parts| Gear { fine: true, parts, ..gear("weapon", "work") };
+    let against = |name: &str, parts| {
+        println!("{name:>14} {}", share(&r, made(parts), made(Parts::default()), 150));
+    };
+    std::thread::scope(|s| {
+        s.spawn(|| (0..).zip(HEADS).for_each(|(head, name)| against(name, Parts { head, ..Parts::default() })));
+        s.spawn(|| (0..).zip(GRIPS).for_each(|(grip, name)| against(name, Parts { grip, ..Parts::default() })));
+        s.spawn(|| {
+            (0..).zip(FITTINGS).for_each(|(fitting, name)| against(name, Parts { fitting, ..Parts::default() }))
+        });
+    });
 }
 
 #[test]
@@ -2501,4 +2521,67 @@ fn old_content_fights_as_before() {
     assert_eq!(held_for(&r, "bow", 30).0, FREE);
     assert_eq!(held_for(&r, "bow", 560).1, LOOSED);
     assert!(r.weapons.iter().all(|w| (w.crush_pct, w.cost_pct, w.back_pct, w.shake_steps) == (100, 100, 100, 0)));
+}
+
+/// Every part of a made weapon changes how it fights, none only for the better, and all of it fits in its four bytes.
+#[test]
+fn parts_make_every_weapon_its_own() {
+    use crate::{Parts, FITTINGS, GRIPS, HEADS};
+    let r = rules();
+    let mut ways = std::collections::BTreeSet::new();
+    let all = (0..HEADS.len() as u8)
+        .flat_map(|h| (0..GRIPS.len() as u8).flat_map(move |g| (0..FITTINGS.len() as u8).map(move |f| (h, g, f))));
+    for (head, grip, fitting) in all {
+        let parts = Parts { head, grip, fitting };
+        assert_eq!(Parts::from_packed(parts.packed()), Some(parts));
+        let gear = Gear { weapon: 1, armour: [3, 2, 1], fine: true, parts };
+        assert_eq!(Gear::from_bytes(gear.bytes()), Some(gear));
+        let f = Fighter { gear, ..Fighter::default() };
+        let w = r.weapon(&f);
+        ways.insert(format!("{w:?} {}", r.harm_pct(&f)));
+    }
+    assert_eq!(ways.len(), HEADS.len() * GRIPS.len() * FITTINGS.len());
+    assert_eq!(Parts::from_packed(7), None);
+    // a plain weapon has no parts
+    assert_eq!(Gear::from_bytes([1, 0x10, 0, 0]), None);
+}
+
+/// The same as `the_smith_is_told_what_the_server_counts` of `ff-menus`.
+#[test]
+fn good_work_is_judged() {
+    let all = [
+        ([85, 128, 128, 128, 128, 128], 100),
+        ([0, 0, 255, 0, 255, 0], 0),
+        ([70, 128, 134, 120, 128, 140], 79),
+        ([120, 118, 138, 128, 128, 128], 63),
+        ([85, 0, 0, 0, 0, 0], 25),
+    ];
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/data");
+    let content = Content::load(&folder).unwrap();
+    for (work, good) in all {
+        assert_eq!(crate::good_work(&content, work), good, "{work:?}");
+    }
+}
+
+/// A lining keeps off some of one kind of blow, weighs something, and changes nothing else.
+#[test]
+fn a_lining_helps_against_one_kind_of_blow() {
+    let r = rules();
+    let wears = |line| {
+        let mut f = Fighter::new(&r, 1);
+        f.gear.armour = [crate::worn_as(2, line); 3];
+        f
+    };
+    let lets = |weapon: u8, stab, line| {
+        let mut by = Fighter::new(&r, 0);
+        (by.gear.weapon, by.stab) = (weapon, stab);
+        r.lets(&by, &wears(line), 1)
+    };
+    for (line, helps) in [(1, 0), (2, 1), (3, 2)] {
+        for (n, (weapon, stab)) in [(0, false), (2, false), (0, true)].into_iter().enumerate() {
+            let (with, without) = (lets(weapon, stab, line), lets(weapon, stab, 0));
+            assert_eq!(with < without, n == helps, "lining {line} against {n}: {with} of {without}");
+        }
+        assert!(r.light(&wears(line)) < r.light(&wears(0)));
+    }
 }
