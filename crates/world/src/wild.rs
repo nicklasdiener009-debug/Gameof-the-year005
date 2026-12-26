@@ -105,7 +105,7 @@ impl World {
 
     /// The game that may be within `reach` of one of the places, where it is at a step.
     pub fn game_near<'a>(&'a self, step: u64, places: &'a [(i32, i32)], reach: u64) -> Vec<Seen> {
-        let solids = (&*self.map, &self.building);
+        let solids = (&self.woods.cleared(&self.map), &self.building);
         let game = self.wild.near(Land { ground: &*self.map, solids: &solids }, step, places, reach);
         // A boar that is angry is where its anger has it.
         let calm = game.filter(|a| self.beasts.get(a.id).is_none());
@@ -122,7 +122,7 @@ impl World {
         if self.beasts.get(id).is_some() {
             return self.beast_seen(id, step);
         }
-        let solids = (&*self.map, &self.building);
+        let solids = (&self.woods.cleared(&self.map), &self.building);
         self.wild.look(Land { ground: &*self.map, solids: &solids }, id, step)
     }
 
@@ -180,7 +180,7 @@ impl World {
             };
             scared.extend(first.iter().find(|(f, _)| sees(f)).map(|(_, from)| (a.id, *from)));
         }
-        let solids = (&*self.map, &self.building);
+        let solids = (&self.woods.cleared(&self.map), &self.building);
         let land = Land { ground: &*self.map, solids: &solids };
         for (id, from) in scared {
             let map = &self.map;
@@ -227,7 +227,7 @@ impl World {
             return;
         }
         let step = self.step;
-        let solids = (&*self.map, &self.building);
+        let solids = (&self.woods.cleared(&self.map), &self.building);
         let land = Land { ground: &*self.map, solids: &solids };
         match self.wild.hit(land, id, step) {
             None => {}

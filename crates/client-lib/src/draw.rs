@@ -178,7 +178,12 @@ impl Drawing {
             let holds = p.items.iter().map(|&(item, n)| (u32::from(item.0), n)).collect();
             (metres(&p.pos), holds)
         });
-        self.scene.loose(heaps);
+        let fitted = client.fitted().map(|(at, item, n)| (metres(&at), vec![(u32::from(item.0), n)]));
+        // Logs in a river, as far as anyone makes out a log.
+        let near = |at: &[f32; 3]| (at[0] - x).hypot(at[2] - z) < 250.0;
+        let floating = client.floating().filter(|(at, _)| near(at));
+        let floating = floating.map(|([x, y, z], item)| (Vec3::new(x, y, z), vec![(u32::from(item.0), 1)]));
+        self.scene.loose(heaps.chain(fitted).chain(floating));
         self.table.fill(&mut self.scene, self.now);
         self.table.clock = wrapped(self.now) as f32;
         &self.table
@@ -250,7 +255,12 @@ impl Drawing {
                 turn: heading(v.heading),
                 speed: v.speed as f32 / 1000.0,
                 down: v.down,
-                load: load(content, v.kind, v.luggage.as_ref().map(|l| l.iter().map(|s| (s.item, s.amount)))),
+                load: load(
+                    content,
+                    v.kind,
+                    v.traits.load,
+                    v.luggage.as_ref().map(|l| l.iter().map(|s| (s.item, s.amount))),
+                ),
                 beside: Some(me).filter(|&me| (me - at).length() < LOADS_WITHIN),
             });
         }
@@ -282,7 +292,7 @@ impl Drawing {
                 turn: heading(c.heading),
                 speed: (c.speed / 1000.0) as f32,
                 down: false,
-                load: load(content, c.kind, c.trip.as_ref().map(|t| t.luggage.iter().copied())),
+                load: load(content, c.kind, 100, c.trip.as_ref().map(|t| t.luggage.iter().copied())),
                 beside: yard,
             });
         }
@@ -793,10 +803,16 @@ fn is_shaft(content: &Content, kind: TransportId) -> bool {
 
 /// Metres per second.
 /// What lies on a horse or cart, as shares of its room. What isn't ours to know is hidden.
-fn load(content: &Content, kind: TransportId, goods: Option<impl Iterator<Item = (ItemId, u32)>>) -> Load {
+/// `room_pct`: what a horse was bred to carry, in percent of a bought one.
+fn load(
+    content: &Content,
+    kind: TransportId,
+    room_pct: u8,
+    goods: Option<impl Iterator<Item = (ItemId, u32)>>,
+) -> Load {
     const FULL: u32 = 1000;
     let Some(goods) = goods else { return Load::Hidden };
-    let slots = content.transport(kind).map_or(1, |t| u64::from(t.slots)).max(1);
+    let slots = content.transport(kind).map_or(1, |t| u64::from(t.slots) * u64::from(room_pct) / 100).max(1);
     let share = |(item, amount): (ItemId, u32)| {
         let room = slots * content.item(item).map_or(1, |i| u64::from(i.stack)).max(1);
         (u32::from(item.0), (u64::from(amount) * u64::from(FULL)).div_ceil(room) as u32)

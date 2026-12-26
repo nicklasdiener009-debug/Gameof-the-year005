@@ -6,7 +6,8 @@ mod voices;
 use crate::draw::{state, Drawing, SHAFT};
 use alive::{toward, Alive};
 use ff_api::{
-    Box3, BuildKind, EntityId, Event, GearCode, PlayerCommand, PlayerId, RaidSide, Solids, VeinSign, GATHER_REACH_MM,
+    Box3, BuildKind, EntityId, Event, GearCode, PlayerCommand, PlayerId, RaidSide, RaiseSign, Solids, VeinSign,
+    GATHER_REACH_MM,
 };
 use ff_base::Pos;
 use ff_client_core::c::{FfBlow, FfDoor, FfNote};
@@ -791,9 +792,26 @@ fn tool(client: &Client, at: Place) -> usize {
     };
     let nearest = client.land().deposits().min_by(|a, b| near(&a.1.pos).total_cmp(&near(&b.1.pos)));
     let is = nearest.and_then(|(_, ore)| client.content().resources.get(usize::from(ore.resource.0)));
-    // Away from every patch, what is gathered is a tree.
     let on = nearest.is_some_and(|(_, ore)| f64::from(near(&ore.pos)) <= (GATHER_REACH_MM as f64 / 1000.0).powi(2));
-    is.filter(|_| on).map_or(1, |r| tool_for(&r.id))
+    // Away from every patch, what is gathered is a tree or a rock.
+    is.filter(|_| on).map(|r| tool_for(&r.id)).or_else(|| standing_at(client, at)).unwrap_or(1)
+}
+
+/// The tool for the tree or rock nearest to this place, within arm's reach.
+fn standing_at(client: &Client, at: Place) -> Option<usize> {
+    let [x, y, z] = at.map(|m| (m * 1000.0) as i32);
+    let far = |d: i32| Pos::new(x + d, y + d, z + d);
+    let mut nearest: Option<(u64, usize)> = None;
+    client.land().land().standing(&Box3 { low: far(-3000), high: far(3000) }, &mut |kind, foot, _| {
+        let away = foot.distance(Pos::new(x, y, z));
+        let gives = client.content().felled(&kind.name).map(|(item, _)| item);
+        if let Some(item) = gives.filter(|_| nearest.is_none_or(|(n, _)| away < n)) {
+            // What is only ever felled comes from no grove or vein, and is wood.
+            let from = client.content().resources.iter().find(|r| r.item == item);
+            nearest = Some((away, from.map_or(1, |r| tool_for(&r.id))));
+        }
+    });
+    nearest.map(|(_, tool)| tool)
 }
 
 fn tool_for(resource: &str) -> usize {
@@ -903,6 +921,10 @@ fn heard(client: &Client, h: &Happened) -> Option<(String, usize, Option<Place>)
                     let own = matches!(e, Event::Loosed { .. }) && Some(by) == client.player();
                     return Some((format!("Event.{}", variant(e)), 0, (!own).then(|| metres(&pos))));
                 }
+                Event::Felled { pos, .. } => {
+                    let tree = standing_at(client, metres(&pos)).is_none_or(|tool| tool == 1);
+                    return Some(("Event.Felled".into(), usize::from(!tree), Some(metres(&pos))));
+                }
                 Event::CartRobbed { pos, .. } => return Some(("Event.CartRobbed".into(), 0, Some(far(&pos)))),
                 Event::CallForetold { kind, .. } => {
                     return Some(("Event.CallForetold".into(), kind.into(), None));
@@ -925,6 +947,15 @@ fn heard(client: &Client, h: &Happened) -> Option<(String, usize, Option<Place>)
                 Event::OrderNews { news, .. } => {
                     return Some(("Event.OrderNews".into(), usize::from(news.saturating_sub(1)), None));
                 }
+                Event::Raised { pos, sign, .. } => {
+                    let sign = match sign {
+                        RaiseSign::SetOut {} => "SetOut",
+                        RaiseSign::Fitted { .. } => "Fitted",
+                        RaiseSign::Hammered { .. } => "Hammered",
+                        RaiseSign::Stands {} => "Stands",
+                    };
+                    return Some((format!("RaiseSign.{sign}"), 0, Some(metres(&pos))));
+                }
                 Event::Vein { entity, sign } => {
                     let sign = match sign {
                         VeinSign::Lit {} => "Lit",
@@ -934,6 +965,10 @@ fn heard(client: &Client, h: &Happened) -> Option<(String, usize, Option<Place>)
                         VeinSign::Rings { .. } => "Rings",
                         VeinSign::Heart { .. } => "Heart",
                         VeinSign::Silent {} => "Silent",
+                        VeinSign::Full {} => "Full",
+                        VeinSign::Flooded { .. } => "Flooded",
+                        VeinSign::Adrift { .. } => "Adrift",
+                        VeinSign::Landed { .. } => "Landed",
                     };
                     return Some((format!("VeinSign.{sign}"), 0, place(client, entity)));
                 }

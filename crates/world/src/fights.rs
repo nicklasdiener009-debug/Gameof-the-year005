@@ -745,7 +745,7 @@ impl World {
             .collect();
         let who = &g.who;
         let wounds = |a: usize, b: usize| self.takes_life(who[a], who[b]);
-        let solids = (&*self.map, &self.building);
+        let solids = (&self.woods.cleared(&self.map), &self.building);
         let events = g.field.step(&mut g.fight, &self.fights.rules, &*self.map, &solids, &wounds, &input);
         for (id, f) in g.who.iter().zip(&g.fight.fighters) {
             // it was there before the step

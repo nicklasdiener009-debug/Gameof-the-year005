@@ -396,7 +396,19 @@ def plain(build, *more):
     return partial(build, *more), 0, False
 
 
-GOODS = {"washed_iron_ore": plain(ore, "6e3020", 3), "washed_copper_ore": plain(ore, "2c6a58", 4), "ore_mud": plain(mud), "casting_salt": plain(salt),
+def keepsake():
+    """A small brass wheel on a ribbon, with the maker's mark."""
+    from kit import X90, gear, lathe, plate, rect, sweep, circle
+    gear("brass", 18, .0060, .010, (0, 0, .070), X90, spokes=6, bore=.010)
+    lathe("bronze", [(0, 0), (.020, 0), (.020, .008), (.012, .012), (0, .012)], (0, -.004, .070), X90, sides=32)
+    plate("brass", [(-.008, -.006), (.008, -.006), (.011, .008), (.004, .003), (0, .011), (-.004, .003), (-.011, .008)], .004, (0, -.018, .069), X90, edge=.0008)
+    sweep("iron_forged", [(.011 * math.cos(a), 0, .137 + .011 * math.sin(a)) for a in (2 * math.pi * i / 16 for i in range(16))], .0022, closed=True)
+    for s in (-1, 1):
+        sweep("linen", [(0, .001 * s, .146), (s * .012, .002 * s, .172), (s * .032, .002 * s, .190), (s * .036, .001, .214)], rect(.013, .002), edge=0)
+
+
+GOODS = {
+    "keepsake": (keepsake, 0, True),"washed_iron_ore": plain(ore, "6e3020", 3), "washed_copper_ore": plain(ore, "2c6a58", 4), "ore_mud": plain(mud), "casting_salt": plain(salt),
          "barley_bread": plain(bread), "barley_pottage": plain(bowl), "small_beer": plain(tankard, "c98a2c", .22), "strong_ale": plain(tankard, "5a2c12", .28),
          "raw_meat": plain(ham, "701a20", "e8c9b4", False), "smoked_meat": plain(ham, "42180e", "a8643a", True), "speed_spring": plain(spring),
          "wild_mushroom": plain(mushrooms), "blackberries": plain(blackberries), "hazelnuts": plain(hazelnuts), "bird_eggs": plain(bird_eggs),

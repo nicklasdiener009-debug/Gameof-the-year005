@@ -1,5 +1,7 @@
 {
 	"machine.gone.title": "Not there",
+	"machine.horse": "Pace {pace}  ·  hardiness {hardy}  ·  bags {load}",
+	"machine.foal": "A foal, not grown yet. Pace {pace}  ·  hardiness {hardy}  ·  bags {load}",
 	"machine.gone": "This machine is not there any more.",
 	"machine.percent": "{n}%",
 	"machine.comma": ", ",
@@ -108,6 +110,7 @@
 	"machine.speed": "Speed",
 	"machine.at_usual": "{value} at {at}",
 	"machine.speed_usual": "The usual speed. It costs no extra force.",
+	"machine.speed_wind": "The usual speed. Springs in the slots beside this make it go faster.",
 	"machine.speed_above": "Faster, but it costs {force} of extra force.",
 	"machine.speed_below": "Slower, and it saves {force} of force.",
 	"machine.parts": "Parts you choose",

@@ -276,7 +276,7 @@ typedef struct FfVehicle {
     int64_t rider;       /* the player, or -1 */
     FfPoint feet;        /* where to draw it now; its rider is drawn at the same place */
     FfPos pos;
-    uint32_t reserved;
+    uint32_t young;      /* 1: a foal, drawn small */
 } FfVehicle;
 
 /* A horse cart that drives a route by itself. ff_machine gives its load. */
@@ -1036,7 +1036,11 @@ enum { FF_USE_NOTHING = 0, FF_USE_OPEN = 1, FF_USE_GATHER = 2, FF_USE_GET_ON = 3
        FF_USE_LOOT = 14, FF_USE_TAKE = 15,
        FF_USE_FETCH = 16, /* with something in hand: take what it still needs out of this chest */
        FF_USE_CLIMB = 17, /* over another team's wall, with the hook in the bag */
-       FF_USE_QUENCH = 18 /* cold water on the hot rock behind a Fire Stack */ };
+       FF_USE_QUENCH = 18, /* cold water on the hot rock behind a Fire Stack */
+       FF_USE_FIT = 19, /* the next goods into the outline of something that is being raised */
+       FF_USE_HAMMER = 20, /* everything is in it: a blow of the hammer */
+       FF_USE_FLOOD = 21, /* opens a Flood Gate: the fuller it is, the more it washes out */
+       FF_USE_DRIVE = 22 /* lets the logs in the bag go down a Log Slide */ };
 
 typedef struct FfHands {
     uint32_t size;

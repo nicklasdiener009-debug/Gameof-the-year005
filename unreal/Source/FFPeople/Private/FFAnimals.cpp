@@ -482,11 +482,18 @@ void AFFAnimals::DrawHorses(UFFLinkSubsystem& Link, const FfFrame& Frame, const 
 		There.Add(Is.Entity);
 		FBeast& Beast = In->Horses.FindOrAdd(Is.Entity);
 		const FFBeast::Kind What = Is.bCart ? FFBeast::Kind::CartHorse : FFBeast::Kind::RidingHorse;
+		const FfVehicle* const* Of = Known.Find(Is.Entity);
+		// A foal is small until it is grown.
+		const double Size = !Is.bCart && Of && (*Of)->young ? 0.6 : 1.0;
+		if (Beast.Body && Beast.Size != Size)
+		{
+			Remove(Beast);
+			Beast = FBeast();
+		}
 		if (!Beast.Body)
 		{
-			Make(Beast, int32(What), Is.Entity, 1.0);
+			Make(Beast, int32(What), Is.Entity, Size);
 		}
-		const FfVehicle* const* Of = Known.Find(Is.Entity);
 		const bool bDown = Of && (*Of)->down, bRidden = Of && (*Of)->rider >= 0;
 		// Whoever waits alone feeds now and then, and looks up at who comes.
 		const FVector Way = Eyes - Is.At;

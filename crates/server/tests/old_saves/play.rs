@@ -71,9 +71,15 @@ thread_local! {
     pub static HASHES: std::cell::RefCell<Vec<(u64, ff_base::StateHash)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
+/// What is placed stands at once here; raising by hand has its own tests.
+fn at_once(mut content: Content) -> Content {
+    content.balance.insert("raise_by_hand".into(), 0);
+    content
+}
+
 impl Script {
     fn new(content: Content) -> Self {
-        let content = Arc::new(war::with_early_raids(with_free_hands(content)));
+        let content = Arc::new(at_once(war::with_early_raids(with_free_hands(content))));
         let map = Arc::new(land(&content));
         let game = Game::new(content.clone(), map.clone(), 7).unwrap();
         Self { game, content, map, numbers: BTreeMap::new() }
@@ -81,7 +87,7 @@ impl Script {
 
     /// From here on nobody makes anything out of nothing.
     fn go_on_with(&mut self, content: Content) {
-        self.content = Arc::new(content);
+        self.content = Arc::new(at_once(content));
         self.map = Arc::new(land(&self.content));
         self.game = Game::from_sections(self.content.clone(), self.map.clone(), self.game.sections()).unwrap();
     }
@@ -814,6 +820,31 @@ pub fn wagons(content: Content) -> Script {
     let mut s = round(s);
     s.run(200 * STEPS_PER_SECOND);
     assert_eq!(s.game.world.wagons().len(), 3);
+    s
+}
+
+/// One tree is down and somebody is at another. The land of the tests has none, so these are planted for this only:
+/// a world remembers them by their place, whatever stands there.
+pub fn woods(content: Content) -> Script {
+    let mut s = Script::new(content.clone());
+    s.go_on_with(content);
+    s.server(ServerCommand::Started { epoch: 1 });
+    let ada = s.join("Ada", 0);
+    s.join("Bea", 1);
+    let mut map = land(&s.content);
+    let here = s.pos(ada);
+    let feet = [-2000, 2000].map(|x| map.land().on_ground(here.x + x, here.z));
+    feet.iter().for_each(|foot| map.plant("dead_tree", foot.x, foot.z));
+    s.map = Arc::new(map);
+    s.game = Game::from_sections(s.content.clone(), s.map.clone(), s.game.sections()).unwrap();
+    s.act(ada, PlayerCommand::Chop { at: feet[0] });
+    s.run(5 * STEPS_PER_SECOND);
+    let recipe = s.recipe("plank");
+    s.act(ada, PlayerCommand::CraftByHand { recipe, times: 1 });
+    s.run(20 * STEPS_PER_SECOND);
+    s.act(ada, PlayerCommand::Chop { at: feet[1] });
+    s.run(100);
+    assert_eq!(s.game.world.felled_around(here, 5000).count(), 1);
     s
 }
 

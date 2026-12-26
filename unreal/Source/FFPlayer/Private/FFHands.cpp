@@ -16,7 +16,7 @@ namespace
 	const FLinearColor Going(1.9f, 0.6f, 0.1f, 0.75f);
 	const FLinearColor Coming(0.18f, 0.45f, 0.9f, 0.35f);
 	const FLinearColor Into(0.15f, 0.55f, 2.0f, 0.95f);
-	const FLinearColor Out(2.0f, 0.85f, 0.12f, 0.95f);
+	const FLinearColor GoingOut(2.0f, 0.85f, 0.12f, 0.95f);
 	const FLinearColor Caught(2.0f, 1.7f, 0.5f, 0.95f);
 
 	/// cm.
@@ -820,6 +820,13 @@ void AFFHands::Help(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfHands&
 			Now.Hint = DigLine;
 			return;
 		}
+		// An outline tells what it still needs.
+		if (Hands.use_would == FF_USE_FIT && Look.why == FF_NOT_ENOUGH_ITEMS)
+		{
+			Now.Hint = Lacking(Game, Frame, Look);
+			Now.bHintIsBad = true;
+			return;
+		}
 		const TCHAR* Use = Hands.use_would == FF_USE_OPEN ? TEXT("open")
 			: Hands.use_would == FF_USE_GATHER ? TEXT("gather by hand  ·  stand still")
 			: Hands.use_would == FF_USE_GET_ON ? TEXT("get on  ·  click: what it carries")
@@ -830,6 +837,10 @@ void AFFHands::Help(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfHands&
 			: Hands.use_would == FF_USE_PICK_UP ? TEXT("take up the key part")
 			: Hands.use_would == FF_USE_BEAT ? TEXT("work on it with your raid tool")
 			: Hands.use_would == FF_USE_CLIMB ? TEXT("climb over with your hook  ·  look level to strike")
+			: Hands.use_would == FF_USE_FIT ? TEXT("fit the parts  ·  hold to go on")
+			: Hands.use_would == FF_USE_HAMMER ? TEXT("hammer it together")
+			: Hands.use_would == FF_USE_FLOOD ? TEXT("open the gate  ·  the fuller, the more it washes out")
+			: Hands.use_would == FF_USE_DRIVE ? TEXT("let your logs go down the river to your Log Boom")
 			: Hands.use_would == FF_USE_QUENCH ? TEXT("throw cold water  ·  best while the rock glows")
 			: Hands.use_would == FF_USE_ROB ? TEXT("rob the cart")
 			: Hands.use_would == FF_USE_REPAIR ? TEXT("mend")
@@ -968,7 +979,7 @@ void AFFHands::DrawPorts(FSketch& Sketch, const FfBuildable& Kind) const
 	{
 		const FVector At = FFPlace::Vector(Port.pos);
 		const FVector Way = FFPlace::Vector(Port.way).GetSafeNormal();
-		Sketch.Colour = Port.out ? Out : Into;
+		Sketch.Colour = Port.out ? GoingOut : Into;
 		Sketch.Arrow(Port.out ? At + Way * 8.0 : At + Way * 68.0, Port.out ? Way : -Way);
 	}
 }

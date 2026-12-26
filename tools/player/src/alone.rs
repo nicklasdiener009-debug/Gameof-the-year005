@@ -118,6 +118,8 @@ impl Alone {
             let carries = if matches!(b.shape, Shape::Line { .. }) { w.factory().belt_items(e).len() } else { 0 };
             (e.0.to_string(), words::thing(c, &b.shape, carries, w.factory().view(c, e)))
         });
+        let raising = w.outlines().iter().filter(|(_, o)| o.team == p.team);
+        let raising = raising.map(|(e, o)| (e.0.to_string(), words::place(o.pos)));
         let mine = |who: &Audience| match who {
             Audience::World {} => true,
             Audience::Team { team } => *team == p.team,
@@ -130,6 +132,7 @@ impl Alone {
             "arrived": self.legs.get(&player).is_some_and(Legs::arrived),
             "bag": bag,
             "things": things.collect::<serde_json::Map<_, _>>(),
+            "outlines": raising.collect::<serde_json::Map<_, _>>(),
             "deposits": words::deposits(c, w.map()),
             "unlocked": team.unlocked().iter().filter_map(|u| c.unlock(*u)).map(|u| &u.id).collect::<Vec<_>>(),
             "finished": team.finished(),

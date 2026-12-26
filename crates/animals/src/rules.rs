@@ -1,3 +1,4 @@
+use crate::blood::Traits;
 use crate::gait::{per_step, Limits};
 use ff_base::STEPS_PER_SECOND;
 use ff_content::{Content, TransportId, TransportKind};
@@ -16,6 +17,13 @@ pub(crate) struct Kind {
     pub down_steps: u32,
     pub safe_fall_mm_per_s: u32,
     pub fall_points_per_m_per_s: u32,
+}
+
+impl Kind {
+    pub(crate) fn with(self, traits: Traits) -> Self {
+        let health = u64::from(self.health) * u64::from(traits.hardy) / 100;
+        Self { limits: self.limits.paced(traits.pace), health: health.min(u64::from(u32::MAX)) as u32, ..self }
+    }
 }
 
 /// All numbers from the content's balance.

@@ -10,6 +10,7 @@ use ff_building::Shape;
 use ff_content::{Content, Form, MachineId, TransportId, TransportKind};
 use ff_factory::Factory;
 use ff_protocol::{BodyNews, Doing, ONE_ACT_TICKS};
+use ff_terrain::Cleared;
 use std::collections::VecDeque;
 
 /// A bag that never gets empty: this much of everything solid.
@@ -99,8 +100,8 @@ impl Offline {
                 view.notes.push(done.map_or_else(|why| Note::Refused { number, why }, |()| Note::Done { number }));
             }
             self.ride(view);
-            let View { walker, land, building, .. } = view;
-            walker.step(land, building);
+            let View { walker, land, felled, building, .. } = view;
+            walker.step(Cleared { map: land, felled }, building);
             self.step += 1;
             if self.step.is_multiple_of(STEPS_PER_TICK) {
                 self.factory.tick(&view.content);
@@ -237,6 +238,8 @@ impl Offline {
             | PlayerCommand::BeatTool { .. }
             | PlayerCommand::Repair { .. }
             | PlayerCommand::Quench { .. }
+            | PlayerCommand::Release { .. }
+            | PlayerCommand::Raise { .. }
             | PlayerCommand::UseHomingStone {}
             // Nor is there anybody to fight.
             | PlayerCommand::Draw {}
@@ -276,7 +279,7 @@ impl Offline {
             self.step,
             &|_| Some(reins(&input)),
             &*view.land,
-            &(&*view.land, &view.building),
+            &(&view.cleared(), &view.building),
         );
         for outcome in outcomes {
             view.notes.push(Note::Event(match outcome {
@@ -313,7 +316,7 @@ impl Offline {
                 let done = animals.mount(entity, who, &|_| true, &*land, &(&*land, &view.building));
                 if let (Ok(_), Some(m)) = (&done, animals.get(entity)) {
                     view.walker.put(m.pos);
-                    let limits = animals.limits(&c, m.kind);
+                    let limits = animals.limits(&c, m.kind).paced(animals.traits(entity).pace);
                     view.walker.riding = Some(Riding { entity, gait: m.gait, limits, seat: None });
                 }
                 done.map(|_| ())
@@ -353,6 +356,8 @@ impl Offline {
                 rider_away: false,
                 health_pct: animals.health_pct(&view.content, entity),
                 down: m.down > 0,
+                traits: animals.traits(entity),
+                young: animals.is_young(entity),
                 luggage: Some(m.luggage.items().map(|(item, amount)| Stack { item, amount }).collect()),
             });
         }

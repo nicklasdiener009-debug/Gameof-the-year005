@@ -111,9 +111,10 @@ class Works(Player):
         return max(ground) if like is None else max(max(ground), min(like, min(ground) + 2900))
 
     def put_up(self, kind, x, z, like=None):
-        before = set(self.look()["things"])
-        self.do("Place", machine=kind, pos=[x, self.level(kind, x, z, like), z], turn=0)
-        return next(int(e) for e in self.look()["things"] if e not in before)
+        at = [x, self.level(kind, x, z, like), z]
+        self.do("Place", machine=kind, pos=at, turn=0)
+        # The other player may have built something as well in the meantime.
+        return next(int(e) for e, t in self.look()["things"].items() if t["kind"] == kind and t.get("pos") == at)
 
     def spot_of(self, kind, name):
         p = next(p for p in self.d["machines"][kind]["ports"] if p["id"] == name)["pos_cm"]

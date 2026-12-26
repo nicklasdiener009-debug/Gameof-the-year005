@@ -27,12 +27,14 @@ RAW = """iron_ore Iron Ore,1,ore,vein;copper_ore Copper Ore,1,ore,vein;limestone
 items, resources = {}, []
 # Picked up off the land, never made or bought from a vein: eaten as it is (fare in trades.json).
 FORAGE = {"wild_mushroom": "Wild Mushrooms", "blackberries": "Blackberries", "hazelnuts": "Hazelnuts", "bird_eggs": "Bird Eggs"}
+# Any such tree or rock on the map gives this, and falls after so many pieces.
+FELLED = {"oak_log": {"oak": 9, "dead_tree": 4}, "limestone": {"boulder": 10, "stone": 4}}
 for i, name in FORAGE.items():
     items[i] = {"id": i, "name": name, "form": "solid", "stage": SID[0], "category": "food", "raw": True, "value": 1, "stack": 20}
 # Felled by hand like any tree, but never bought from a grove: what the smith wants of them is their wood.
-WOODS = {"birch_log": ("Birch Log", ["birch"]), "pine_log": ("Pine Log", ["pine"])}
+WOODS = {"birch_log": ("Birch Log", {"birch": 6}), "pine_log": ("Pine Log", {"pine": 8})}
 for i, (name, trees) in WOODS.items():
-    items[i] = {"id": i, "name": name, "form": "solid", "stage": SID[0], "category": "wood", "raw": True, "value": 1, "stack": 100, "felled": trees}
+    items[i] = {"id": i, "name": name, "form": "solid", "stage": SID[0], "category": "wood", "raw": True, "value": 1, "stack": 100, "falls_after": trees}
 for r in RAW.split(";"):
     head, st, cat, place = r.split(","); i, name = head.split(" ", 1); st = int(st)
     e = {"id": i, "name": name, "form": "liquid" if cat == "liquid" else "solid", "stage": SID[st-1], "category": cat, "raw": True, "value": 1}
@@ -40,7 +42,7 @@ for r in RAW.split(";"):
     else: e["stack"] = 100
     items[i] = e
     resources.append({"id": f"{i}_{place}", "name": f"{name} {place.title()}", "item": i, "basic": st <= 2, "purity_pct": [50, 100, 200]})
-    if i == "oak_log": resources[-1]["felled"] = ["oak", "dead_tree"]  # such trees on the map are chopped; the others are in WOODS
+    if i in FELLED: resources[-1]["falls_after"] = FELLED[i]
 GROUP = {p: [r["id"] for r in resources if r["id"].endswith("_"+p)] for p in ("vein","grove","field","spring","pasture","seep")}
 
 # id: name, stage, kind, size cm, watts, solid in, liquid in, solid out, liquid out, build cost, extra
@@ -98,7 +100,9 @@ MACH = {
 "cart_stop": ("Cart Yard",2,"storage",(1100,600,1700),0,1,0,1,0,"10 braced_frame, 20 cut_stone, 4 gear_shaft",G(slots=80,note="Two full carts. Horses do the work, so it needs no shaft.")),
 "rail_station": ("Rail Yard",3,"storage",(1600,1500,3400),30000,2,1,2,1,"20 steel_frame, 20 gearbox, 20 brick_panel",G(slots=88,tank_l=32000,note="Two full wagons, goods and liquid. It loads by force, so it needs a shaft.")),
 "river_dock": ("River Dock",4,"storage",(2400,1000,3000),30000,2,1,2,1,"40 steel_frame, 100 tarred_rope, 20 piston_pump",G(slots=240,tank_l=120000,note="Two full barges, goods and liquid. It stands at the water, and its cranes need a shaft.")),
+"stud_fold": ("Stud Fold",1,"storage",(600,200,600),0,1,0,0,0,"20 plank, 10 rope, 10 fodder",G(slots=1,note="Two grown horses beside it and fodder in it give a foal.")),
 "wall_store": ("Wall Store",1,"storage",(400,400,400),0,2,0,0,0,"8 brick_panel, 10 iron_fitting, 20 cut_stone",G(slots=24,upkeep_range_cm=6000,note="Belts or players fill it. Walls in its range use it up; when it is empty they crumble.")),
+"keepsake_house": ("Keepsake House",1,"storage",(600,700,600),0,2,0,0,0,"6 braced_frame, 20 brick, 4 linen_cloth",G(slots=30,gives_for_worth="keepsake",note="Belts or players bring any goods. Every minute it turns what they are worth into keepsakes.")),
 "expedition_gate": ("Expedition Gate",1,"special",(600,600,300),0,0,0,0,0,"10 braced_frame, 20 cut_stone, 10 rope",G(note="Suggestion: start of expeditions, at about 10 hours.")),
 "raid_gate": ("Raid Gate",3,"special",(800,900,400),0,0,0,0,0,"4 pumped_heart, 20 steel_frame, 10 vault_rib",G(note="Suggestion: raids start here, at about 30 hours.")),
 "goose_pen": ("Goose Pen",3,"storage",(500,200,500),0,1,0,0,0,"20 timber_frame, 20 iron_wire, 20 fodder",G(slots=1,note="Geese call when a stranger comes near. They eat fodder.")),
@@ -195,6 +199,8 @@ for i in RAID: items[i].update(category="raid_tool", stack=20)
 # to, the drawing teaches it one found recipe or plan.
 items["survey_map"] = {"id":"survey_map","name":"Survey Map","form":"solid","stage":SID[0],"category":"find","stack":5}
 items["old_drawing"] = {"id":"old_drawing","name":"Old Drawing","form":"solid","stage":SID[0],"category":"find","stack":5}
+# Only the Keepsake House gives these, for the worth of any goods.
+items["keepsake"] = {"id":"keepsake","name":"Keepsake","form":"solid","stage":SID[0],"category":"find","stack":100}
 found = []
 for sec, c, n in rows("alternates.txt"):
     name, mt, a, b = c; m, t = mt.split(); m, _, kw = m.partition("@"); ins, outs = parts(a), parts(b)
@@ -275,8 +281,22 @@ STRUCT = {  # kind, stage, health, pieces a day from the Wall Store. Building pi
  "iron_railing": ("Iron Railing","decoration",2,(220,120,30),400,"3 iron_bar",{},""),
  "hedge": ("Hedge","decoration",1,(200,80,60),100,"2 plank, 2 peg",{},""),
  "flower_box": ("Flower Box","decoration",1,(150,70,50),100,"3 plank, 2 nail",{},""),
- # Works a vein by hand: crates/world/src/veins.rs.
+ # Paid with keepsakes, which only surplus goods bring: crates/world/src/keepsakes.rs.
+ "hand_cart": ("Old Hand Cart","decoration",1,(200,110,100),100,"4 keepsake, 4 plank",{},""),
+ "vine_trellis": ("Vine Trellis","decoration",1,(180,230,40),100,"6 keepsake, 6 plank",{},""),
+ "sundial": ("Sundial","decoration",1,(90,130,90),300,"10 keepsake, 6 cut_stone",{},""),
+ "weather_vane": ("Weather Vane","decoration",2,(120,310,120),300,"15 keepsake, 4 cut_stone, 2 bronze_bar",{},""),
+ "fountain": ("Wheel Fountain","decoration",2,(340,330,340),900,"40 keepsake, 24 cut_stone, 4 gear_pair",{},""),
+ "street_clock": ("Street Clock","decoration",3,(120,420,120),600,"60 keepsake, 6 steel_frame, 2 gearbox",{},""),
+ "founders_statue": ("Founder's Statue","decoration",4,(260,480,260),1500,"100 keepsake, 1 marble_statue, 24 cut_stone",{},""),
+ "great_orrery": ("Great Orrery","decoration",4,(520,560,520),1500,"250 keepsake, 20 crucible_steel, 4 clock_movement",{},""),
+ # Copies what stands: crates/world/src/raising.rs.
+ "raising_crane": ("Raising Crane","support",1,(300,600,300),500,"12 oak_log, 20 plank, 20 nail",{},"Sets up at once, near it, what the team has already raised by hand."),
+ # Work a vein by hand, or a river: crates/world/src/veins.rs, river.rs.
  "fire_stack": ("Fire Stack","support",1,(200,140,120),100,"6 oak_log, 2 plank",{},"Heats the rock of a vein. Throw water on it while it glows."),
+ "flood_gate": ("Flood Gate","support",1,(440,220,160),200,"10 oak_log, 20 plank, 10 nail",{},"Fills by itself beside clay, sand, tin, gold or amber. Open it, and the flood washes the vein out."),
+ "log_slide": ("Log Slide","support",1,(220,160,600),200,"10 oak_log, 10 plank",{},"Lets the logs you carry go down the river."),
+ "log_boom": ("Log Boom","support",1,(800,80,120),200,"8 oak_log, 8 nail",{},"Catches the logs that come down the river."),
  "sounding_stake": ("Sounding Stake","support",1,(30,150,30),50,"1 plank, 1 peg",{},"Rings how far off the heart of a vein lies."),
  "bench": ("Bench","decoration",1,(180,100,60),100,"3 plank, 4 peg",{},""),
  "trestle_table": ("Trestle Table","decoration",1,(220,110,100),100,"4 plank, 4 peg",{},""),

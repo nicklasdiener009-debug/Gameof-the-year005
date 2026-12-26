@@ -9,6 +9,7 @@ import math
 import numpy as np
 from scipy.spatial import cKDTree
 
+import pack
 import places_blocks
 from yard_blocks import cart, cask, crate, sack
 
@@ -294,7 +295,7 @@ def choose(plan, h, water, index, roads, rivers, taken, yard):
             river = rivers.query((x, z))[0]
             if not (32 <= river <= 44 if kind == "fishing_hut" else river >= 45 + REACH[kind]):
                 continue
-            if (np.hypot(others[:, 0] - x, others[:, 1] - z) < others[:, 2] + REACH[kind]).any():
+            if (pack.hypot(others[:, 0] - x, others[:, 1] - z) < others[:, 2] + REACH[kind]).any():
                 continue
             if math.hypot(x - yard["x"], z - yard["z"]) < 200:
                 continue
@@ -401,7 +402,7 @@ FINDS = {"grass": ("herbs", "poppies", "berries", "nest"), "flowers": ("herbs", 
          "rock": ("copper_bits", "stones"), "pale_rock": ("stones",), "red_rock": ("iron_bits",)}
 
 
-def scatter(plan, height, ground, names, slope, free, index, roads, blocks, many=24_000):
+def scatter(plan, height, water, ground, names, slope, free, index, roads, blocks, many=24_000):
     """Small finds all over the land, more of them near the roads: spots of the kind "forage"."""
     rng = np.random.default_rng(plan["seed"] + 7200)
     boxes = np.array([b for _, b in blocks]) / 1000
@@ -418,6 +419,8 @@ def scatter(plan, height, ground, names, slope, free, index, roads, blocks, many
         kinds = FINDS.get(names[ground[row, col]])
         lost = roads.query((x, z))[0] < 12
         if not free[row, col] or slope[row, col] > .5 or not kinds or square in at or built.query((x, z))[0] < 3:
+            continue
+        if water(x, z) > height(x, z) - .05:
             continue
         at.add(square)
         kind = "lost_bundle" if lost else kinds[rng.integers(len(kinds))]

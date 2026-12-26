@@ -130,7 +130,7 @@ impl World {
             }
             let Box3 { low, high } = body(pos);
             let below = Box3 { low: Pos { y: floor, ..low }, high: Pos { y: pos.y, ..high } };
-            (&*self.map, &self.building).solids(&below, &mut |b| {
+            (&self.woods.cleared(&self.map), &self.building).solids(&below, &mut |b| {
                 // What it is inside of has been built over it, and doesn't hold it.
                 if b.high.y <= pos.y {
                     floor = floor.max(b.high.y);

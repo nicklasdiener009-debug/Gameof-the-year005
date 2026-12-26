@@ -14,6 +14,7 @@ pub use pack::{Pack, PackDeposit, Place, Site};
 use ff_api::{Box3, BuildKind, DepositId, Ground, SiteId, Solids, TeamId};
 use ff_base::{Bad, Pos, StateHash};
 use ff_content::{Content, ResourceId};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// The foundations of the great clock: half the width east and north, the height over the
 /// ground at their middle, and how far they reach down, so that no hollow shows under them.
@@ -29,19 +30,35 @@ pub struct OrePlace {
     pub site: SiteId,
 }
 
+/// Rivers are looked at on points this far apart.
+pub const RIVER_GRID_MM: i32 = 4000;
+
+/// So many points of a river are looked at.
+const MOST_LOOKED: usize = 12_000;
+/// The level of a river is only told in steps, so this much above the lowest point so far is still not up.
+const LEVEL_MM: i32 = 60;
+
+/// The point of the river grid at a place.
+pub fn river_point(at: Pos) -> (i32, i32) {
+    (at.x.div_euclid(RIVER_GRID_MM), at.z.div_euclid(RIVER_GRID_MM))
+}
+
+/// The points of the river grid that something in this place reaches.
+pub fn river_points(at: Pos) -> impl Iterator<Item = (i32, i32)> {
+    let (x, z) = river_point(at);
+    (x - 3..=x + 3).flat_map(move |x| (z - 3..=z + 3).map(move |z| (x, z)))
+}
+
 /// So near to the middle of a vein it can be worked with fire, or sounded.
 pub const VEIN_MM: u64 = 24_000;
-
-fn cracks(content: &Content, vein: &OrePlace) -> bool {
-    let crack = |r: &ff_content::Resource| content.balance.contains_key(&format!("crack_{}", r.id));
-    content.resource(vein.resource).is_some_and(crack)
-}
 
 /// What is built to work a vein by hand.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum VeinWork {
     Fire,
     Stake,
+    /// A Flood Gate: it fills by itself, and washes a soft vein out when it is opened.
+    Flood,
 }
 
 impl VeinWork {
@@ -50,8 +67,14 @@ impl VeinWork {
         match content.structure(id)?.id.as_str() {
             "fire_stack" => Some(Self::Fire),
             "sounding_stake" => Some(Self::Stake),
+            "flood_gate" => Some(Self::Flood),
             _ => None,
         }
+    }
+
+    /// The balance number that says what a vein gives: only veins that have one can be worked in this way.
+    pub fn number(self, resource: &str) -> String {
+        format!("{}_{resource}", if self == Self::Flood { "wash" } else { "crack" })
     }
 }
 
@@ -151,12 +174,58 @@ impl Map {
         self.deposits.get(usize::from(id.0))
     }
 
-    /// The vein that a Fire Stack or Sounding Stake at this place works on: the nearest one near enough that can be
-    /// cracked.
-    pub fn vein_to_work(&self, content: &Content, at: Pos) -> Option<DepositId> {
+    /// The vein that such a thing at this place works on: the nearest one near enough that can be worked like that.
+    pub fn vein_to_work(&self, content: &Content, work: VeinWork, at: Pos) -> Option<DepositId> {
+        let fits = |d: &OrePlace| {
+            let resource = content.resource(d.resource);
+            resource.is_some_and(|r| content.balance.contains_key(&work.number(&r.id)))
+        };
         let flat = |d: &OrePlace| Pos { y: at.y, ..d.pos }.distance(at);
-        let near = self.deposits().filter(|(_, d)| flat(d) <= VEIN_MM && cracks(content, d));
+        let near = self.deposits().filter(|(_, d)| flat(d) <= VEIN_MM && fits(d));
         near.min_by_key(|(id, d)| (flat(d), *id)).map(|(id, _)| id)
+    }
+
+    /// A Log Slide and a Log Boom need water beside them; anything else may stand here.
+    pub fn has_its_river(&self, content: &Content, kind: &BuildKind, at: Pos) -> bool {
+        let BuildKind::Structure { id } = *kind else { return true };
+        let works = content.structure(id).is_some_and(|s| ["log_slide", "log_boom"].contains(&s.id.as_str()));
+        !works || river_points(at).any(|p| self.river_level(p).is_some())
+    }
+
+    /// How high the water stands at a point of the river grid.
+    pub fn river_level(&self, (x, z): (i32, i32)) -> Option<i32> {
+        self.pack.land.water(x.checked_mul(RIVER_GRID_MM)?, z.checked_mul(RIVER_GRID_MM)?)
+    }
+
+    /// The way of the water from the river beside this place to the first point that `ends` it, over neighbouring
+    /// points of the grid. Water runs level or down, never up. Always the same for the same land.
+    pub fn down_river(&self, from: Pos, ends: impl Fn((i32, i32)) -> bool) -> Option<Vec<(i32, i32)>> {
+        // The nearest water, so that a place between two streams always means the same one.
+        let (x, z) = river_point(from);
+        let start = river_points(from).filter(|s| self.river_level(*s).is_some());
+        let start = start.min_by_key(|s| ((s.0 - x).abs() + (s.1 - z).abs(), *s))?;
+        // Each known point with the one before it.
+        let mut known = BTreeMap::from([(start, start)]);
+        let mut open = VecDeque::from([(start, i32::MAX)]);
+        while let Some((here, lowest)) = open.pop_front() {
+            if ends(here) {
+                let before = |p: &(i32, i32)| known.get(p).copied().filter(|b| b != p);
+                let mut way: Vec<_> = std::iter::successors(Some(here), before).collect();
+                way.reverse();
+                return Some(way);
+            }
+            let Some(now) = self.river_level(here).filter(|_| known.len() < MOST_LOOKED) else { continue };
+            let lowest = lowest.min(now);
+            for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let next = (here.0 + dx, here.1 + dz);
+                let down = self.river_level(next).is_some_and(|l| l <= lowest.saturating_add(LEVEL_MM));
+                if down && !known.contains_key(&next) {
+                    known.insert(next, here);
+                    open.push_back((next, lowest));
+                }
+            }
+        }
+        None
     }
 
     pub fn deposits(&self) -> impl Iterator<Item = (DepositId, &OrePlace)> {
@@ -223,9 +292,37 @@ impl Ground for Map {
 impl Solids for Map {
     fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
         self.pack.land.solids(area, each);
+        self.stands_from_the_start(area, each);
+    }
+}
+
+impl Map {
+    fn stands_from_the_start(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
         self.pack.blocks.solids(area, each);
         if let Some(house) = self.great_clock_foundations().filter(|h| h.overlaps(area)) {
             each(&house);
         }
+    }
+}
+
+/// The feet of the trees and rocks that are down just now: x, y and z.
+pub type Felled = BTreeSet<(i32, i32, i32)>;
+
+/// The solid things of a map without those that were felled. The map itself never changes, so
+/// that worlds can share one.
+#[derive(Clone, Copy)]
+pub struct Cleared<'a> {
+    pub map: &'a Map,
+    pub felled: &'a Felled,
+}
+
+impl Solids for Cleared<'_> {
+    fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
+        self.map.land().standing(area, &mut |_, foot, solid| {
+            if !self.felled.contains(&(foot.x, foot.y, foot.z)) {
+                each(solid);
+            }
+        });
+        self.map.stands_from_the_start(area, each);
     }
 }

@@ -22,8 +22,8 @@ pub struct Item {
     pub color: u32,
     pub stage: StageId,
     pub raw: bool,
-    /// The trees of the map that give it when they are felled.
-    pub felled: Vec<String>,
+    /// The trees of the map that give it when they are felled, and after how many pieces one falls.
+    pub felled: BTreeMap<String, u16>,
     /// What the market pays for one piece; 0 = it doesn't take this.
     pub value: u32,
 }
@@ -224,6 +224,8 @@ pub struct Machine {
     pub max_out_w: u32,
     /// Of a wall store: walls this near use up what is in it. 0 for everything else.
     pub upkeep_range_mm: u32,
+    /// Of a store: every minute the goods in it become this, for their worth.
+    pub gives_for_worth: Option<ItemId>,
     /// How many recipes it works through in turn; 0 or 1: one recipe. A machine that saves
     /// already hold must keep having it or not: the save says more for one that has it.
     pub pattern: u8,
@@ -323,6 +325,8 @@ pub struct Structure {
     pub boxes: Vec<(Pos, Pos)>,
     /// What fills the opening of a door or gate while it is shut, measured like `boxes`.
     pub leaf: Option<(Pos, Pos)>,
+    /// Set up by hand piece by piece, as walls, floors, stairs, roofs and doors are.
+    pub raised: bool,
     /// A ladder: who walks against it climbs it.
     pub climb: bool,
     /// A wall, gate, trap or alarm: placing one is practice in defending.
@@ -340,8 +344,9 @@ pub struct Resource {
     /// Every region has it. The others lie in some regions only.
     pub basic: bool,
     pub purity_pct: Vec<u16>,
-    /// Sorts of trees on the map that give this item by hand, wherever they stand.
-    pub felled: Vec<String>,
+    /// Sorts of trees and rocks on the map that give this item by hand, wherever they stand, and after how many
+    /// pieces one falls.
+    pub felled: BTreeMap<String, u16>,
 }
 
 #[derive(Clone, Debug)]
@@ -591,11 +596,11 @@ macro_rules! lookup {
     };
 }
 impl Content {
-    /// What a tree of this sort on the map gives by hand, if it is one that is felled.
-    pub fn felled(&self, sort: &str) -> Option<ItemId> {
-        let gives = |felled: &[String]| felled.iter().any(|f| f == sort);
-        let logs = self.items.iter().position(|i| gives(&i.felled)).map(|n| ItemId(n as u16));
-        logs.or_else(|| self.resources.iter().find(|r| gives(&r.felled)).map(|r| r.item))
+    /// What a tree or rock of this sort on the map gives by hand, and after how many pieces it falls, if it is one
+    /// that is felled.
+    pub fn felled(&self, sort: &str) -> Option<(ItemId, u16)> {
+        let logs = self.items.iter().enumerate().find_map(|(n, i)| i.felled.get(sort).map(|f| (ItemId(n as u16), *f)));
+        logs.or_else(|| self.resources.iter().find_map(|r| r.felled.get(sort).map(|f| (r.item, *f))))
     }
 
     pub fn trade(&self, trade: Trade) -> Option<&Knack> {
