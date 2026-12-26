@@ -17,8 +17,8 @@ use ff_content::{
 };
 use ff_hands::{Section, What};
 use ff_protocol::{
-    BodyNews, CallSeen, CartTrip, End, FindSeen, JoinCode, MarkSeen, Mate, Moving, OfferSeen, PieceSeen, RaidReport,
-    Swing, TeamCount, TeamNews, WallStoreSeen, LOOK_UP_DEGREES,
+    BodyNews, CallSeen, CartTrip, End, FindSeen, JoinCode, MarkSeen, Mate, Moving, OfferSeen, RaidReport, Swing,
+    TeamCount, TeamNews, WallStoreSeen, LOOK_UP_DEGREES,
 };
 use ff_terrain::Map;
 use std::collections::{BTreeMap, BTreeSet};
@@ -304,7 +304,7 @@ pub struct View {
     /// What the own player fights with and wears: weapon, head, body, limbs, as `ff_combat` counts them.
     pub gear: [u8; 4],
     /// The pieces of gear the own player owns.
-    pub pieces: Vec<PieceSeen>,
+    pub pieces: Vec<ff_api::Piece>,
     /// In steps of 3 degrees, as in `ff_protocol::Move`.
     pub look_up: i8,
     /// Of the own player.
@@ -1242,7 +1242,7 @@ impl View {
             PlayerCommand::CraftByHand { recipe, .. } => self.may(|u| u.recipes.contains(recipe))?,
             PlayerCommand::Draw {} if self.walker.riding.is_some() => return Err(Refusal::NotPossibleHere {}),
             PlayerCommand::Draw {} | PlayerCommand::Sheathe {} | PlayerCommand::Fight { .. } => {}
-            PlayerCommand::Equip { .. } | PlayerCommand::Mend { .. } => {}
+            PlayerCommand::Equip { .. } | PlayerCommand::Mend { .. } | PlayerCommand::Forge { .. } => {}
             PlayerCommand::Move { .. } | PlayerCommand::StopCrafting {} | PlayerCommand::SetCrest { .. } => {}
             PlayerCommand::Mark { .. } | PlayerCommand::Unmark { .. } => {}
             PlayerCommand::SetLook { look } => {

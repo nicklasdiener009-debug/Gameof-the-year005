@@ -3,17 +3,40 @@ use ff_base::{wire_enum, wire_struct, Bad, Pos, Reader, Wire};
 use ff_content::{ClockId, Guild, ItemId, MachineId, RecipeId, StructureId, Trade, TransportId, UnlockId};
 use std::collections::{BTreeMap, BTreeSet};
 
-wire_struct! {
-    /// One piece of gear that a player owns.
-    #[derive(Copy)]
-    pub struct Piece {
-        /// The goods it was made from.
-        pub item: ItemId,
-        /// Whose maker's mark it carries: the team of whoever first put it on. Between worlds `OWN_MAKER` stands for
-        /// the team of whoever carries it, for team numbers differ from world to world.
-        pub maker: TeamId,
-        /// The blows it can still take or give.
-        pub left: u16,
+/// One piece of gear that a player owns.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Piece {
+    /// The goods it was made from, or that a weapon made by hand counts as.
+    pub item: ItemId,
+    /// Whose maker's mark it carries: the team of whoever first put it on. Between worlds `OWN_MAKER` stands for
+    /// the team of whoever carries it, for team numbers differ from world to world.
+    pub maker: TeamId,
+    /// The blows it can still take or give, less than 512.
+    pub left: u16,
+    /// What a weapon is put together from, in 7 bits as `ff_combat::Parts` packs them. 0 is what the factory makes.
+    pub parts: u8,
+}
+
+impl Piece {
+    /// What is left of it and its parts in one number, as saves, messages and the lists of the ledger have it. For
+    /// pieces from before there were parts it is what is left.
+    pub fn packed(&self) -> u16 {
+        self.left & 511 | u16::from(self.parts) << 9
+    }
+
+    pub fn unpacked(item: ItemId, maker: TeamId, packed: u16) -> Self {
+        Self { item, maker, left: packed & 511, parts: (packed >> 9) as u8 }
+    }
+}
+
+impl Wire for Piece {
+    fn put(&self, out: &mut Vec<u8>) {
+        self.item.put(out);
+        self.maker.put(out);
+        self.packed().put(out);
+    }
+    fn get(r: &mut Reader) -> Result<Self, Bad> {
+        Ok(Self::unpacked(Wire::get(r)?, Wire::get(r)?, Wire::get(r)?))
     }
 }
 
@@ -152,6 +175,10 @@ wire_enum! {
         44 Equip { gear: [u8; 4] },
         /// Makes the own piece of this kind that is in use whole again, for goods from the bag.
         62 Mend { item: ItemId },
+        /// Makes a weapon by hand from goods in the bag and takes it in use. `weapon` is counted as `Equip` does, `parts`
+        /// as `Piece::parts`. Refused where `Equip` is, and on an expedition. Whoever has three of a kind already gives
+        /// up the most worn one.
+        80 Forge { weapon: u8, parts: u8 },
         /// A mark on the team's map, at a place on the land in millimetres. `kind` is one of
         /// `MARK_KINDS`.
         47 Mark { x: i32, z: i32, kind: u8 },

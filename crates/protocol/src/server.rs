@@ -4,7 +4,7 @@ use crate::packed::{self, Packed};
 use crate::snapshot::{MOST_PARTS, PART_BYTES};
 use crate::{Blade, BodyNews, JoinCode, OwnFighter, LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_COMMANDS, MOST_POINTS};
 use ff_api::{
-    Barter, BuildKind, EntityId, Event, Guild, PlayerId, PortRef, Refusal, RouteStop, SiteChange, SiteId, Stack,
+    Barter, BuildKind, EntityId, Event, Guild, Piece, PlayerId, PortRef, Refusal, RouteStop, SiteChange, SiteId, Stack,
     TeamId, Trade,
 };
 use ff_base::{wire_enum, wire_struct, Bad, Pos, Reader, StateHash, Wire};
@@ -116,7 +116,7 @@ messages! {
         /// `Welcome` unless it is the plain sword and clothes.
         33 Gear { gear: [u8; 4] } Reliable 8;
         /// All the pieces of gear this player owns. Whenever that changes, and after `Welcome` unless there are none.
-        43 Pieces { list: Vec<PieceSeen> } Reliable 512;
+        43 Pieces { list: Vec<Piece> } Reliable 512;
         /// Where the others of the own team are, wherever that is, once a second. Never
         /// anybody of another team. Reliable, so that the last one is never lost.
         35 Mates { list: Vec<Mate> } Reliable 8 * 1024;
@@ -365,17 +365,6 @@ wire_struct! {
         pub place: MountPlace,
         /// Item and amount, in rising order. Only for those who may open it.
         pub luggage: Option<Vec<(ItemId, u32)>>,
-    }
-}
-
-wire_struct! {
-    #[derive(Copy)]
-    pub struct PieceSeen {
-        pub item: ItemId,
-        /// The team whose maker's mark it carries.
-        pub maker: TeamId,
-        /// The blows it can still take or give.
-        pub left: u16,
     }
 }
 

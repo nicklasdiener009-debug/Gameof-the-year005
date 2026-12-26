@@ -322,11 +322,20 @@ fn weapon_and_armour_are_chosen() {
     let mut p = Player::new();
     p.open(Screen::Health);
     p.click("Weapons");
+    // nobody is given a mace: it is made, of whatever there is enough of
     p.click("Mace");
+    p.click("Bronze");
+    p.click("Bound Grip");
+    p.click("Crucible");
+    let made = |p: &Player| p.door.ask(&json!({"ask": "gear"}))["gear"].to_string();
+    assert!(p.menus.place_of("Make it").is_none(), "there is no crucible steel");
+    p.click("Heavy Fitting");
+    p.click("Bronze");
+    p.click("Make it");
+    assert_eq!(made(&p), "[130,48,17,32]");
     p.click("Head");
     p.click("Plate");
-    let gear = p.door.ask(&json!({"ask": "gear"}))["gear"].to_string();
-    assert_eq!(gear, "[2,3,1,0]");
+    assert_eq!(made(&p), "[130,51,17,32]", "the mace stays in the hand");
 }
 
 #[test]
@@ -726,7 +735,7 @@ fn everything_stays_in_sight_at_every_size_of_text() {
             (Screen::Settings, vec!["Close", "Leave", "Size of text"]),
             (Screen::Stage, vec!["Close"]),
             (Screen::Health, vec!["Close", "Weapons"]),
-            (Screen::Gear, vec!["Close", "Longsword", "Fists", "Ember staff", "Arms and legs"]),
+            (Screen::Gear, vec!["Close", "Longsword", "Fists", "Ember Staff", "Arms and legs"]),
             (Screen::Team, vec!["Close", "Maker's mark 12"]),
             (Screen::Notebook, vec!["Close"]),
         ] {

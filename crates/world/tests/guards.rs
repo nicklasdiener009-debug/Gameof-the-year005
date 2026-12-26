@@ -62,7 +62,7 @@ fn open(content: &Arc<ff_content::Content>, kind: &str) -> (Arc<Map>, Pos) {
 
 #[test]
 fn a_guard_fights_and_what_the_fallen_leave_is_picked_up() {
-    let content = Arc::new(real_content());
+    let content = Arc::new(plain_weapons());
     let (map, spot) = open(&content, "guard");
     let mut w = World::new(content.clone(), map.clone(), 7).unwrap();
     let server = |command| Command::Server { command };
@@ -177,7 +177,7 @@ fn a_guard_fights_and_what_the_fallen_leave_is_picked_up() {
 /// without taking life, and goes back to its spot.
 #[test]
 fn a_sparring_guard_answers_a_drawn_sword_and_hurts_nobody() {
-    let content = Arc::new(real_content());
+    let content = Arc::new(plain_weapons());
     let (map, spot) = open(&content, "sparring");
     let mut w = World::new(content.clone(), map.clone(), 7).unwrap();
     w.apply(&started(1)).unwrap();

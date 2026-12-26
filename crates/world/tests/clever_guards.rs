@@ -19,7 +19,7 @@ struct Yard {
 }
 
 fn yard(guards: &[(u8, i32, i32)], walls: &[Box3], chests: usize) -> Yard {
-    let content = Arc::new(real_content());
+    let content = Arc::new(plain_weapons());
     let map = Map::test_map(&content);
     let from = map.start(TeamId(1));
     let mut pack = Pack::read(&map.to_pack()).unwrap();

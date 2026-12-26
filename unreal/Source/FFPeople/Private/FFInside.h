@@ -43,6 +43,8 @@ struct AFFPeople::FInside
 	TMap<uint32, FPerson> People;
 	/// Which mesh each body was last painted for, and with which look.
 	TMap<const USkeletalMeshComponent*, TPair<const USkeletalMesh*, uint32>> Toned;
+	/// The same for the metal of each weapon.
+	TMap<const UStaticMeshComponent*, TPair<const UStaticMesh*, uint32>> Painted;
 	/// Everything that stands in sight, for hands that work at it. In the space of the poses, metres. Kept only if the library
 	/// says what somebody works at.
 	struct FThing { double Low[3], High[3]; };

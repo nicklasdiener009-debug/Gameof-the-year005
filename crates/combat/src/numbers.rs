@@ -1,5 +1,5 @@
 //! Every number of a fight, read from the balance data. Nothing is written in the code.
-use crate::fighter::{Fighter, WIND};
+use crate::fighter::{Fighter, Parts, WIND};
 use crate::strike::{LOOSED_LONG, LOOSED_QUICK};
 use ff_content::{Content, ItemId};
 
@@ -50,6 +50,35 @@ numbers! {
         shake_steps,
         // breath of a strike, in percent
         cost_pct,
+    }
+    /// What the head of a made weapon is of, or the limbs of a bow, in percent of the plain weapon's: harm, how long
+    /// wind-ups take, breath of a strike, breath it takes from a guard, and blows until it is worn out.
+    Head "head" {
+        damage_pct,
+        pace_pct,
+        cost_pct,
+        crush_pct,
+        wear_pct,
+    }
+    /// How it is gripped, in percent: length, or the speed of arrows; how heavy it is to turn; how fast one walks with it.
+    Grip "grip" {
+        length_pct,
+        pace_pct,
+        cost_pct,
+        inertia_pct,
+        step_pct,
+    }
+    /// What is fitted to it. The last three are for bows and staves: the time until the next, until it gives the most,
+    /// and the breath of holding it ready.
+    Fitting "fitting" {
+        beat_steps,
+        crush_pct,
+        shake_steps,
+        cover_pct,
+        cost_pct,
+        reload_pct,
+        long_pct,
+        tire_pct,
     }
     /// The bow: how long it is drawn and nocked again, how its arrows fly, and what a shot costs in breath.
     Bow "bow" {
@@ -255,7 +284,25 @@ pub const GALE: u8 = 7;
 pub const DEEP: u8 = 3;
 /// The makes of armour, as `Gear::armour` counts them.
 pub const MAKES: [&str; 4] = ["work", "padded", "riveted", "plate"];
-/// The bit of a weapon's byte that says that it is a fine one.
+/// What made weapons are put together from, as `Parts` counts them, by their names in the balance data. The first of each
+/// is what the factory uses.
+pub const HEADS: [&str; 7] = ["steel", "oak", "iron", "bronze", "crucible", "damask", "sky"];
+pub const GRIPS: [&str; 4] = ["plain", "bound", "long", "short"];
+pub const FITTINGS: [&str; 4] = ["plain", "counterweight", "heavy", "broad"];
+/// The goods for each of them.
+const OF_HEADS: [&str; 7] =
+    ["steel_bar", "oak_log", "iron_bar", "bronze_bar", "crucible_steel", "damask_steel", "sky_steel"];
+const OF_GRIPS: [&str; 4] = ["plank", "leather", "timber_beam", "rope"];
+const OF_FITTINGS: [&str; 4] = ["", "lead_bar", "iron_axle", "iron_fitting"];
+/// What a staff calls its spells with.
+const OF_STAVES: &str = "casting_salt";
+
+/// The goods for each head, grip and fitting, and last what a staff takes besides. An empty name: it takes nothing.
+pub fn part_goods() -> [&'static [&'static str]; 4] {
+    [&OF_HEADS, &OF_GRIPS, &OF_FITTINGS, &[OF_STAVES]]
+}
+
+/// The bit of a weapon's byte that says that it is a made one.
 pub const FINE: u8 = 0x80;
 
 /// The goods from which a piece of armour is put on, by head, body or limbs and by make. Work clothes are free.
@@ -268,27 +315,81 @@ pub fn armour_item(part: usize, make: u8) -> Option<&'static str> {
     ITEMS.get(part)?.get(usize::from(make).checked_sub(1)?).copied()
 }
 
-/// The goods from which a weapon is a fine one. A plain weapon is free; fists and staves are never fine.
+/// The goods that a made weapon counts as. Bare hands are nobody's work.
 pub fn fine_item(weapon: u8) -> Option<&'static str> {
-    const ITEMS: [&str; 7] = ["fine_longsword", "fine_axe", "fine_mace", "fine_dagger", "", "fine_bow", "fine_shield"];
+    const ITEMS: [&str; 10] = [
+        "fine_longsword",
+        "fine_axe",
+        "fine_mace",
+        "fine_dagger",
+        "",
+        "fine_bow",
+        "fine_shield",
+        "gale_staff",
+        "frost_staff",
+        "ember_staff",
+    ];
     ITEMS.get(usize::from(weapon)).copied().filter(|item| !item.is_empty())
 }
+/// The weapon that goods are, if they are one.
+pub fn weapon_of(content: &Content, item: ItemId) -> Option<u8> {
+    let id = &content.item(item)?.id;
+    (0..WEAPONS.len() as u8).find(|w| fine_item(*w) == Some(id))
+}
+
+/// More blows than any piece lasts: a piece keeps its number in 9 bits.
+const MOST_BLOWS: i64 = 500;
+
 /// The blows that a new piece made of these goods takes or gives.
-pub fn full_wear(content: &Content, item: ItemId) -> u16 {
-    let fine = content.item(item).is_some_and(|i| i.id.starts_with("fine_"));
-    let (number, else_) = if fine { ("gear_wear_weapon", 60) } else { ("gear_wear_armour", 30) };
-    content.balance.get(number).map_or(else_, |n| (*n).clamp(1, u16::MAX.into()) as u16)
+pub fn full_wear(content: &Content, item: ItemId, parts: Parts) -> u16 {
+    let made = weapon_of(content, item).is_some();
+    let (number, else_) = if made { ("gear_wear_weapon", 60) } else { ("gear_wear_armour", 30) };
+    let blows = content.balance.get(number).copied().unwrap_or(else_);
+    let of = |n: usize| content.balance.get(&format!("fight_head_{}_wear_pct", HEADS[n])).copied().unwrap_or(100);
+    let pct = if made { of(usize::from(parts.head).min(HEADS.len() - 1)) } else { 100 };
+    (blows * pct / 100).clamp(1, MOST_BLOWS) as u16
+}
+
+/// The goods that making this weapon by hand of these parts takes, each kind once. `None` when there is no such weapon
+/// or this content doesn't know how.
+pub fn forge_cost(content: &Content, weapon: u8, parts: Parts) -> Option<Vec<(ItemId, u32)>> {
+    fine_item(weapon).and_then(|item| content.find_item(item))?;
+    let amount = |id: &str| content.balance.get(&format!("forge_{id}")).map(|n| (*n).clamp(0, 1000) as u32);
+    let name = WEAPONS[usize::from(weapon)];
+    let mut cost: Vec<(ItemId, u32)> = vec![];
+    let mut add = |item: &str, amount: u32| {
+        let item = content.find_item(item)?;
+        match cost.iter_mut().find(|(i, _)| *i == item) {
+            _ if amount == 0 => {}
+            Some((_, n)) => *n += amount,
+            None => cost.push((item, amount)),
+        }
+        Some(())
+    };
+    add(OF_HEADS.get(usize::from(parts.head))?, amount(&format!("{name}_head"))?)?;
+    add(OF_GRIPS.get(usize::from(parts.grip))?, amount("grip")?)?;
+    match *OF_FITTINGS.get(usize::from(parts.fitting))? {
+        "" => {}
+        fitting => add(fitting, amount("fitting")?)?,
+    }
+    if weapon >= GALE {
+        add(OF_STAVES, amount("salt")?)?;
+    }
+    Some(cost)
 }
 
 /// What it takes to mend a piece with `left` blows left: a share of what the goods are made of, in proportion to what
 /// is worn off, and no less than one of each. `None` when there is nothing to mend.
-pub fn mend_cost(content: &Content, item: ItemId, left: u16) -> Option<Vec<(ItemId, u32)>> {
-    let full = u64::from(full_wear(content, item));
+pub fn mend_cost(content: &Content, item: ItemId, parts: Parts, left: u16) -> Option<Vec<(ItemId, u32)>> {
+    let full = u64::from(full_wear(content, item, parts));
     let worn = full.checked_sub(left.into()).filter(|n| *n > 0)?;
     let share = content.balance.get("gear_mend_pct").map_or(50, |n| (*n).clamp(1, 100) as u64);
-    let recipe = content.recipes.iter().find(|r| r.outputs.iter().any(|(i, _)| *i == item))?;
+    let whole = weapon_of(content, item).and_then(|w| forge_cost(content, w, parts)).or_else(|| {
+        let recipe = content.recipes.iter().find(|r| r.outputs.iter().any(|(i, _)| *i == item))?;
+        Some(recipe.inputs.clone())
+    })?;
     let part = |n: u32| (u64::from(n) * share * worn).div_ceil(100 * full).max(1) as u32;
-    Some(recipe.inputs.iter().map(|&(i, n)| (i, part(n))).collect())
+    Some(whole.into_iter().map(|(i, n)| (i, part(n))).collect())
 }
 /// The piece that covers each part of the body: head, body or limbs.
 pub const PIECE: [usize; 7] = [0, 1, 1, 2, 2, 2, 2];
@@ -303,8 +404,14 @@ pub struct Rules {
     pub grab: Grab,
     pub armour: [Make; 4],
     pub strength_pct: Strength,
-    /// What a blow of a fine weapon takes, in percent of the plain one's.
-    pub fine_pct: i64,
+    /// What made weapons are put together from.
+    pub heads: [Head; 7],
+    pub grips: [Grip; 4],
+    pub fittings: [Fitting; 4],
+    /// Every weapon of all parts it can have, worked out once: see `made_of`. Harm is not in it, for that is rounded late.
+    made: Vec<Weapon>,
+    /// Only bare hands are free: every other weapon has to be made.
+    pub weapons_are_made: bool,
     pub limits: Limits,
     pub arms: Arms,
     pub contact: Touch,
@@ -360,8 +467,11 @@ impl Rules {
             weapons: Default::default(),
             armour: Default::default(),
             strength_pct: Strength::read(content)?,
-            // content from before there were fine weapons knows no difference
-            fine_pct: number(content, "fine_damage_pct").unwrap_or(100),
+            heads: Default::default(),
+            grips: Default::default(),
+            fittings: Default::default(),
+            made: vec![],
+            weapons_are_made: number(content, "weapons_are_made").unwrap_or(0) != 0,
             limits: Limits::read(content)?,
             arms: Arms::read(content)?,
             contact: Touch::read(content)?,
@@ -384,6 +494,37 @@ impl Rules {
         for (w, name) in rules.weapons.iter_mut().zip(WEAPONS) {
             *w = Weapon::read_as(content, name)?;
         }
+        for (h, name) in rules.heads.iter_mut().zip(HEADS) {
+            *h = Head::read_as(content, &format!("head_{name}")).unwrap_or(Head {
+                // content from before weapons had parts only knows fine ones, or not even these
+                damage_pct: number(content, "fine_damage_pct").unwrap_or(100),
+                pace_pct: 100,
+                cost_pct: 100,
+                crush_pct: 100,
+                wear_pct: 100,
+            });
+        }
+        for (g, name) in rules.grips.iter_mut().zip(GRIPS) {
+            let none = Grip { length_pct: 100, pace_pct: 100, cost_pct: 100, inertia_pct: 100, step_pct: 100 };
+            *g = Grip::read_as(content, &format!("grip_{name}")).unwrap_or(none);
+        }
+        for (f, name) in rules.fittings.iter_mut().zip(FITTINGS) {
+            *f = Fitting::read_as(content, &format!("fitting_{name}")).unwrap_or(Fitting {
+                beat_steps: 0,
+                crush_pct: 100,
+                shake_steps: 0,
+                cover_pct: 100,
+                cost_pct: 100,
+                reload_pct: 100,
+                long_pct: 100,
+                tire_pct: 100,
+            });
+        }
+        for w in 0..WEAPONS.len() {
+            for n in 0..PARTS_IN_ALL {
+                rules.made.push(rules.made_of(w, n));
+            }
+        }
         for (s, name) in rules.spells.iter_mut().zip(&WEAPONS[usize::from(GALE)..]) {
             *s = Spell::read_as(content, name)?;
         }
@@ -402,6 +543,42 @@ impl Rules {
         }
         rules.sound()?;
         Ok(rules)
+    }
+}
+
+/// How many ways there are to put one weapon together, as `Rules::made` counts them.
+const PARTS_IN_ALL: usize = HEADS.len() * GRIPS.len() * FITTINGS.len();
+fn place(p: Parts) -> usize {
+    (usize::from(p.head) * GRIPS.len() + usize::from(p.grip)) * FITTINGS.len() + usize::from(p.fitting)
+}
+
+impl Rules {
+    /// The numbers of weapon `w` of the parts at place `n`.
+    fn made_of(&self, w: usize, n: usize) -> Weapon {
+        let fitting = &self.fittings[n % FITTINGS.len()];
+        let grip = &self.grips[n / FITTINGS.len() % GRIPS.len()];
+        let head = &self.heads[n / FITTINGS.len() / GRIPS.len()];
+        let mut w = self.weapons[w].clone();
+        w.length = w.length * grip.length_pct / 100;
+        w.inertia = w.inertia * grip.inertia_pct / 100;
+        w.step_pct = w.step_pct * grip.step_pct / 100;
+        w.pace_pct = w.pace_pct * head.pace_pct * grip.pace_pct / 10_000;
+        w.cost_pct = w.cost_pct * head.cost_pct * grip.cost_pct / 10_000 * fitting.cost_pct / 100;
+        w.crush_pct = w.crush_pct * head.crush_pct * fitting.crush_pct / 10_000;
+        w.cover_pct = w.cover_pct * fitting.cover_pct / 100;
+        w.beat_steps += fitting.beat_steps;
+        w.shake_steps += fitting.shake_steps;
+        w
+    }
+    /// What the parts of the weapon in this hand change. `None` for a plain one.
+    fn parts(&self, f: &Fighter) -> Option<(&Head, &Grip, &Fitting)> {
+        let p = f.gear.fine.then_some(f.gear.parts)?;
+        let head = self.heads.get(usize::from(p.head))?;
+        Some((head, self.grips.get(usize::from(p.grip))?, self.fittings.get(usize::from(p.fitting))?))
+    }
+    /// The harm of a blow with it, in percent of the plain weapon's.
+    pub(crate) fn harm_pct(&self, f: &Fighter) -> i64 {
+        self.parts(f).map_or(100, |(head, ..)| head.damage_pct)
     }
 }
 
@@ -499,6 +676,24 @@ impl Rules {
     }
     /// How a weapon is made ready that is held and let go, a bow or a staff.
     pub(crate) fn readies(&self, f: &Fighter) -> Option<Ready> {
+        let plain = self.plain_ready(f)?;
+        let Some((head, grip, fitting)) = self.parts(f) else { return Some(plain) };
+        let pace = |n: i64| n * head.pace_pct * grip.pace_pct / 10_000;
+        Some(Ready {
+            make: pace(plain.make),
+            quick: pace(plain.quick),
+            long: plain.long * fitting.long_pct / 100,
+            reload: plain.reload * fitting.reload_pct / 100,
+            quick_reload: plain.quick_reload * fitting.reload_pct / 100,
+            cost: plain.cost * head.cost_pct * grip.cost_pct / 10_000 * fitting.cost_pct / 100,
+            tire: plain.tire * fitting.tire_pct / 100,
+        })
+    }
+    /// The breath of the next strike, shot or spell, in thousandths of a point.
+    pub fn next_cost(&self, f: &Fighter) -> i64 {
+        self.readies(f).map_or_else(|| self.strike_cost(f), |ready| ready.cost * 1000)
+    }
+    fn plain_ready(&self, f: &Fighter) -> Option<Ready> {
         if let Some(s) = self.spell(f) {
             let c = &self.casting;
             return Some(Ready {
@@ -537,7 +732,8 @@ impl Rules {
             LOOSED_LONG => self.bow.steady_pct,
             _ => 100,
         };
-        self.bow.speed_mm_s * pct / 100
+        let long = self.parts(f).map_or(100, |(_, grip, _)| grip.length_pct);
+        self.bow.speed_mm_s * pct / 100 * long / 100
     }
     /// A grab: no guard stops it.
     pub(crate) fn grabs(&self, f: &Fighter, stab: bool) -> bool {
@@ -558,7 +754,9 @@ impl Rules {
         Some(s)
     }
     pub fn weapon(&self, f: &Fighter) -> &Weapon {
-        &self.weapons[usize::from(f.gear.weapon).min(self.weapons.len() - 1)]
+        let w = usize::from(f.gear.weapon).min(self.weapons.len() - 1);
+        let made = if f.gear.fine { self.made.get(w * PARTS_IN_ALL + place(f.gear.parts)) } else { None };
+        made.unwrap_or(&self.weapons[w])
     }
     fn make(&self, f: &Fighter, piece: usize) -> &Make {
         &self.armour[usize::from(f.gear.armour[piece]).min(self.armour.len() - 1)]

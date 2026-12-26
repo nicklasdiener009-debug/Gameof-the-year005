@@ -2253,7 +2253,7 @@ fn whoever_is_put_somewhere_can_be_saved() {
 
 fn gear(weapon: &str, make: &str) -> Gear {
     let number = |all: &[&str], name| all.iter().position(|n| *n == name).unwrap() as u8;
-    Gear { weapon: number(&WEAPONS, weapon), armour: [number(&MAKES, make); 3], fine: false }
+    Gear { weapon: number(&WEAPONS, weapon), armour: [number(&MAKES, make); 3], ..Gear::default() }
 }
 
 /// Two computer fighters of equal skill, for at most a minute. Each comes as near as the own weapon needs, strikes from
@@ -2336,6 +2336,26 @@ fn duel_table() {
         let row: Vec<_> = MAKES.iter().map(|m| share(&r, gear(a, m), gear("weapon", m), 100)).collect();
         println!("{a:>7} {row:?}");
     }
+}
+
+/// `cargo test --release -p ff-combat parts_table -- --ignored --nocapture`: the same for what a sword is made of, against
+/// a steel one without anything.
+#[test]
+#[ignore = "a measurement, printed"]
+fn parts_table() {
+    use crate::{Parts, FITTINGS, GRIPS, HEADS};
+    let r = rules();
+    let made = |parts| Gear { fine: true, parts, ..gear("weapon", "work") };
+    let against = |name: &str, parts| {
+        println!("{name:>14} {}", share(&r, made(parts), made(Parts::default()), 150));
+    };
+    std::thread::scope(|s| {
+        s.spawn(|| (0..).zip(HEADS).for_each(|(head, name)| against(name, Parts { head, ..Parts::default() })));
+        s.spawn(|| (0..).zip(GRIPS).for_each(|(grip, name)| against(name, Parts { grip, ..Parts::default() })));
+        s.spawn(|| {
+            (0..).zip(FITTINGS).for_each(|(fitting, name)| against(name, Parts { fitting, ..Parts::default() }))
+        });
+    });
 }
 
 #[test]
@@ -2501,4 +2521,27 @@ fn old_content_fights_as_before() {
     assert_eq!(held_for(&r, "bow", 30).0, FREE);
     assert_eq!(held_for(&r, "bow", 560).1, LOOSED);
     assert!(r.weapons.iter().all(|w| (w.crush_pct, w.cost_pct, w.back_pct, w.shake_steps) == (100, 100, 100, 0)));
+}
+
+/// Every part of a made weapon changes how it fights, none only for the better, and all of it fits in its four bytes.
+#[test]
+fn parts_make_every_weapon_its_own() {
+    use crate::{Parts, FITTINGS, GRIPS, HEADS};
+    let r = rules();
+    let mut ways = std::collections::BTreeSet::new();
+    let all = (0..HEADS.len() as u8)
+        .flat_map(|h| (0..GRIPS.len() as u8).flat_map(move |g| (0..FITTINGS.len() as u8).map(move |f| (h, g, f))));
+    for (head, grip, fitting) in all {
+        let parts = Parts { head, grip, fitting };
+        assert_eq!(Parts::from_packed(parts.packed()), Some(parts));
+        let gear = Gear { weapon: 1, armour: [3, 2, 1], fine: true, parts };
+        assert_eq!(Gear::from_bytes(gear.bytes()), Some(gear));
+        let f = Fighter { gear, ..Fighter::default() };
+        let w = r.weapon(&f);
+        ways.insert(format!("{w:?} {}", r.harm_pct(&f)));
+    }
+    assert_eq!(ways.len(), HEADS.len() * GRIPS.len() * FITTINGS.len());
+    assert_eq!(Parts::from_packed(7), None);
+    // a plain weapon has no parts
+    assert_eq!(Gear::from_bytes([1, 0x10, 0, 0]), None);
 }

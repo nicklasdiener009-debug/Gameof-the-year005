@@ -234,7 +234,8 @@ impl World {
                 | Draw {}
                 | Sheathe {}
                 | PlayerCommand::Equip { .. }
-                | PlayerCommand::Mend { .. } => {}
+                | PlayerCommand::Mend { .. }
+                | PlayerCommand::Forge { .. } => {}
                 PlayerCommand::Exit {} => return self.exit(id, who.pos),
                 PlayerCommand::Take { entity, item, amount } if !self.fights.is_armed(id) => {
                     let stack = Stack { item: *item, amount: *amount };
@@ -278,6 +279,7 @@ impl World {
             }
             PlayerCommand::Equip { gear } => self.equip(who, gear),
             PlayerCommand::Mend { item } => self.mend(who, item),
+            PlayerCommand::Forge { weapon, parts } => self.forge(who, weapon, parts),
             PlayerCommand::Sheathe {} => self.sheathe(who),
             PlayerCommand::Fight { seen, yaw, pitch, turn, reach, buttons, right, forward } => {
                 let (right, forward) = if self.is_snared(id) {

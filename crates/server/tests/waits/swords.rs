@@ -76,6 +76,7 @@ fn both(s: &mut Stage, a: &mut Sword, b: &mut Sword, one: ((i32, i32), u8), two:
 fn duel(name: &str) -> (Stage, Sword, Sword) {
     let mut content = easy_content();
     content.balance.insert("fight_wounds_at_home".into(), 1);
+    content.balance.insert("fight_weapons_are_made".into(), 0);
     let mut s = Stage::with(name, FAST, content).on_the_clock();
     let (mut a, mut b) = (Sword::join(&mut s, "Ada", 0), Sword::join(&mut s, "Eve", 2));
     a.raw.command(1, PlayerCommand::Draw {});
@@ -210,6 +211,69 @@ fn a_flood_of_swings_is_one_a_step() {
     assert!(!a.raw.over && b.told().is_none());
 }
 
+/// Two players over the line, where nobody is given a weapon: each makes one of other parts, both see what the other has,
+/// and they fight with them.
+#[test]
+fn two_fight_with_what_they_have_made() {
+    use ff_combat::{Parts, FINE, FISTS};
+    let mut content = easy_content();
+    content.balance.insert("fight_weapons_are_made".into(), 1);
+    content.balance.insert("fight_wounds_at_home".into(), 1);
+    let mut s = Stage::with("made", FAST, content).on_the_clock();
+    let (mut a, mut b) = (Sword::join(&mut s, "Ada", 0), Sword::join(&mut s, "Eve", 2));
+    let gear = |one: &Sword| {
+        one.raw.heard.iter().rev().find_map(|m| match m {
+            ServerMessage::Gear { gear } => Some(*gear),
+            _ => None,
+        })
+    };
+    // a long oak sword against a bronze axe with a counterweight
+    let made = [(0, Parts { head: 1, grip: 2, fitting: 0 }), (1, Parts { head: 3, grip: 1, fitting: 1 })];
+    for (one, (weapon, parts)) in [&mut a, &mut b].into_iter().zip(made) {
+        one.raw.command(1, PlayerCommand::Equip { gear: [0; 4] });
+        let cost = ff_combat::forge_cost(s.server().game().world.content(), weapon, parts).unwrap();
+        let after = 2 + cost.len() as u32;
+        for (n, (item, _)) in (2..).zip(cost) {
+            let content = s.server().game().world.content().clone();
+            let recipe = content.find_recipe(&format!("~{}", content.item(item).unwrap().id)).unwrap();
+            one.raw.command(n, PlayerCommand::CraftByHand { recipe, times: 1 });
+        }
+        one.raw.until(&mut s, "bare hands", |r| r.answer(1).is_some());
+        assert_eq!(one.raw.answer(1), Some(Answer::Refused { why: Refusal::NotEnoughItems {} }));
+        assert_eq!(gear(one), Some([FISTS, 0, 0, 0]));
+        for _ in 0..30 {
+            s.frame();
+        }
+        one.raw.command(after, PlayerCommand::Forge { weapon, parts: parts.packed() });
+        one.raw.until(&mut s, "a weapon", |r| r.answer(after).is_some());
+        assert_eq!(one.raw.answer(after), Some(Answer::Done {}));
+        assert_eq!(gear(one), Some([weapon | FINE, parts.head << 4, parts.grip << 4, parts.fitting << 4]));
+    }
+    a.raw.command(5, PlayerCommand::Draw {});
+    b.raw.command(6, PlayerCommand::Draw {});
+    // each strikes in turn until both have been hit
+    let mut struck = [false; 2];
+    for n in 0..60 * 60 {
+        let turn = n / 130 % 2;
+        let strikes = |who| if turn == who && n % 130 < 20 { POWER } else { 0 };
+        both(&mut s, &mut a, &mut b, (LEFT, strikes(0)), (LEFT, strikes(1)));
+        let fights = s.server().game().world.fights();
+        struck = [struck[0] || fights.hurt(a.id).is_some(), struck[1] || fights.hurt(b.id).is_some()];
+        if struck == [true; 2] {
+            break;
+        }
+    }
+    assert_eq!(struck, [true; 2]);
+    assert_eq!((Some(a.told().unwrap().3[0].gear), Some(b.told().unwrap().3[0].gear)), (gear(&b), gear(&a)));
+    // what has struck is a little more worn, and each is told of their own
+    for (one, (_, parts)) in [&a, &b].into_iter().zip(made) {
+        let [piece] = s.server().game().world.pieces(one.id) else { panic!() };
+        let item = piece.item;
+        assert!(piece.parts == parts.packed());
+        assert!(piece.left < ff_combat::full_wear(s.server().game().world.content(), item, parts));
+    }
+}
+
 #[test]
 fn what_each_chose_reaches_both_and_stays() {
     let mut s = Stage::with("gear", FAST, easy_content()).on_the_clock();
@@ -271,6 +335,7 @@ fn what_each_chose_reaches_both_and_stays() {
 fn an_arrow_is_told_to_both() {
     let mut content = easy_content();
     content.balance.insert("fight_wounds_at_home".into(), 1);
+    content.balance.insert("fight_weapons_are_made".into(), 0);
     let mut s = Stage::with("bow", FAST, content).on_the_clock();
     let (mut a, mut b) = (Sword::join(&mut s, "Ada", 0), Sword::join(&mut s, "Eve", 2));
     let arrows = s.server().game().world.content().find_recipe("~arrow").unwrap();
@@ -303,6 +368,7 @@ fn an_arrow_is_told_to_both() {
 fn a_spell_is_seen_coming_by_both() {
     let mut content = easy_content();
     content.balance.insert("fight_wounds_at_home".into(), 1);
+    content.balance.insert("fight_weapons_are_made".into(), 0);
     content.balance.insert("fight_gale_salt".into(), 0);
     let mut s = Stage::with("sorcery", FAST, content).on_the_clock();
     let (mut a, mut b) = (Sword::join(&mut s, "Ada", 0), Sword::join(&mut s, "Eve", 2));
@@ -333,6 +399,7 @@ fn a_spell_is_seen_coming_by_both() {
 fn a_grab_throws_a_guard_and_both_see_it() {
     let mut content = easy_content();
     content.balance.insert("fight_wounds_at_home".into(), 1);
+    content.balance.insert("fight_weapons_are_made".into(), 0);
     let mut s = Stage::with("grab", FAST, content).on_the_clock();
     let (mut a, mut b) = (Sword::join(&mut s, "Ada", 0), Sword::join(&mut s, "Eve", 2));
     a.raw.command(1, PlayerCommand::Equip { gear: [ff_combat::FISTS, 0, 0, 0] });

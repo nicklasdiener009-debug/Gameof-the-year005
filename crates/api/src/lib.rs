@@ -183,6 +183,7 @@ mod tests {
             (PlayerCommand::Sheathe {}, &[37]),
             (PlayerCommand::Equip { gear: [1, 2, 3, 0] }, &[44, 1, 2, 3, 0]),
             (PlayerCommand::Mend { item: ItemId(4) }, &[62, 4]),
+            (PlayerCommand::Forge { weapon: 1, parts: 9 }, &[80, 1, 9]),
             (
                 PlayerCommand::Fight {
                     seen: 300,
@@ -252,7 +253,10 @@ mod tests {
             ),
             (ServerCommand::VisitSettled { trip }, &[31, 1, 2, 3]),
             (
-                ServerCommand::CarryPieces { trip, pieces: vec![Piece { item: ItemId(4), maker: OWN_MAKER, left: 5 }] },
+                ServerCommand::CarryPieces {
+                    trip,
+                    pieces: vec![Piece { item: ItemId(4), maker: OWN_MAKER, left: 5, parts: 9 }],
+                },
                 &[32, 1, 2, 3, 1, 4, 255, 255, 3, 5],
             ),
         ]);

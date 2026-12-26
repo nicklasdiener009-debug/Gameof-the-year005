@@ -17,10 +17,12 @@ mod walls;
 pub use contact::{reached, step, Contact, Ghost, Kind, Pairs};
 pub use feet::Around;
 pub use fight::{Event, Fight, What, MOST_FIGHTERS};
-pub use fighter::{blend, side_of, Fighter, Gear, Input, Pose, BRACE, DODGE, FREE, OPEN, POWER, RECOVER, SWING, WIND};
+pub use fighter::{
+    blend, side_of, Fighter, Gear, Input, Parts, Pose, BRACE, DODGE, FREE, OPEN, POWER, RECOVER, SWING, WIND,
+};
 pub use numbers::{
-    armour_item, fine_item, full_wear, mend_cost, Rules, Spell, BOW, DEEP, FINE, FISTS, GALE, MAKES, PARTS_OF_BODY,
-    PIECE, SHIELD, WEAPONS,
+    armour_item, fine_item, forge_cost, full_wear, mend_cost, part_goods, weapon_of, Rules, Spell, BOW, DEEP, FINE,
+    FISTS, FITTINGS, GALE, GRIPS, HEADS, MAKES, PARTS_OF_BODY, PIECE, SHIELD, WEAPONS,
 };
 pub use place::Field;
 pub use strike::{arrow_damage, burst, covers, faces, guard_pose, spell_damage, wound, LOOSED, LOOSED_LONG};
