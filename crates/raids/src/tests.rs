@@ -1295,3 +1295,20 @@ fn no_hour_comes_twice() {
     assert_eq!(wrong.hour_ahead(late, HOUR, late + S), Ok(vec![]), "a clock that was days ahead");
     assert_eq!(r.hour_ahead(late, HOUR + 1, late + START), Ok(vec![]));
 }
+
+#[test]
+fn whoever_was_never_let_in_over_there_earns_nothing_for_their_team() {
+    let mut r = signed();
+    r.open(rules(), START, opening(RAID, Side::Raiding {}), &all()).unwrap();
+    (0..4).for_each(|i| r.cross(rules(), START, RAID, member(US, i), US).unwrap());
+    play(&mut r, START, END, &all());
+    assert_eq!(r.bonus_left(US), Some((7, 3)));
+    r.never_went(rules(), END + S, member(US, 0));
+    let three = r.bonus_left(US);
+    assert!(three < Some((7, 3)), "{three:?}");
+    r.never_went(rules(), END + S, member(US, 0));
+    assert_eq!(r.bonus_left(US), three, "hearing it again changes nothing");
+    (1..4).for_each(|i| r.never_went(rules(), END + 2 * S, member(US, i)));
+    assert_eq!(r.bonus_left(US), None);
+    assert!(r.late().is_empty());
+}

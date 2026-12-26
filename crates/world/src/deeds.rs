@@ -66,6 +66,14 @@ impl World {
         }
     }
 
+    /// The other world never let this traveller in. Comes just before `TripEnded`.
+    pub(crate) fn never_went(&mut self, trip: TripId) {
+        let found = self.trips().and_then(|t| t.travellers().find(|(_, a)| a.trip == trip)).map(|(id, _)| id);
+        let Some(player) = found else { return };
+        let now = self.step / ff_base::STEPS_PER_TICK;
+        self.hours.raids.never_went(&self.hours.rules, now, player);
+    }
+
     /// A guest has really attacked the base here.
     pub(crate) fn guest_attacked(&mut self, player: PlayerId) {
         if let Some(guest) = self.guests.here.get(&player) {

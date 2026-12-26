@@ -5,6 +5,7 @@ use ff_api::{Event, PlayerId, Refusal, Stack, TripId};
 use ff_base::{wire_struct, Bad, Reader, Wire};
 use ff_content::{Form, ItemId, UnlockId};
 use ff_players::Bag;
+use ff_raids::RaidId;
 use ff_trips::{Goods, Trips};
 
 #[derive(Clone)]
@@ -173,7 +174,10 @@ impl World {
         if let Some(carried) = self.carried.remove(&trip) {
             self.unpack_pieces(id, &carried.pieces, &carried.took);
         }
-        if let Some(team) = raid.and_then(|_| self.players.get(id)).map(|p| p.team) {
+        // Not in the report of a later hour: the news can come very late.
+        let this_hour = |team, raid: RaidId| self.report_hour(team) == u32::try_from(raid.0 >> 16).ok();
+        let team = self.players.get(id).map(|p| p.team);
+        if let Some(team) = team.filter(|team| raid.is_some_and(|raid| this_hour(*team, raid))) {
             self.report_gain(team, gain);
             self.add_walls(team, deeds.walls);
         }

@@ -144,6 +144,10 @@ pub(crate) fn coming_home(content: &Content, line: &Line, list: &NamedGoods) -> 
     if let LineState::Raided { deeds, .. } = line.state {
         commands.push(ServerCommand::RaidedThere { trip, deeds });
     }
+    // Nobody was ever let in over there.
+    if line.state == (LineState::Cancelled {}) {
+        commands.push(ServerCommand::NeverWent { trip });
+    }
     // also when none come back: then those it took are gone
     if !(took.is_empty() && pieces.is_empty()) {
         commands.push(ServerCommand::CarryPieces { trip, pieces });

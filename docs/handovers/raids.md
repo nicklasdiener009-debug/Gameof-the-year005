@@ -36,4 +36,4 @@
 
 The rules to keep are in `docs/decisions/raids.md`; what the world owes `ff-raids` is in the doc comments of the crate.
 
-**Stopped on 2026-12-26, on branch `claude/project-thread-5vbtto`, not merged:** traps and the clockwork guard against strays, cross-world wall breaking counting, raid-hour feedback, a bedroll model. Left to do: `ServerCommand.RaidedThere` needs a line in `crates/sound/data/events.json` (`ff-sound --test events` fails without it); no independent review of the server, ledger and save changes yet; the whole check has not run; nothing seen or heard in Unreal; the bedroll pack is not published.
+**2026-12-26:** traps and the guard against strays, wall breaking on another world counting, raid-hour feedback and a bedroll model are in one pull request. Nothing of it is seen or heard in Unreal yet.

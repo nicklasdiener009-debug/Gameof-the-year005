@@ -338,10 +338,23 @@ impl Team {
     /// The bonus of a raid that was over `Rules::leave_bonus_days - days` played days ago turns out bigger.
     pub(crate) fn reward_late(&mut self, pct: u64, days: u8) {
         let pct = pct.min(255) as u8;
+        if pct == 0 {
+            return;
+        }
         if pct > self.bonus_pct || self.bonus_days == 0 {
             (self.bonus_pct, self.bonus_days) = (pct, days);
         } else if pct == self.bonus_pct {
             self.bonus_days = self.bonus_days.max(days);
+        }
+    }
+
+    /// A bonus of `before` per cent was given that should have been `after`.
+    pub(crate) fn take_back(&mut self, before: u64, after: u64) {
+        if u64::from(self.bonus_pct) == before.min(255) {
+            self.bonus_pct = after.min(255) as u8;
+            if self.bonus_pct == 0 {
+                self.bonus_days = 0;
+            }
         }
     }
 

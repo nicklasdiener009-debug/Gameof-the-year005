@@ -146,6 +146,13 @@ impl World {
         }
     }
 
+    /// Every guard of this team stands whole at its post again.
+    pub(crate) fn watch_rests(&mut self, team: TeamId) {
+        let owned = |id: &PlayerId| is_watch(*id) && self.building.get(post_of(*id)).is_some_and(|b| b.team == team);
+        let guards: Vec<PlayerId> = self.fights.everybody().filter(owned).collect();
+        guards.into_iter().for_each(|id| self.fights.forget(id));
+    }
+
     /// Its post was taken down.
     pub(crate) fn watch_gone(&mut self, post: EntityId) {
         if let Some(id) = guard_of(post) {

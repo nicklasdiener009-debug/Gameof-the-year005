@@ -358,6 +358,7 @@ impl Server {
                     let world = &self.home.game.world;
                     let sent = world.trips().and_then(|t| t.travellers().find(|(_, a)| a.trip == trip));
                     if let Some(goods) = sent.map(|(_, a)| a.goods.clone()) {
+                        self.at_home(ServerCommand::NeverWent { trip })?;
                         self.at_home(ServerCommand::TripEnded { trip, goods })?;
                     }
                 }

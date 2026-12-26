@@ -175,6 +175,8 @@
     "OpenRound": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "Settled": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "TripEnded": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
+    "RaidedThere": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
+    "NeverWent": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "TripOpened": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "TurnAway": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "VisitRaid": {"silent": "never reaches a player as it is; what they hear of it is an Event"},

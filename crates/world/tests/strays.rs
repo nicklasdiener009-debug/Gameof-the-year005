@@ -4,7 +4,7 @@ mod common;
 
 use common::*;
 use ff_api::*;
-use ff_base::{Pos, STEPS_PER_SECOND};
+use ff_base::{Pos, STEPS_PER_SECOND, TICKS_PER_SECOND};
 use ff_combat::{maths, Field, POWER};
 
 /// Ada and Bo of one team, in a night that has always been there, with one stray at most and nothing to wait for.
@@ -250,10 +250,40 @@ fn it_is_back_at_its_post_and_whole_when_the_morning_has_come() {
     let (mut g, _) = night(&[("stray_stays_seconds", 45), ("stray_every_seconds", 60)]);
     g.conjure(&["guard_body", "gilt_brass"]);
     let at = g.pos();
-    g.place("clockwork_guard", at.x + 2000, at.z, 0);
+    let post = g.place("clockwork_guard", at.x + 2000, at.z, 0);
     let out = |g: &Game| g.w.guards().filter(|(id, ..)| id.0 >= BASE_GUARDS).count();
     until(&mut g, 300, "it never steps off", |g| out(g) == 1);
     until(&mut g, 300, "it stays out", |g| out(g) == 0 && strays(g).is_empty());
-    assert!(g.w.fights().hurt(PlayerId(BASE_GUARDS)).is_none());
+    assert!(g.w.fights().hurt(PlayerId(BASE_GUARDS + post.0)).is_none());
     same_after_loading(&mut g, 120);
+}
+
+#[test]
+fn a_guard_that_strays_have_wounded_starts_a_raid_whole() {
+    let (mut g, bo) = night(&[
+        ("stray_every_seconds", 1),
+        ("stray_life_pct", 100),
+        ("stray_blocks_of_ten", 10),
+        ("stray_strike_every_steps", 30),
+        ("raid_first_stage", 1),
+        ("raid_first_played_hours", 0),
+        ("raid_sign_up_closes_seconds", 10),
+        ("raid_opens_within_seconds", 5),
+    ]);
+    g.conjure(&["guard_body", "gilt_brass"]);
+    let at = g.pos();
+    let post = g.place("clockwork_guard", at.x + 2000, at.z, 0);
+    let guard = PlayerId(BASE_GUARDS + post.0);
+    until(&mut g, 600, "the stray never hurts it", |g| g.w.fights().hurt(guard).is_some());
+    let team = g.w.players().get(g.me).unwrap().team;
+    let server = |g: &mut Game, command| act(&mut g.w, &Command::Server { command }).unwrap();
+    server(&mut g, ServerCommand::HourAhead { hour: 500_000, in_ticks: 20 * TICKS_PER_SECOND as u32 });
+    for player in [g.me, bo] {
+        g.try_as(player, PlayerCommand::SignUp { hour: 500_000 }).unwrap();
+    }
+    g.run(20 * STEPS_PER_SECOND as u32);
+    assert!(g.w.fights().hurt(guard).is_some(), "still wounded when the hour begins");
+    let opens = ServerCommand::RaidOpens { raid: 1, hour: 500_000, team, side: RaidSide::Raided {}, raiders: 2 };
+    server(&mut g, opens);
+    assert!(g.w.fights().hurt(guard).is_none());
 }

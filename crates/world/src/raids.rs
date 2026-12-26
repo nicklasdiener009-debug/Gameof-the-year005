@@ -226,6 +226,10 @@ impl World {
         let stage = self.raid_stage(team)?;
         let (rules, raids, here) = self.hours.ask(&self.players, now);
         raids.open(rules, now, Opening { raid: RaidId(raid), team, side, hour, raiders, stage }, &here)?;
+        // What strays did to the guard in peace is not carried into the raid.
+        if side == (RaidSide::Raided {}) {
+            self.watch_rests(team);
+        }
         self.tell_team(team, Event::RaidStarted { raid, side });
         self.report_begins(team, hour, side == RaidSide::Raided {});
         // The raiders of a raid from another world are a team of their own here.

@@ -297,8 +297,9 @@ mod tests {
                 ServerCommand::RaidedThere { trip, deeds: Deeds { attacked: true, fell: false, walls: 300 } },
                 &[35, 1, 2, 3, 1, 0, 172, 2],
             ),
+            (ServerCommand::NeverWent { trip }, &[36, 1, 2, 3]),
         ]);
-        tags_with::<ServerCommand>(3, &[(10, 14), (20, 26), (30, 35)]);
+        tags_with::<ServerCommand>(3, &[(10, 14), (20, 26), (30, 36)]);
         golden(vec![
             (BuildKind::Machine { id: MachineId(3) }, &[1, 3]),
             (BuildKind::Junction { id: TransportId(200) }, &[2, 200, 1]),

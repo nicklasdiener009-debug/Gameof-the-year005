@@ -75,6 +75,23 @@ impl Raids {
         self.people.entry(player).or_default().back = Some(now);
     }
 
+    /// The raider set off and was never let in over there: they were on no raid. A bonus that was
+    /// given for them already goes down to what it is without them. Repeating it changes nothing.
+    pub fn never_went(&mut self, rules: &Rules, now: u64, player: PlayerId) {
+        let Some(away) = self.away.remove(&player) else { return };
+        if let Some(late) = self.late.get_mut(&away.raid) {
+            let before = late.bonus(rules);
+            if late.went.remove(&player) {
+                let (team, after) = (late.team, late.bonus(rules));
+                self.teams.entry(team).or_default().take_back(before, after);
+            }
+        }
+        if !self.away.values().any(|a| a.raid == away.raid) {
+            self.late.remove(&away.raid);
+        }
+        self.people.entry(player).or_default().back = Some(now);
+    }
+
     /// The other world says that this raider really attacked the base there. It comes over the
     /// line between the two servers when the trip is closed, often just after the raid here is over: then
     /// the bonus is what it would have been.

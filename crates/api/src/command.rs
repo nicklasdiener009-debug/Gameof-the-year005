@@ -356,6 +356,7 @@ wire_enum! {
         /// What a raider of this world did in the other one, as the ledger has it from there. It comes just before
         /// `TripEnded`. Heard twice, it counts once.
         35 RaidedThere { trip: TripId, deeds: Deeds },
+        36 NeverWent { trip: TripId },
     }
 }
 

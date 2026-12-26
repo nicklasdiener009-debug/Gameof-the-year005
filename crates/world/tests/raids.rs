@@ -525,10 +525,13 @@ mod here {
         assert!(g.w.sections().iter().all(|s| s.id != 55), "nothing is left to say");
     }
 
+    /// A raid as the lobby numbers it: the hour is in it.
+    const THEIRS: u64 = (HOUR as u64) << 16 | 700;
+
     /// Ada crosses to a world far away for so many seconds. The trip is open.
     fn ada_is_away(g: &mut Game, for_seconds: u32) -> TripId {
         let ada = g.me;
-        g.act(PlayerCommand::Cross { raid: 700 });
+        g.act(PlayerCommand::Cross { raid: THEIRS });
         server(&mut g.w, ServerCommand::Depart { player: ada, home: 1, host: 9 }).unwrap();
         let trip = g.w.trips().unwrap().away(ada).unwrap().trip;
         server(&mut g.w, ServerCommand::TripOpened { trip }).unwrap();
@@ -549,7 +552,7 @@ mod here {
             hour_ahead(&mut g);
             all.iter().for_each(|p| sign_up(&mut g, *p).unwrap());
             seconds(&mut g, 20);
-            server(&mut g.w, opens(700, 0, RAIDING)).unwrap();
+            server(&mut g.w, opens(THEIRS, 0, RAIDING)).unwrap();
             let over = |g: &mut Game| {
                 while g.w.raids().is_raiding(TeamId(0)) {
                     g.run(1);
@@ -586,7 +589,7 @@ mod here {
         hour_ahead(&mut g);
         all.iter().for_each(|p| sign_up(&mut g, *p).unwrap());
         seconds(&mut g, 20);
-        server(&mut g.w, opens(700, 0, RAIDING)).unwrap();
+        server(&mut g.w, opens(THEIRS, 0, RAIDING)).unwrap();
         for fell in [false, true] {
             let trip = ada_is_away(&mut g, 5);
             let deeds = Deeds { attacked: true, fell, walls: 0 };
@@ -594,9 +597,9 @@ mod here {
             server(&mut g.w, ServerCommand::TripEnded { trip, goods: [].into() }).unwrap();
             g.w.apply(&join("Ada", 0)).unwrap();
             seconds(&mut g, 31);
-            assert_eq!(g.w.raids().fell_in(ff_raids::RaidId(700), all[0]), fell);
+            assert_eq!(g.w.raids().fell_in(ff_raids::RaidId(THEIRS), all[0]), fell);
         }
-        assert_eq!(g.try_as(all[0], PlayerCommand::Cross { raid: 700 }), Err(Refusal::NotPossibleHere {}));
+        assert_eq!(g.try_as(all[0], PlayerCommand::Cross { raid: THEIRS }), Err(Refusal::NotPossibleHere {}));
     }
 
     #[test]
