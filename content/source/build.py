@@ -32,6 +32,7 @@ for r in RAW.split(";"):
     else: e["stack"] = 100
     items[i] = e
     resources.append({"id": f"{i}_{place}", "name": f"{name} {place.title()}", "item": i, "basic": st <= 2, "purity_pct": [50, 100, 200]})
+    if i == "oak_log": resources[-1]["felled"] = ["oak", "pine", "birch", "dead_tree"]  # any such tree on the map is chopped
 GROUP = {p: [r["id"] for r in resources if r["id"].endswith("_"+p)] for p in ("vein","grove","field","spring","pasture","seep")}
 
 # id: name, stage, kind, size cm, watts, solid in, liquid in, solid out, liquid out, build cost, extra
