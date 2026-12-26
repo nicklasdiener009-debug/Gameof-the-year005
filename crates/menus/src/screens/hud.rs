@@ -12,6 +12,7 @@ use crate::{Door, Play};
 use egui::{pos2, vec2, Align2, Color32, Id, Painter, Pos2, Rect, Stroke, Ui, Vec2};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+use std::f32::consts::{PI, TAU};
 
 const MOST_STEPS: usize = 8;
 const LEAF: f32 = 308.0;
@@ -19,6 +20,9 @@ const LEAF: f32 = 308.0;
 /// which it stands there again.
 const SEASON_SHOWN: f64 = 15.0;
 const SEASON_SOON: f64 = 5.0;
+/// The compass: its width in points, and how far to each side of the look it reaches, in radians.
+const COMPASS_WIDE: f32 = 420.0;
+const COMPASS_SEES: f32 = 1.4;
 const PEG: f32 = 54.0;
 /// The worst parts of the body that are named.
 const WOUNDS: usize = 3;
@@ -89,6 +93,7 @@ impl Hud {
         let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Background, Id::unique("hud")));
         let screen = ui.ctx().content_rect();
         self.fight.show(&p, kit, screen, now);
+        self.compass(&p, kit, screen);
         self.signs(&p, kit, screen, wide.unwrap_or(USUAL_WIDE) as f32);
         self.news.show(&p, &self.talk, self.looked, screen, now);
         self.leaf(&p, kit, play, screen, now);
@@ -105,6 +110,63 @@ impl Hud {
         }
         if !self.call(&p, kit, screen) {
             self.find(&p, kit, screen);
+        }
+    }
+
+    /// A narrow band at the very top: where north lies, and the marks of the team by direction.
+    fn compass(&self, p: &Painter, kit: &Kit, screen: Rect) {
+        let way = [0, 2].map(|i| num(&self.sights["way"][i]) as f32);
+        if way[0] == 0.0 && way[1] == 0.0 {
+            return;
+        }
+        let heading = way[0].atan2(way[1]);
+        let middle = pos2(screen.center().x, screen.top() + 20.0);
+        // Where a direction stands on the band, and how clearly: it fades towards the ends.
+        let on = |angle: f32| {
+            let turn = (angle - heading + PI).rem_euclid(TAU) - PI;
+            let part = turn / COMPASS_SEES;
+            (part.abs() < 1.0).then(|| (middle.x + part * COMPASS_WIDE / 2.0, 1.0 - part.abs().powi(3)))
+        };
+        p.line_segment(
+            [middle - vec2(COMPASS_WIDE / 2.0, -10.0), middle + vec2(COMPASS_WIDE / 2.0, 10.0)],
+            Stroke::new(1.0, HEAD.gamma_multiply(0.25)),
+        );
+        for step in 0..24 {
+            let Some((x, clear)) = on(step as f32 * TAU / 24.0) else { continue };
+            if step % 3 == 0 {
+                // North, north-east and so on, as the map and the notebook name them.
+                let words = kit.say(&format!("hud.compass.{}", step / 3));
+                let (size, colour) = if step % 6 == 0 { (BODY, HEAD) } else { (SMALL, SOFT) };
+                let at = pos2(x, middle.y);
+                for by in [vec2(1.0, 1.0), vec2(-1.0, 1.0)] {
+                    kit.write(
+                        p,
+                        at + by,
+                        Align2::CENTER_CENTER,
+                        &words,
+                        size,
+                        COAL.gamma_multiply(clear),
+                        Weight::Bold,
+                    );
+                }
+                kit.write(p, at, Align2::CENTER_CENTER, &words, size, colour.gamma_multiply(clear), Weight::Bold);
+            } else {
+                let line = [pos2(x, middle.y + 4.0), pos2(x, middle.y + 10.0)];
+                p.line_segment(line, Stroke::new(1.0, HEAD.gamma_multiply(0.45 * clear)));
+            }
+        }
+        let eye = [0, 2].map(|i| num(&self.sights["eye"][i]) as f32);
+        for item in list(&self.sights["items"]) {
+            let to = [0, 2].map(|i| num(&item["at"][i]) as f32);
+            let Some((x, clear)) = on((to[0] - eye[0]).atan2(to[1] - eye[1])) else { continue };
+            let colour = match text_of(&item["kind"]) {
+                "danger" => BAD,
+                "point" => CALM,
+                _ => GOLD,
+            };
+            let at = pos2(x, middle.y + 15.0);
+            let diamond = [vec2(0.0, -4.0), vec2(4.0, 0.0), vec2(0.0, 4.0), vec2(-4.0, 0.0)].map(|v| at + v);
+            p.add(egui::Shape::convex_polygon(diamond.to_vec(), colour.gamma_multiply(clear), Stroke::NONE));
         }
     }
 
@@ -282,7 +344,7 @@ impl Hud {
         let searching = there && percent < 100.0;
         let tall = if searching { 90.0 } else { 70.0 };
         let wide = 2.0 * LEAF;
-        let on = Rect::from_min_size(pos2(screen.center().x - wide / 2.0, screen.top() + 84.0), vec2(wide, tall));
+        let on = Rect::from_min_size(pos2(screen.center().x - wide / 2.0, screen.top() + 108.0), vec2(wide, tall));
         kit.look.plate(p, "leaf", on.expand(4.0));
         let at = on.min + vec2(16.0, 0.0);
         let title = w.say(&format!("hud.old.{kind}"));
@@ -312,7 +374,7 @@ impl Hud {
         let pct = |key: &str| format!("{} %", w.number(num(&s[key]), 0));
         let yields =
             w.with("hud.season.yields", &[("field", &pct("field")), ("water", &pct("water")), ("wind", &pct("wind"))]);
-        let place = Rect::from_min_size(pos2(screen.center().x - 150.0, screen.top() + 16.0), vec2(300.0, 50.0));
+        let place = Rect::from_min_size(pos2(screen.center().x - 150.0, screen.top() + 46.0), vec2(300.0, 50.0));
         kit.look.plate(p, "leaf", place.expand(4.0));
         let middle = place.center().x;
         kit.write(p, pos2(middle, place.top() + 16.0), Align2::CENTER_CENTER, &title, BODY, HEAD, Weight::Bold);
@@ -345,7 +407,7 @@ impl Hud {
             _ => Some(("hud.expedition.danger_3", BAD)),
         };
         let tall = if danger.is_some() { 72.0 } else { 50.0 };
-        let place = Rect::from_min_size(pos2(screen.center().x - 150.0, screen.top() + 80.0), vec2(300.0, tall));
+        let place = Rect::from_min_size(pos2(screen.center().x - 150.0, screen.top() + 104.0), vec2(300.0, tall));
         kit.look.plate(p, "leaf", place.expand(4.0));
         let middle = place.center().x;
         if let Some((words, colour)) = danger {

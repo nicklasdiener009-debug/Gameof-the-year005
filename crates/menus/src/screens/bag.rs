@@ -44,15 +44,40 @@ pub struct Bag {
     /// What the villages make is shown instead of the chest, with what is searched for there.
     village: Option<String>,
     villages: Value,
+    /// The order the player has put their things in, for as long as the game runs.
+    order: Vec<String>,
 }
 
 impl Bag {
-    pub fn about(chest_id: Option<u64>) -> Self {
-        Self { chest_id, ..Self::default() }
+    /// Opens on a chest or on the bag alone; the player's own order of things stays.
+    pub fn turn_to(&mut self, chest_id: Option<u64>) {
+        let order = std::mem::take(&mut self.order);
+        *self = Self { chest_id, order, ..Self::default() };
+    }
+
+    /// Puts the stacks as the player wants them. What is new stands at the end.
+    fn arrange(&mut self) {
+        let order = &self.order;
+        if let Some(stacks) = self.bag["stacks"].as_array_mut() {
+            stacks.sort_by_key(|s| order.iter().position(|i| s["item"] == i.as_str()).unwrap_or(usize::MAX));
+        }
+    }
+
+    /// Moves a thing onto the place of another, or to the end.
+    fn move_item(&mut self, item: &str, to: Option<&str>) {
+        let stacks = list(&self.bag["stacks"]);
+        let mut order: Vec<String> = items(stacks).into_iter().map(str::to_owned).collect();
+        let Some(from) = order.iter().position(|i| i == item) else { return };
+        let at = to.and_then(|to| order.iter().position(|i| i == to)).unwrap_or(order.len() - 1);
+        let moved = order.remove(from);
+        order.insert(at.min(order.len()), moved);
+        self.order = order;
+        self.arrange();
     }
 
     pub fn refresh(&mut self, door: &dyn Door) {
         self.bag = door.ask(&json!({"ask": "bag"}));
+        self.arrange();
         if let Some(entity) = self.chest_id {
             self.chest = door.ask(&json!({"ask": "chest", "entity": entity}));
             self.parcel |= yes(&self.chest["parcel"]);
@@ -107,20 +132,34 @@ impl Bag {
         let mut left = cut_left(&mut room, BAG_COLUMNS as f32 * STEP + 6.0);
         room.min.x += 10.0;
 
-        let stacks = list(&self.bag["stacks"]);
-        if total(stacks, &self.item) == 0.0 {
+        let stacks = list(&self.bag["stacks"]).to_vec();
+        if total(&stacks, &self.item) == 0.0 {
             self.item = text_of(&stacks.first().unwrap_or(&Value::Null)["item"]).to_owned();
         }
         let rows = slots_of(&self.bag).div_ceil(BAG_COLUMNS).min(5);
         let grid = cut_top(&mut left, HEAD_ROOM + rows as f32 * STEP + 4.0);
-        let touched = slots(ui, kit, grid, "bag.carry", &self.bag, BAG_COLUMNS, Some(&self.item));
+        let touched = slots(ui, kit, grid, "bag.carry", &self.bag, BAG_COLUMNS, Some(&self.item), true);
+        let sort = Rect::from_min_size(pos2(grid.right() - 228.0, grid.top() - 3.0), vec2(70.0, 26.0));
+        if kit.button_at(ui, sort, &kit.say("bag.sort"), Kind::Plain, true).clicked() {
+            let mut all: Vec<String> = items(list(&self.bag["stacks"])).into_iter().map(str::to_owned).collect();
+            all.sort_by_key(|i| kit.words.name("item", i));
+            self.order = all;
+            self.arrange();
+        }
         let near = touched.near.map(|i| text_of(&stacks[i]["item"]).to_owned());
+        let moved = touched.moved.map(|(from, to)| {
+            let item = |n: usize| stacks.get(n).map(|s| text_of(&s["item"]).to_owned());
+            (item(from), item(to))
+        });
         if let Some((i, _)) = touched.pressed {
             self.item = text_of(&stacks[i]["item"]).to_owned();
         }
         let shown = near.unwrap_or_else(|| self.item.clone());
         self.about_item(ui, kit, left, &shown);
 
+        if let Some((Some(item), to)) = moved {
+            self.move_item(&item, to.as_deref());
+        }
         if let Some(recipe) = self.crafts(ui, kit, &mut room) {
             next = recipe;
         }
@@ -300,7 +339,7 @@ impl Bag {
         for (way, title, place, answer, columns) in
             [("take", "bag.inside", inside_, &self.chest, columns), ("put", "bag.bag", room, &self.bag, both - columns)]
         {
-            let touched = slots(ui, kit, place, title, answer, columns, None);
+            let touched = slots(ui, kit, place, title, answer, columns, None, false);
             // Nothing can be put into a parcel.
             if let Some((i, half)) = touched.pressed.filter(|_| !(self.parcel && way == "put")) {
                 let stack = &answer["stacks"][i];
@@ -389,6 +428,8 @@ impl Bag {
 struct Touched {
     near: Option<usize>,
     pressed: Option<(usize, bool)>,
+    /// A stack was dragged from one place to another.
+    moved: Option<(usize, usize)>,
 }
 
 /// Heading, how many slots are used, and the slots: first what is there, then the empty places.
@@ -400,6 +441,7 @@ fn slots(
     answer: &Value,
     columns: usize,
     chosen: Option<&str>,
+    movable: bool,
 ) -> Touched {
     let stacks = list(&answer["stacks"]);
     let count = slots_of(answer);
@@ -423,7 +465,21 @@ fn slots(
                 continue;
             };
             let item = text_of(&stack["item"]);
-            let r = ui.interact(on, ui.scope_id().with(i), Sense::click());
+            let sense = if movable { Sense::click_and_drag() } else { Sense::click() };
+            let r = ui.interact(on, ui.scope_id().with(i), sense);
+            if let Some(at) = r.interact_pointer_pos().filter(|_| movable && r.drag_stopped()) {
+                let within = at - all.min;
+                let (column, row) = ((within.x / STEP).floor(), (within.y / STEP).floor());
+                if column >= 0.0 && row >= 0.0 && (column as usize) < columns {
+                    touched.moved = Some((i, row as usize * columns + column as usize));
+                }
+            }
+            // What is being dragged hangs on the pointer.
+            if let Some(at) = r.interact_pointer_pos().filter(|_| movable && r.dragged()) {
+                let layer = egui::LayerId::new(egui::Order::Tooltip, Id::unique("dragged"));
+                let held = Rect::from_center_size(at, Vec2::splat(SIDE - 8.0));
+                kit.draw_icon(&ui.ctx().layer_painter(layer), &format!("item.{item}"), held, Color32::WHITE);
+            }
             let p = ui.painter();
             let hot = chosen == Some(item);
             kit.look.plate(p, if hot { "slot_hot" } else { "slot" }, if hot { on.expand(4.0) } else { on });
