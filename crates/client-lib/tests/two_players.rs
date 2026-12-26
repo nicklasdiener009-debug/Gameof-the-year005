@@ -684,6 +684,9 @@ fn things_made_by_hand_in_the_bag() {
     let (planks, pegs) = (g.stage.players[0].has("plank"), g.stage.players[0].has("peg"));
     let name = g.desks[0].known.name("recipe", "peg");
     g.click(0, &name);
+    for _ in 0..4 {
+        g.click(0, "+");
+    }
     g.click(0, "Make 5");
     g.stage.until(60, "pegs", |s| s.players[0].has("peg") >= pegs + 40);
     g.run(60);
@@ -1529,6 +1532,7 @@ fn what_one_says_and_points_at_reaches_the_team_and_no_strangers() {
 fn a_wounded_player_treats_themselves_on_the_health_screen() {
     let mut content = easy_content();
     content.balance.insert("fight_wounds_at_home".into(), 1);
+    content.balance.insert("fight_weapons_are_made".into(), 0);
     let mut g = Game::on(Stage::with("menus-health", FAST, content));
     let eve = g.stage.join("Eve", 2);
     // Ada stands aside, so that Eve comes past her.

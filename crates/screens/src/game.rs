@@ -130,6 +130,21 @@ pub struct Armed {
     pub cost: Vec<Stack>,
 }
 
+/// A weapon that the player owns, counted as `ff-combat` does.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct OwnWeapon {
+    pub weapon: u8,
+    /// Its places in the lists of heads, grips and fittings, in 7 bits.
+    pub parts: u8,
+    /// The blows it has left, and those of a new one.
+    pub left: u16,
+    pub full: u16,
+    /// The number, from 1, of the team whose mark it carries, when it is not the own.
+    pub mark: u16,
+    pub held: bool,
+}
+
 /// A treatment that is going on.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
@@ -438,6 +453,10 @@ pub struct Game {
     pub gear: [u8; 4],
     /// What there is of every good that gear is put on from.
     pub armory: Vec<Armed>,
+    pub weapons: Vec<OwnWeapon>,
+    /// The goods that weapons are put together from, with what is in the bag: for each head, grip and fitting in their
+    /// order, and last what a staff takes besides. None: this one takes nothing.
+    pub weapon_goods: Vec<Vec<Option<Stack>>>,
     pub deeds: Deeds,
     pub raid: Raid,
     /// The villages would make goods for this small team, and it has asked for none yet.

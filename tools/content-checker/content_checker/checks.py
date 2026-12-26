@@ -106,7 +106,7 @@ def check_items(c):
                 out.append(Finding("error", "ONLY_OPTIONAL", i, "can only be made with something found by exploring"))
             else:
                 out.append(Finding("error", "NOT_MAKEABLE", i, why_not(c, i, unlocked, made)))
-        elif automatic.solve({i: 1}, strict=False) is None:
+        elif f"{i} off the land" not in c.processes and automatic.solve({i: 1}, strict=False) is None:
             out.append(Finding("error", "NOT_AUTOMATIC", i, "can't be made, or not without loss, unless people work by hand"))
 
     # Walk back from the goals: which items end up in something the player needs?

@@ -28,6 +28,7 @@ fn way(from: Pos, to: Pos) -> (u16, f64) {
 fn wounds() -> ff_content::Content {
     let mut content = easy_content();
     content.balance.insert("fight_wounds_at_home".into(), 1);
+    content.balance.insert("fight_weapons_are_made".into(), 0);
     content
 }
 

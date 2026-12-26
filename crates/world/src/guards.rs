@@ -246,7 +246,7 @@ impl World {
         let Some((_, spot)) = self.guard_places().find(|(other, _)| *other == id) else { return };
         let before = |(other, s): &(PlayerId, &Spot)| *other < id && s.place == spot.place;
         let gear = Kind::of(spot.tier, self.guard_places().filter(before).count()).gear();
-        if gear != Gear::default() {
+        if gear != self.fights.nothing_on(id) {
             self.fights.gear.insert(id, gear);
         }
     }
