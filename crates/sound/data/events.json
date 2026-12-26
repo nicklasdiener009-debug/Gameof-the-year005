@@ -197,6 +197,7 @@
     "TooManySites": "menu_no"
   },
   "ServerMessage": {
+    "Voice": {"silent": "It is heard itself."},
     "Gear": {"silent": "only says what was chosen"},
     "Pieces": {"silent": "what a player owns; shown on the gear screen"},
     "Welcome": {"silent": "the own arrival is Event.Joined"},
