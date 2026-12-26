@@ -25,3 +25,5 @@ None of these is a decision of the person.
 2026-12-26: The owner of a world hears that it can't be saved, and again every five minutes of play while it lasts. The log goes on, so nothing is lost yet, but only until it can't grow either. A disk that is full when a world is opened is called that, and "Rescue the world" is not offered: nothing is damaged.
 
 2026-12-26: The blueprints are kept twice, as the list of worlds is (`crates/client-lib/src/twice.rs`). Before, a damaged file was left alone, and the player could neither use nor save blueprints any more.
+
+2026-12-26: A player can rename and delete a world of their own (My worlds, "Manage"). A deleted one stays in its folder and in the list for 7 days and can be brought back; it goes for good earlier only when asked twice more. The folder is removed only after the book says so, because a world in the book without its folder would begin anew. One that can't be removed is tried again at the next start.

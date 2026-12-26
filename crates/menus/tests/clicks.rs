@@ -626,8 +626,9 @@ fn a_world_goes_back_to_a_chosen_moment() {
     let mut p = at_the_start(true);
     p.click("My worlds");
     p.click("World of friends");
-    assert!(p.menus.place_of("Older saves").is_none(), "only our own");
+    assert!(p.menus.place_of("Manage").is_none(), "only our own");
     p.click("Copper Valley");
+    p.click("Manage");
     p.click("Older saves");
     p.rest();
     assert!(p.menus.place_of("Go back to then").is_none(), "nothing is chosen yet");
@@ -639,10 +640,49 @@ fn a_world_goes_back_to_a_chosen_moment() {
     p.click("Stop");
     p.door.0.start.older.clear();
     p.click("My worlds");
+    p.click("Manage");
     p.click("Older saves");
     p.rest();
     p.click("Leave it");
+    p.click("Back");
     assert!(p.menus.place_of("Play").is_some());
+}
+
+#[test]
+fn our_own_world_is_renamed_deleted_and_brought_back() {
+    let mut p = at_the_start(true);
+    p.click("My worlds");
+    p.click("Copper Valley");
+    p.click("Manage");
+    assert!(p.menus.place_of("Rename").is_none(), "it has that name");
+    let field = p.menus.place_of("Such as Copper Valley").unwrap().center();
+    p.mouse(field, true);
+    p.mouse(field, false);
+    p.frame(vec![Event::Text(" Two".into())]);
+    p.click("Rename");
+    assert_eq!(p.door.0.start.book.worlds[0].name, "Copper Valley Two");
+    p.click("Delete");
+    assert_eq!(p.door.0.start.book.worlds[0].deleted, None, "asks first");
+    p.click("Really delete");
+    p.rest();
+    assert!(p.door.0.start.book.worlds[0].deleted.is_some());
+    // It can't be played by mistake, and comes back whole.
+    p.click("Copper Valley Two");
+    assert!(p.menus.place_of("Manage").is_none());
+    p.click("Bring back");
+    p.rest();
+    assert_eq!(p.door.0.start.book.worlds[0].deleted, None);
+    p.click("Manage");
+    p.click("Delete");
+    p.click("Really delete");
+    p.rest();
+    p.click("Copper Valley Two");
+    p.click("Delete for good");
+    assert_ne!(p.door.0.start.book.worlds[0].deleted, Some(0), "asks first");
+    p.click("Never bring back");
+    p.rest();
+    assert_eq!(p.door.0.start.book.worlds[0].deleted, Some(0));
+    assert!(p.menus.place_of("Copper Valley Two").is_none());
 }
 
 #[test]
@@ -774,6 +814,7 @@ fn the_start_fits_at_every_size_of_text() {
         p.rest();
         for (page, words) in [
             ("My worlds", vec!["Play on", "Play", "Leave"]),
+            ("Manage", vec!["Back", "Older saves", "Delete"]),
             ("Older saves", vec!["Leave it", "5 min of play ago"]),
             ("Start a world", vec!["Begin"]),
             ("Join friends", vec!["Paste"]),
