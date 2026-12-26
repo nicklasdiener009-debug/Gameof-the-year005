@@ -5,6 +5,7 @@ use super::{gate, glance};
 use crate::fine::{self, BRASS, NAME};
 use crate::kit::*;
 use crate::look::*;
+use crate::measured as m;
 use crate::record::Record;
 use crate::{Door, Next};
 use egui::{pos2, vec2, Align2, Color32, Rect, Response, Sense, Ui, Vec2};
@@ -116,30 +117,35 @@ impl Machine {
         if let Some(share) = record.uptime([self.entity]) {
             title = kit.words.with("machine.uptime", &[("machine", &title), ("n", &share.to_string())]);
         }
-        let w = kit.window(ui, &title, size);
-        let mut next = if w.closed { Next::Close } else { Next::Stay };
-        let mut room = w.room;
+        // A station one can work at has two sides: one's own hands, and the machine that goes by itself.
+        let hand = list(&a["by_hand"]);
+        let names = [kit.say("machine.by_hand"), kit.say("machine.by_itself")];
+        let by_hand = self.hand.unwrap_or(text_of(&a["work"]).is_empty());
+        if !hand.is_empty() && by_hand {
+            let done = self.crafting.show(ui, kit, &title, Some((0, names)), hand);
+            if let Some(n) = done.side {
+                self.hand = Some(n == 0);
+            }
+            return done.next.unwrap_or(if done.close { Next::Close } else { Next::Stay });
+        }
+        // A station keeps the look of its bench on both sides.
+        let (mut room, closed) = if hand.is_empty() {
+            let w = kit.window(ui, &title, size);
+            (w.room, w.closed)
+        } else {
+            let (room, closed, side) = m::page(ui, kit, &title, 1, &names);
+            if let Some(n) = side {
+                self.hand = Some(n == 0);
+            }
+            kit.look.lined.set(true);
+            (room, closed)
+        };
+        let mut next = if closed { Next::Close } else { Next::Stay };
         let mut say = |n: Next| {
             if n != Next::Stay {
                 next = n;
             }
         };
-        // A station one can work at has two sides: one's own hands, and the machine that goes by itself.
-        let hand = list(&a["by_hand"]);
-        if !hand.is_empty() {
-            let tabs = cut_top(&mut room, 44.0);
-            let names = [kit.say("machine.by_hand"), kit.say("machine.by_itself")];
-            let by_hand = self.hand.unwrap_or(text_of(&a["work"]).is_empty());
-            if let Some(n) = kit.tabs(ui, tabs, &names, Some(usize::from(!by_hand))) {
-                self.hand = Some(n == 0);
-            }
-            if self.hand.unwrap_or(by_hand) {
-                if let Some(n) = self.crafting.show(ui, kit, hand, room) {
-                    say(n);
-                }
-                return next;
-            }
-        }
         say(self.state(ui, kit, &a, cut_top(&mut room, 74.0)));
         if let Some(slot) = self.picking.clone() {
             say(self.picker(ui, kit, &a, &slot, room));

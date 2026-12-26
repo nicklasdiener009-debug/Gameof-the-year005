@@ -340,3 +340,74 @@ pub fn lit(kit: &Kit, p: &Painter, key: &str, on: Rect, more: u8) {
     kit.draw_icon(p, key, on, Color32::WHITE);
     kit.draw_icon(p, key, on, Color32::from_rgba_premultiplied(more, more, more, 0));
 }
+
+/// A piece of the old look by its name, as this one draws it: no box, only the line that
+/// belongs to it. So a page keeps all it has while it changes over.
+pub fn piece(p: &Painter, name: &str, on: Rect) {
+    let under = |strength: f32| {
+        let y = on.bottom() - 2.0;
+        line(p, pos2(on.left() + 3.0, y), pos2(on.right() - 3.0, y), 1.0, faded(BONE, strength), false);
+    };
+    let outline = |strength: f32| {
+        p.rect_stroke(on.shrink(3.0), 0.0, Stroke::new(1.0, faded(BONE, strength)), StrokeKind::Inside);
+    };
+    match name {
+        "card" => under(0.22),
+        "card_over" => under(0.8),
+        "card_off" => under(0.1),
+        "card_hot" | "slot_hot" => {
+            let y = on.bottom() - 4.0;
+            line(p, pos2(on.left() + 3.0, y), pos2(on.right() - 3.0, y), STROKE, CHALK, false);
+        }
+        "button" => outline(0.4),
+        "button_over" => outline(0.95),
+        "button_off" => outline(0.15),
+        "button_down" => {
+            p.rect_filled(on.shrink(3.0), 0.0, shade(0.5));
+            outline(0.95);
+        }
+        "button_gold" | "button_gold_over" => {
+            let colour = if name == "button_gold" { BONE } else { rgb(0xFFF8E8) };
+            p.rect_filled(on.shrink(3.0), 0.0, colour);
+        }
+        "slot" | "slot_empty" | "slot_bad" | "track" => {
+            let strength = if name == "slot_empty" { 0.25 } else { 0.55 };
+            let y = on.bottom() - 1.0;
+            let colour = faded(if name == "slot_bad" { rgb(0xF08A70) } else { BONE }, strength);
+            line(p, pos2(on.left(), y), pos2(on.right(), y), 1.0, colour, false);
+            for x in [on.left() + 0.5, on.right() - 0.5] {
+                line(p, pos2(x, y - 5.0), pos2(x, y + 1.0), 1.0, colour, false);
+            }
+        }
+        "sunk" => {}
+        _ => {
+            p.rect_filled(on.shrink(3.0), 0.0, shade(0.75));
+        }
+    }
+}
+
+/// A page with its place named at the left, two words to choose between under it, and the way
+/// out at the foot, on the bench in shadow. Returns the room for what it holds, whether the
+/// player leaves, and which of the other words was pressed.
+pub fn page(ui: &Ui, kit: &Kit, title: &str, open: usize, sides: &[String; 2]) -> (Rect, bool, Option<usize>) {
+    let screen = ui.ctx().content_rect();
+    let p = ui.painter();
+    bench(kit, p, screen);
+    p.rect_filled(screen, 0.0, shade(0.72));
+    let left = screen.left() + MARGIN;
+    let at = pos2(left, screen.top() + 44.0);
+    fitted(p, at, screen.width() - 2.0 * MARGIN, title, PLACE, BONE, Weight::Fell);
+    let mut x = left;
+    let mut pressed = None;
+    for (n, name) in sides.iter().enumerate() {
+        let r = word_button(ui, kit, pos2(x, screen.top() + 94.0), name, ITEM, n == open, true);
+        if r.clicked() && n != open {
+            pressed = Some(n);
+        }
+        x = r.rect.right() + 24.0;
+    }
+    let close = leave(ui, kit, pos2(left, screen.bottom() - 46.0), &kit.say("kit.close")).clicked();
+    let room =
+        Rect::from_min_max(pos2(left, screen.top() + 134.0), pos2(screen.right() - MARGIN, screen.bottom() - 58.0));
+    (room, close, pressed)
+}

@@ -7,7 +7,7 @@
 //! `fight=1` is a moment of a fight: winding up from the right,
 //! struck from the left, out of breath. `fight=2`: the guard holds a strike, another one comes from behind.
 //! `fight=3`: in the mark of a spell, with time to answer a parry, while bare hands grab.
-//! `life=0.82`: hurt, with no fight on.
+//! `clean=1`: without the frame counter. `life=0.82`: hurt, with no fight on.
 //! `down=1`: struck down, with two bedrolls to wake beside (screen `none`).
 //! `raid=0` to `raid=4` are moments of a raid, `raid=over` the one after it (with `game=crates/screens/sample/raid.json`).
 
@@ -318,7 +318,8 @@ fn main() {
         menus.settings.insert(what.into(), to.into());
     }
     for what in ["ease", "vsync", "counter"] {
-        menus.settings.insert(what.into(), true.into());
+        // With `clean=1` the picture is without the frame counter.
+        menus.settings.insert(what.into(), (what != "counter" || option("clean=").is_none()).into());
     }
     menus.settings.insert("text".into(), option("text=").map_or(100.0, |n| n.parse().expect("a percentage")).into());
     let keys = ff_menus::Keys { labels: menus.play.keys.clone(), names: menus.play.keys.clone(), taken: vec![] };

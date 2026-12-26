@@ -7,7 +7,7 @@ use egui::{
     pos2, vec2, Color32, ColorImage, Context, FontFamily, FontId, Painter, Rect, TextureHandle, TextureOptions, Vec2,
 };
 use serde_json::Value;
-use std::cell::OnceCell;
+use std::cell::{Cell, OnceCell};
 use std::collections::BTreeMap;
 
 pub const fn rgb(hex: u32) -> Color32 {
@@ -81,6 +81,9 @@ pub struct Look {
     pub chalk: TextureHandle,
     pub soft: TextureHandle,
     bench: OnceCell<TextureHandle>,
+    /// The page that is being drawn is in the look of `measured.rs`: the pieces of the old look
+    /// come out as lines. Cleared after every page.
+    pub lined: Cell<bool>,
 }
 
 /// Pictures of models on one sheet, read when the first of them is seen.
@@ -106,6 +109,7 @@ impl Look {
             chalk: ctx.load_texture("chalk", read_png(include_bytes!("../art/chalk.png")), TextureOptions::LINEAR),
             soft: ctx.load_texture("soft shade", soft(), TextureOptions::LINEAR),
             bench: OnceCell::new(),
+            lined: Cell::new(false),
         }
     }
 
@@ -122,7 +126,11 @@ impl Look {
 
     /// A piece of the look, a little smaller than `on`.
     pub fn plate(&self, p: &Painter, name: &str, on: Rect) {
-        crate::fine::plate(p, name, on);
+        if self.lined.get() {
+            crate::measured::piece(p, name, on);
+        } else {
+            crate::fine::plate(p, name, on);
+        }
     }
 
     pub fn icon(&self, p: &Painter, key: &str, on: Rect, tint: Color32) {

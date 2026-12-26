@@ -797,6 +797,7 @@ impl Menus {
                 Next::Stay
             }
         };
+        self.kit.look.lined.set(false);
         if let (Some(page), Some(top), Next::Stay) = (page, self.kit.top.get(), &next) {
             next = rail::show(ui, &self.kit, page, top).map_or(Next::Stay, Next::Open);
         }
