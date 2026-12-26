@@ -287,7 +287,7 @@ fn turn(ui: &mut Ui, kit: &Kit, knob: &Knob, now: &mut Value) -> bool {
     let old = num(now);
     let (on, r) = ui.allocate_exact_size(vec2(ui.available_width() - 14.0, 29.0), Sense::click_and_drag());
     // The name at the left, the amount rule beside it, the number at the right.
-    let track = Rect::from_min_max(pos2(on.left() + on.width() * 0.5, on.top()), pos2(on.right() - 70.0, on.bottom()));
+    let track = Rect::from_min_max(pos2(on.left() + on.width() * 0.56, on.top()), pos2(on.right() - 70.0, on.bottom()));
     let rail = track.shrink2(vec2(2.0, 0.0));
     let mut new = old;
     if let Some(at) = r.interact_pointer_pos().filter(|_| r.is_pointer_button_down_on()) {

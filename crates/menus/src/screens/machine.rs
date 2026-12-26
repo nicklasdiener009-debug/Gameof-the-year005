@@ -289,7 +289,12 @@ impl Machine {
 
     fn recipes(&mut self, ui: &mut Ui, kit: &Kit, a: &Value, mut place: Rect) -> Next {
         let head = cut_top(&mut place, 30.0);
-        inside(ui, head, "recipes head", |ui| kit.heading(ui, &kit.say("machine.recipes")));
+        // The name makes room for the words beside it.
+        let p = ui.painter();
+        let words = kit.say("machine.recipes");
+        m::fitted(p, head.min, head.width() - 100.0, &words, m::ITEM, m::BONE, Weight::Fell);
+        let under = head.left_bottom() - vec2(0.0, 2.0);
+        m::rule(p, under, head.width() - 8.0, 1, -4.0, 0.45, false);
         let mut next = Next::Stay;
         // A loom holds several, in turn: choosing one of them again takes it out.
         let turns = a["turns"].as_u64().unwrap_or(0);
