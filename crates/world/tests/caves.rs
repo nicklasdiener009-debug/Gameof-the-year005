@@ -8,9 +8,9 @@
 mod common;
 
 use common::*;
+use ff_api::Box3;
 use ff_api::*;
 use ff_base::{Pos, STEPS_PER_SECOND};
-use ff_api::Box3;
 use ff_terrain::{Map, Pack};
 use ff_world::World;
 use std::collections::{BTreeMap, VecDeque};
