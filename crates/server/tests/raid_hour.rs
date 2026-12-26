@@ -128,6 +128,11 @@ fn a_raid_inside_the_world() {
     [ada, eve].into_iter().for_each(|p| s.act(p, PlayerCommand::SignUp { hour: HOUR }));
 
     until(&mut s, "raid", |s| s.server().game().world.raids().is_raided(TeamId(0)));
+    let sight = |s: &Stage, who: usize| s.players[who].client.raid_sight().cloned();
+    until(&mut s, "sight of it", |s| sight(s, ada).is_some() && sight(s, eve).is_some());
+    let seen = sight(&s, eve).unwrap();
+    assert_eq!(seen.foes, ["Ada"]);
+    assert!(seen.attack.is_some_and(|a| a.land.is_some() && !a.inside));
     s.players[eve].client.send(walk(-127, 0));
     until(&mut s, "way there", |s| s.players[eve].client.me().pos.x < at.x + 2000);
     s.players[eve].client.send(walk(0, 0));
@@ -167,6 +172,11 @@ fn a_raid_inside_the_world() {
     let way = [(pos.x - me.x).into(), -1000.0, (pos.z - me.z).into()];
     assert_eq!(s.players[eve].client.look(eye, way).use_would, Use::Loot);
     s.act(eve, PlayerCommand::RobStore { store: chest });
+    s.run(30);
+    assert!(sight(&s, eve).unwrap().attack.is_some_and(|a| a.inside && a.sack > 0 && a.sack <= a.most));
+    // Ada's client shows where her walls were struck, Eve's has no alarms of others.
+    assert!([wall, door].iter().all(|w| s.players[ada].client.alarms().iter().any(|a| a.thing == *w)));
+    assert!(s.players[eve].client.alarms().is_empty());
     s.players[eve].client.send(walk(127, 0));
     until(&mut s, "the sack at home", |s| s.players[eve].has("plank") == 20);
     s.players[eve].client.send(walk(0, 0));
@@ -176,6 +186,7 @@ fn a_raid_inside_the_world() {
     s.run(30);
     assert_eq!(inside(&s, Some(ada)), whole);
     assert!(s.players[eve].client.me().pos.x > 0, "who stays too long is sent home");
+    assert_eq!((sight(&s, ada), sight(&s, eve)), (None, None), "it is over");
     // Both read how it went.
     let report = |who: usize| s.players[who].client.raid_report().unwrap().clone();
     let planks = [RaidLoot { item, amount: 20, part: false, from: None }];
@@ -243,6 +254,16 @@ fn a_hook_and_a_clockwork_guard() {
     s.players[eve].client.send(walk(-127, 0));
     until_by(&HOOK_NOW, &mut s, "way down", |s| s.players[eve].client.me().pos.x < at.x + 6000);
     s.players[eve].client.send(walk(0, 0));
+    // Eve is told what helps against its post, which she has not brought. Ada's own is no riddle to her.
+    let me = s.players[eve].client.me().pos;
+    let eye = [me.x.into(), (me.y + 1600).into(), me.z.into()];
+    let way = [f64::from(pos.x) - eye[0], f64::from(pos.y + 600) - eye[1], f64::from(pos.z) - eye[2]];
+    let key = s.content.find_item("winding_key").unwrap();
+    for (who, told) in [(eve, Some((post, key, false))), (ada, None)] {
+        let client = &mut s.players[who].client;
+        client.handle(eye, way, Some(ff_client_core::Fingers::default()), 0.02);
+        assert_eq!((client.looks_at(), client.defence_ahead()), (Some(post), told));
+    }
     let guard = PlayerId(BASE_GUARDS + post.0);
     until_by(&HOOK_NOW, &mut s, "a guard that both see", |s| {
         [ada, eve].iter().all(|who| s.players[*who].client.others().iter().any(|o| o.player == guard))

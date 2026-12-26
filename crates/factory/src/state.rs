@@ -2,6 +2,7 @@
 //! counted from now, so equal sites have equal bytes however they came to be.
 
 use crate::belt::LAST_TICK;
+use crate::fields::{Bed, Line, MOST_BESIDE};
 use crate::node::{
     boosts, fastest, fits, Aid, Feed, Grade, Job, Kind, Node, Part, Slots, What, Works, MOST_RANK, MOST_SHARE,
     MOST_SPEED, NONE,
@@ -16,7 +17,7 @@ use ff_base::{Bad, Reader, Wire};
 use ff_content::{
     Content, Guild, ItemId, MachineId, MachineKind, RecipeId, TransportId, TransportKind, BOOST_SLOTS, PART_SLOTS,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Maps have a `get` of their own.
 fn read<T: Wire>(r: &mut Reader) -> Result<T, Bad> {
@@ -71,6 +72,29 @@ fn rising(last: &mut Option<EntityId>, entity: EntityId) -> Result<(), Bad> {
     check(*last < Some(entity))?;
     *last = Some(entity);
     Ok(())
+}
+
+/// A bed or pen, what stands beside it, and its ground if anything ever happened there.
+type Bedded = (EntityId, Vec<EntityId>, Option<BedBytes>);
+
+struct BedBytes(Bed);
+
+impl Wire for BedBytes {
+    fn put(&self, out: &mut Vec<u8>) {
+        let bed = &self.0;
+        (bed.soil[0], bed.soil[1], bed.soil[2]).put(out);
+        (bed.owed[0], bed.owed[1], bed.owed[2]).put(out);
+        (bed.bees, bed.grown.clone()).put(out);
+        bed.lines.iter().map(|(crop, l)| (*crop, (l.bounty, l.hardy))).collect::<BTreeMap<_, _>>().put(out);
+    }
+    fn get(r: &mut Reader) -> Result<Self, Bad> {
+        let (a, b, c) = Wire::get(r)?;
+        let (x, y, z) = Wire::get(r)?;
+        let (bees, grown) = Wire::get(r)?;
+        let lines = read::<BTreeMap<ItemId, (u8, u8)>>(r)?;
+        let lines = lines.into_iter().map(|(crop, (bounty, hardy))| (crop, Line { bounty, hardy })).collect();
+        Ok(Self(Bed { soil: [a, b, c], owed: [x, y, z], bees, grown, lines }))
+    }
 }
 
 impl Site {
@@ -231,8 +255,20 @@ impl Site {
                 any.then_some((*entity, (trays, heat, total), feeds))
             })
             .collect();
+        let beds: Vec<Bedded> = self
+            .built
+            .iter()
+            .filter_map(|(entity, b)| {
+                let Built::Node(n) = b else { return None };
+                let node = &self.nodes[*n];
+                let bed = node.bed.as_deref().filter(|b| **b != Bed::default());
+                let bed = bed.map(|b| BedBytes(b.clone()));
+                (bed.is_some() || !node.beside.is_empty()).then(|| (*entity, node.beside.clone(), bed))
+            })
+            .collect();
         // Each of these lists stands after the ones before it, if need be empty ones.
-        let after_tanks = !cared.is_empty();
+        let after_cares = !beds.is_empty();
+        let after_tanks = !cared.is_empty() || after_cares;
         let after_aids = !tanks.is_empty() || after_tanks;
         let after_crafts = !aided.is_empty() || after_aids;
         let after_heights = !crafted.is_empty() || after_crafts;
@@ -286,6 +322,9 @@ impl Site {
         }
         if after_tanks {
             cared.put(out);
+        }
+        if after_cares {
+            beds.put(out);
         }
     }
 
@@ -487,6 +526,9 @@ impl Site {
         if r.left() > 0 {
             site.read_cares(content, r)?;
         }
+        if r.left() > 0 {
+            site.read_beds(content, r)?;
+        }
         // Only now is it known which of the slotted machines still give a free run.
         for n in slotted_nodes {
             if let What::Works(w) = &mut site.nodes[n].what {
@@ -669,7 +711,7 @@ impl Site {
     fn read_cares(&mut self, content: &Content, r: &mut Reader) -> Result<(), Bad> {
         type Cared = (EntityId, (u8, u32, u64), Vec<(ItemId, u32, u32)>);
         let list = Vec::<Cared>::get(r)?;
-        check(!list.is_empty())?;
+        check(!list.is_empty() || r.left() > 0)?;
         let (mut last, now) = (None, self.floor.clock.now);
         for (entity, (trays, heat, total), feeds) in list {
             rising(&mut last, entity)?;
@@ -698,6 +740,42 @@ impl Site {
             }
             // What has no use here any more only waits to be taken out.
             node.fit(content, now);
+        }
+        Ok(())
+    }
+
+    /// The ground of beds, and what stands beside them.
+    fn read_beds(&mut self, content: &Content, r: &mut Reader) -> Result<(), Bad> {
+        let list = Vec::<Bedded>::get(r)?;
+        check(!list.is_empty())?;
+        let mut last = None;
+        let mut pairs = vec![];
+        for (entity, beside, bed) in list {
+            rising(&mut last, entity)?;
+            let n = self.node(entity).map_err(|_| Bad::Value)?;
+            check((bed.is_some() || !beside.is_empty()) && beside.len() <= MOST_BESIDE)?;
+            check(beside.is_sorted_by(|a, b| a < b))?;
+            pairs.extend(beside.into_iter().map(|other| (entity, other)));
+            if let Some(BedBytes(bed)) = bed {
+                check(bed.is_possible() && bed != Bed::default())?;
+                let known = |i: &ItemId| content.item(*i).is_some();
+                check(bed.grown.iter().chain(bed.lines.keys()).all(known))?;
+                let node = &mut self.nodes[n];
+                // The content may have made something else of it.
+                if node.bed.is_some() {
+                    node.bed = Some(Box::new(bed));
+                    node.fit(content, self.floor.clock.now);
+                    self.repace(n);
+                }
+            }
+        }
+        // Each pair is written at both ends.
+        let all: BTreeSet<(EntityId, EntityId)> = pairs.iter().copied().collect();
+        check(pairs.iter().all(|(a, b)| a != b && all.contains(&(*b, *a))))?;
+        for (a, b) in pairs.into_iter().filter(|(a, b)| a < b) {
+            if self.may_stand_beside(content, a, &[b]).is_ok() {
+                self.stand_beside(a, &[b]);
+            }
         }
         Ok(())
     }

@@ -34,6 +34,13 @@ impl Raid {
         let top = cut_top(&mut room, 84.0);
         self.clock(ui, kit, phase, top);
         if phase.is_empty() {
+            // What an hour is, before the first one is set.
+            inside(ui, room, "how", |ui| {
+                kit.heading(ui, &kit.say("raid.how"));
+                for key in ["raid.how_1", "raid.how_4", "raid.how_5", "raid.when"] {
+                    kit.text(ui, kit.say(key), BODY, TEXT, Weight::Regular);
+                }
+            });
             return next;
         }
 
@@ -102,6 +109,10 @@ impl Raid {
         let closes = num(&r["closes_s"]) > 0.0;
         let (big, small) = match phase {
             "running" => (time("raid.ends", "ends_s"), kit.say("raid.running")),
+            _ if !text_of(&r["paused"]).is_empty() => {
+                let name = kit.say(&format!("call.{}", text_of(&r["paused"])));
+                (time("raid.starts", "starts_s"), kit.words.with("raid.paused", &[("name", &name)]))
+            }
             "signed" => (time("raid.starts", "starts_s"), kit.say("raid.signed")),
             "open" if closes => (time("raid.starts", "starts_s"), time("raid.closes", "closes_s")),
             "open" => (time("raid.starts", "starts_s"), kit.say("raid.closed")),
