@@ -12,7 +12,11 @@
     "Cracked": "rocks_far",
     "Rings": "tool_hammer",
     "Heart": "unlock",
-    "Silent": "menu_no"
+    "Silent": "menu_no",
+    "Full": "bell_cracked",
+    "Flooded": "rocks_far",
+    "Adrift": "splash",
+    "Landed": "menu_done"
   },
   "Event": {
     "Joined": "player_joins",
@@ -98,6 +102,7 @@
     "Put": {"silent": "heard as SiteChange.Put"},
     "Mine": ["tool_pick", "tool_axe", "tool_shovel", "tool_sickle", "tool_shears", "water_scoop"],
     "Quench": "splash",
+    "Release": "splash",
     "Raise": {"silent": "heard as the sign: RaiseSign.*"},
     "Chop": {"silent": "heard as PlayerCommand.Mine, from whoever gathers"},
     "CraftByHand": "tool_hammer",

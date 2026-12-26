@@ -235,6 +235,7 @@ impl Offline {
             | PlayerCommand::BeatTool { .. }
             | PlayerCommand::Repair { .. }
             | PlayerCommand::Quench { .. }
+            | PlayerCommand::Release { .. }
             | PlayerCommand::Raise { .. }
             | PlayerCommand::UseHomingStone {}
             // Nor is there anybody to fight.

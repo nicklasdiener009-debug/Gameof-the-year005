@@ -831,6 +831,8 @@ void AFFHands::Help(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfHands&
 			: Hands.use_would == FF_USE_CLIMB ? TEXT("climb over with your hook  ·  look level to strike")
 			: Hands.use_would == FF_USE_FIT ? TEXT("fit the parts  ·  hold to go on")
 			: Hands.use_would == FF_USE_HAMMER ? TEXT("hammer it together")
+			: Hands.use_would == FF_USE_FLOOD ? TEXT("open the gate  ·  the fuller, the more it washes out")
+			: Hands.use_would == FF_USE_DRIVE ? TEXT("let your logs go down the river to your Log Boom")
 			: Hands.use_would == FF_USE_QUENCH ? TEXT("throw cold water  ·  best while the rock glows")
 			: Hands.use_would == FF_USE_ROB ? TEXT("rob the cart")
 			: Hands.use_would == FF_USE_REPAIR ? TEXT("mend")

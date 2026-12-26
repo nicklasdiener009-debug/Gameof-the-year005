@@ -77,6 +77,12 @@ pub fn news(client: &Client, event: &Event) -> Option<Value> {
             VeinSign::Rings { metres } => json!({"what": "vein_rings", "n": metres}),
             VeinSign::Heart { item: id, amount } => json!({"what": "vein_heart", "item": item(id), "n": amount}),
             VeinSign::Silent {} => json!({"what": "vein_silent"}),
+            VeinSign::Full {} => json!({"what": "flood_full"}),
+            VeinSign::Flooded { item: id, amount } => json!({"what": "flood_done", "item": item(id), "n": amount}),
+            VeinSign::Adrift { item: id, amount, seconds } => {
+                json!({"what": "logs_adrift", "item": item(id), "n": amount, "seconds": seconds})
+            }
+            VeinSign::Landed { item: id, amount } => json!({"what": "logs_landed", "item": item(id), "n": amount}),
         },
         Event::Danger { hunted: true, .. } => json!({"what": "hunted"}),
         Event::Danger { level, .. } => json!({"what": if *level > 1 { "danger_high" } else { "danger" }}),

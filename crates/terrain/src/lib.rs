@@ -27,19 +27,30 @@ pub struct OrePlace {
     pub site: SiteId,
 }
 
+/// Rivers are looked at on points this far apart.
+pub const RIVER_GRID_MM: i32 = 4000;
+
+/// The point of the river grid at a place.
+pub fn river_point(at: Pos) -> (i32, i32) {
+    (at.x.div_euclid(RIVER_GRID_MM), at.z.div_euclid(RIVER_GRID_MM))
+}
+
+/// The points of the river grid that something in this place reaches.
+pub fn river_points(at: Pos) -> impl Iterator<Item = (i32, i32)> {
+    let (x, z) = river_point(at);
+    (x - 3..=x + 3).flat_map(move |x| (z - 3..=z + 3).map(move |z| (x, z)))
+}
+
 /// So near to the middle of a vein it can be worked with fire, or sounded.
 pub const VEIN_MM: u64 = 24_000;
-
-fn cracks(content: &Content, vein: &OrePlace) -> bool {
-    let crack = |r: &ff_content::Resource| content.balance.contains_key(&format!("crack_{}", r.id));
-    content.resource(vein.resource).is_some_and(crack)
-}
 
 /// What is built to work a vein by hand.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum VeinWork {
     Fire,
     Stake,
+    /// A Flood Gate: it fills by itself, and washes a soft vein out when it is opened.
+    Flood,
 }
 
 impl VeinWork {
@@ -48,8 +59,14 @@ impl VeinWork {
         match content.structure(id)?.id.as_str() {
             "fire_stack" => Some(Self::Fire),
             "sounding_stake" => Some(Self::Stake),
+            "flood_gate" => Some(Self::Flood),
             _ => None,
         }
+    }
+
+    /// The balance number that says what a vein gives: only veins that have one can be worked in this way.
+    pub fn number(self, resource: &str) -> String {
+        format!("{}_{resource}", if self == Self::Flood { "wash" } else { "crack" })
     }
 }
 
@@ -144,12 +161,27 @@ impl Map {
         self.deposits.get(usize::from(id.0))
     }
 
-    /// The vein that a Fire Stack or Sounding Stake at this place works on: the nearest one near enough that can be
-    /// cracked.
-    pub fn vein_to_work(&self, content: &Content, at: Pos) -> Option<DepositId> {
+    /// The vein that such a thing at this place works on: the nearest one near enough that can be worked like that.
+    pub fn vein_to_work(&self, content: &Content, work: VeinWork, at: Pos) -> Option<DepositId> {
+        let fits = |d: &OrePlace| {
+            let resource = content.resource(d.resource);
+            resource.is_some_and(|r| content.balance.contains_key(&work.number(&r.id)))
+        };
         let flat = |d: &OrePlace| Pos { y: at.y, ..d.pos }.distance(at);
-        let near = self.deposits().filter(|(_, d)| flat(d) <= VEIN_MM && cracks(content, d));
+        let near = self.deposits().filter(|(_, d)| flat(d) <= VEIN_MM && fits(d));
         near.min_by_key(|(id, d)| (flat(d), *id)).map(|(id, _)| id)
+    }
+
+    /// A Log Slide and a Log Boom need water beside them; anything else may stand here.
+    pub fn has_its_river(&self, content: &Content, kind: &BuildKind, at: Pos) -> bool {
+        let BuildKind::Structure { id } = *kind else { return true };
+        let works = content.structure(id).is_some_and(|s| ["log_slide", "log_boom"].contains(&s.id.as_str()));
+        !works || river_points(at).any(|p| self.river_level(p).is_some())
+    }
+
+    /// How high the water stands at a point of the river grid.
+    pub fn river_level(&self, (x, z): (i32, i32)) -> Option<i32> {
+        self.pack.land.water(x.checked_mul(RIVER_GRID_MM)?, z.checked_mul(RIVER_GRID_MM)?)
     }
 
     pub fn deposits(&self) -> impl Iterator<Item = (DepositId, &OrePlace)> {

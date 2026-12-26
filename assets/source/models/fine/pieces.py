@@ -263,6 +263,71 @@ def sounding_stake():
     lathe("brass", [(.055, 0), (.045, .012), (.034, .06), (.012, .08), (0, .082)], (.13, 0, 1.29), sides=16)
 
 
+def flood_gate():
+    """A little dam: planks between posts, a sluice gate in the middle that a windlass lifts, water held behind it."""
+    import math
+    from kit import box, lathe, rod
+    for x in (-2.05, -.72, .72, 2.05):
+        tall = 2.18 if abs(x) < 1 else 1.55
+        box("oak_dark", (.20, .24, tall), (x, 0, tall / 2), edge=.02)
+        rod("oak", (x, .74, .06), (x, .10, tall * .62), .055, 8)                 # a strut downstream
+    for side in (-1, 1):
+        for k in range(5):
+            box("oak", (1.20, .07, .245), (side * 1.385, -.09, .14 + k * .255), edge=.008)
+    for k in range(4):                                                            # the gate, a hand open
+        box("oak_dark", (1.22, .06, .245), (0, -.02, .30 + k * .255), edge=.008)
+    for x in (-.42, .42):
+        box("iron_forged", (.07, .02, 1.02), (x, .02, .68), edge=.004)
+        rod("rope", (x, .01, 1.18), (x, .01, 2.02), .016, 8)
+    rod("oak", (-.95, .01, 2.03), (.95, .01, 2.03), .075, 14)                     # the windlass
+    for k in range(4):
+        a = k * math.pi / 2 + .4
+        rod("oak", (.98, .01, 2.03), (.98, .01 + .30 * math.cos(a), 2.03 + .30 * math.sin(a) * .45), .022, 8)
+    lathe("iron_forged", [(.085, -.03), (.10, -.03), (.10, .03), (.085, .03)], (-.60, .01, 2.03), sides=14)
+    box("oak", (3.9, .16, .10), (0, .10, .05), edge=.01)                          # the sill, and an apron for the flood
+    for k in range(6):
+        box("oak", (.21, .62, .05), (-.56 + k * .225, .46, .035), edge=.006)
+
+
+def log_slide():
+    """Two greased timbers on trestles that run down a bank, with round sleepers and a log on its way."""
+    from kit import box, rod
+    high, low = 1.18, .22
+    at = lambda y: high + (low - high) * (y + 2.9) / 5.8                          # down towards the water
+    for x in (-.52, .52):
+        rod("oak", (x, -2.9, at(-2.9)), (x, 2.9, at(2.9)), .125, 14)
+    for k in range(7):
+        y = -2.6 + k * .86
+        rod("oak_dark", (-.92, y, at(y) - .16), (.92, y, at(y) - .16), .075, 10)
+    for y in (-2.6, -.88, .84):                                                   # trestles
+        for x in (-1, 1):
+            rod("oak_dark", (x * 1.0, y, 0), (x * .66, y, at(y) - .14), .07, 10)
+            box("iron_forged", (.05, .20, .10), (x * .70, y, at(y) - .16), edge=.004)
+    for x in (-.95, .95):                                                         # rails that keep a log in
+        rod("oak", (x, -2.8, at(-2.8) + .20), (x, 2.7, at(2.7) + .20), .05, 10)
+        for y in (-2.6, -.02, 2.56):                                              # and the pegs that carry them
+            rod("oak_dark", (x * .93, y, at(y) - .16), (x, y, at(y) + .20), .035, 8)
+    rod("oak_dark", (-.02, -2.3, at(-2.3) + .27), (.02, -.5, at(-.5) + .27), .19, 16)
+
+
+def log_boom():
+    """Three long logs end to end, chained, between two posts that hold them against the stream."""
+    from kit import box, lathe, rod
+    for x in (-3.86, 3.86):
+        rod("oak_dark", (x, 0, 0), (x, 0, .79), .12, 14)
+        lathe("iron_forged", [(.125, 0), (.14, 0), (.14, .06), (.125, .06)], (x, 0, .52), sides=16)
+    for k, x in enumerate((-2.42, 0, 2.42)):
+        rod("oak", (x - 1.10, .04 * (k - 1), .34), (x + 1.10, -.04 * (k - 1), .34), .20, 18)
+        for end in (-1, 1):
+            rod("iron_forged", (x + end * .88 - .025, 0, .34), (x + end * .88 + .025, 0, .34), .213, 18)
+    for x in (-3.62, -1.21, 1.21, 3.62):                                          # the chains
+        for k in (-1, 0, 1):
+            size = (.10, .03, .055) if k % 2 else (.10, .055, .03)
+            box("iron_forged", size, (x + k * .075, 0, .36), edge=.012)
+    for y in (-.42, .42):                                                         # two caught logs
+        rod("oak_dark", (-1.7 + y, y, .15), (1.3 + y, y * 1.05, .15), .14, 14)
+
+
 def raising_crane():
     """A mast on crossed sills with a treadwheel at its foot, a jib with a stay, and a rope with a hook."""
     import math
@@ -296,6 +361,7 @@ def raising_crane():
 
 PIECES = {
     "raising_crane": raising_crane,
+    "flood_gate": flood_gate, "log_slide": log_slide, "log_boom": log_boom,
     **{name: _clock(name.removeprefix("great_clock_")) for name in CLOCK},
     "rail_track": rail_track, "stock_pen": lambda: importlib.import_module("stock_pen.body").make(),
     "fire_stack": fire_stack, "sounding_stake": sounding_stake,

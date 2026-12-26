@@ -63,7 +63,7 @@ fn mood(what: &str) -> Mood {
         | "alarm_by" | "spiked" | "snared" | "cart_robbed" | "trip_lost" | "hunted" | "danger_high" => Mood::Bad,
         "unlocked" | "stage" | "finished" | "raid_on" | "raiding" | "part_back" | "wall_stands" | "trip_home"
         | "find_foretold" | "find_fell" | "find_ours" | "call_foretold" | "call_began" | "call_ours" | "vein_glows"
-        | "vein_cracked" | "vein_heart" => Mood::Good,
+        | "vein_cracked" | "vein_heart" | "flood_full" | "flood_done" | "logs_landed" => Mood::Good,
         _ => Mood::Plain,
     }
 }

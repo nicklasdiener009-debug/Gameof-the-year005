@@ -40,6 +40,7 @@ mod raiders;
 mod raids;
 mod raising;
 mod reports;
+mod river;
 mod round;
 mod sites;
 mod sparring;
@@ -122,6 +123,8 @@ pub struct World {
     emptied: caches::Emptied,
     /// Fires and stakes at veins, and the hearts that were found.
     veins: veins::Veins,
+    /// Logs on their way down a river.
+    drifts: Vec<river::Drift>,
     /// None for a content that the market's tuning doesn't fit.
     market: Option<ff_economy::Market>,
     crests: BTreeMap<TeamId, u8>,
@@ -212,6 +215,7 @@ impl World {
             marks: BTreeMap::new(),
             emptied: BTreeMap::new(),
             veins: Default::default(),
+            drifts: vec![],
             balance: BTreeMap::new(),
             left: BTreeMap::new(),
             events: vec![],
@@ -277,6 +281,7 @@ impl World {
         self.find_places();
         self.open_caches();
         self.work_veins();
+        self.drift();
         let stays = self.number("away_body_seconds", 300) * STEPS_PER_SECOND;
         let long_gone = self.left.iter().filter(|(_, left)| self.step >= **left + stays).map(|(player, _)| *player);
         let going: Vec<PlayerId> = long_gone.filter(|player| !self.body_has_to_stay(*player)).collect();

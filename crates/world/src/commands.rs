@@ -310,6 +310,10 @@ impl World {
             }
             PlayerCommand::Mine { deposit } => return self.mine(who, deposit),
             PlayerCommand::Quench { fire } => return self.quench(who, fire),
+            PlayerCommand::Release { entity } => self.flood(who, entity).or_else(|why| match why {
+                Refusal::NoSuchThing {} => self.drive_logs(who, entity),
+                why => Err(why),
+            }),
             PlayerCommand::Raise { outline } => self.raise_outline(who, outline),
             PlayerCommand::Chop { at } => return self.chop(who, at),
             PlayerCommand::ChooseTrades { first, second } => self.choose_trades(who, [first, second]),
@@ -454,6 +458,9 @@ impl World {
             return Err(Refusal::NotPossibleHere {});
         }
         self.may_work_vein(who.team, kind, pos)?;
+        if !self.map.has_its_river(&content, kind, pos) {
+            return Err(Refusal::NotPossibleHere {});
+        }
         // Nobody walls in what everybody may come for.
         if self.find_in_the_way(pos) {
             return Err(Refusal::Blocked {});

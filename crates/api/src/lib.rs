@@ -227,7 +227,7 @@ mod tests {
             (PlayerCommand::ChooseGuild { guild: Guild::Alchemists {} }, &[46, 5]),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 58), (60, 62), (76, 77), (80, 80), (83, 83), (85, 85), (88, 88)]);
+        tags_with::<PlayerCommand>(18, &[(19, 58), (60, 62), (76, 77), (80, 80), (83, 83), (85, 85), (88, 89)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -392,7 +392,7 @@ mod tests {
             (Event::CallOver { kind: 1 }, &[83, 1]),
         ]);
         tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 87), (104, 104), (108, 108)]);
-        tags::<VeinSign>(7);
+        tags::<VeinSign>(11);
         tags::<RaiseSign>(4);
         golden(vec![
             (Audience::Player { player: by }, &[1, 4]),

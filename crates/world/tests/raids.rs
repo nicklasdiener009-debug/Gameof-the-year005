@@ -1013,7 +1013,7 @@ mod here {
         g.conjure(&["oak_log", "plank"]);
         let map = g.w.map();
         let mine = |p: &Pos| map.site_at(p.x, p.z) == map.site_at(home(&g, 0).x, home(&g, 0).z);
-        let works = |p: &Pos| map.vein_to_work(g.w.content(), *p).is_some();
+        let works = |p: &Pos| map.vein_to_work(g.w.content(), ff_terrain::VeinWork::Fire, *p).is_some();
         let vein = map.deposits().map(|(_, d)| d.pos).find(|p| mine(p) && works(p)).unwrap();
         g.walk(vein.x, vein.z - 6000);
         hour_ahead(&mut g);

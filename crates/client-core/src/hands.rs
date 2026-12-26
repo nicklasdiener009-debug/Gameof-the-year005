@@ -103,6 +103,10 @@ pub enum Use {
     Fit,
     /// Everything is in it: a blow of the hammer.
     Hammer,
+    /// Open a Flood Gate.
+    Flood,
+    /// Let the logs in the bag go down a Log Slide.
+    Drive,
 }
 
 /// What a click would do.
@@ -335,6 +339,7 @@ impl Client {
                     | PlayerCommand::Chop { .. }
                     | PlayerCommand::Repair { .. }
                     | PlayerCommand::Quench { .. }
+                    | PlayerCommand::Release { .. }
                     | PlayerCommand::PlacePart { .. }
             )
         };
@@ -762,6 +767,19 @@ fn used(
         if built.is_some_and(|b| matches!(&b.shape, Shape::Block { kind, .. } if fire(kind))) {
             let quench = PlayerCommand::Quench { fire: entity };
             return (if reach { Use::Quench } else { Use::Nothing }, Some(quench));
+        }
+        let structure = built.and_then(|b| match &b.shape {
+            Shape::Block { kind: BuildKind::Structure { id }, .. } => view.content.structure(*id),
+            _ => None,
+        });
+        let opened = match structure.map(|s| s.id.as_str()) {
+            Some("flood_gate") => Some(Use::Flood),
+            Some("log_slide") => Some(Use::Drive),
+            _ => None,
+        };
+        if let Some(opened) = opened {
+            let release = PlayerCommand::Release { entity };
+            return (if reach { opened } else { Use::Nothing }, Some(release));
         }
         if view.progress.raid.raided && built.is_some_and(|b| mends(view, &b.shape, entity)) {
             let repair = PlayerCommand::Repair { structure: entity };

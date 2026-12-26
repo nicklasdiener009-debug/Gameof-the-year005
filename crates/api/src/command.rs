@@ -70,6 +70,8 @@ wire_enum! {
         83 Chop { at: Pos },
         /// Cold water on the hot rock behind an own Fire Stack.
         85 Quench { fire: EntityId },
+        /// Opens an own Flood Gate, or lets the logs in the bag go down an own Log Slide.
+        89 Release { entity: EntityId },
         /// The next step at an own outline: goods go in, or a blow of the hammer falls.
         88 Raise { outline: EntityId },
         10 CraftByHand { recipe: RecipeId, times: u16 },

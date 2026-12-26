@@ -721,8 +721,11 @@ impl View {
                     return Err(Refusal::TooFar {});
                 }
                 self.may_have(kind)?;
-                if ff_terrain::VeinWork::of(content, kind).is_some() {
-                    land.vein_to_work(content, *pos).ok_or(Refusal::NotPossibleHere {})?;
+                if let Some(work) = ff_terrain::VeinWork::of(content, kind) {
+                    land.vein_to_work(content, work, *pos).ok_or(Refusal::NotPossibleHere {})?;
+                }
+                if !land.has_its_river(content, kind, *pos) {
+                    return Err(Refusal::NotPossibleHere {});
                 }
                 let bodies = self.bodies();
                 let site = land.site_at(pos.x, pos.z);
@@ -1436,6 +1439,7 @@ impl View {
             | PlayerCommand::DropPart {}
             | PlayerCommand::Repair { .. }
             | PlayerCommand::Quench { .. }
+            | PlayerCommand::Release { .. }
             // Answered above.
             | PlayerCommand::Raise { .. }
             | PlayerCommand::PickUpPart {}

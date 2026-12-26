@@ -8,6 +8,7 @@ use common::*;
 use ff_api::{Event, PlayerCommand, VeinSign};
 use ff_base::Pos;
 use ff_client_core::Note;
+use ff_terrain::{Map, Pack};
 
 fn heard(s: &Stage, who: usize) -> Vec<VeinSign> {
     let vein = |n: &Note| match n {
@@ -62,4 +63,50 @@ fn one_builds_the_fire_and_the_other_throws_the_water() {
     s.act(ada, PlayerCommand::Take { entity: id, item: iron, amount });
     s.until(10, "it in the bag", |s| s.players[ada].has("iron_ore") == amount);
     assert!(s.attempt(bob, PlayerCommand::Quench { fire }).is_err());
+}
+
+/// One opens the gate at the clay that the other built, and lets logs go to the boom that the other waits at.
+#[test]
+fn water_works_for_two() {
+    let mut content = easy_content();
+    content.balance.insert("flood_fills_seconds".into(), 12);
+    let start = Map::test_map(&content).start(ff_api::TeamId(0));
+    let mut pack = Pack::read(&Map::test_map(&content).to_pack()).unwrap();
+    let river = |x: i32, z: i32| (z - start.z + 20_000).abs() <= 6000 && (x - start.x).abs() <= 60_000;
+    pack.land.set_water(|x, z| river(x, z).then_some(start.y / 10 + 40));
+    let map = Map::new(&content, pack).unwrap();
+    let mut s = Stage::on("water", REAL, content, map).on_the_clock();
+    let (ada, bob) = (s.join("Ada", 0), s.join("Bob", 0));
+
+    s.conjure(ada, &["oak_log", "plank", "nail"]);
+    s.conjure(bob, &["oak_log", "nail"]);
+    let bank = start.z - 32_000;
+    walk_to(&mut s, bob, Pos::new(start.x + 24_000, start.y, bank + 26_000));
+    walk_to(&mut s, ada, Pos::new(start.x, start.y, bank + 26_000));
+    let boom = s.players[bob].placing("log_boom", start.x + 24_000, bank + 21_000);
+    s.build(bob, boom);
+    let slide = s.players[ada].placing("log_slide", start.x, bank + 20_000);
+    let slide = s.build(ada, slide);
+    let logs = s.players[ada].has("oak_log");
+    assert!(logs > 0);
+    s.act(ada, PlayerCommand::Release { entity: slide });
+    s.until(60, "the logs at the boom", |s| s.players[bob].client.parcels().len() == 1);
+    assert_eq!(s.players[bob].client.parcels().values().next().unwrap().items[0].1, logs);
+    let landed = |s: &Stage, who| heard(s, who).iter().any(|v| matches!(v, VeinSign::Landed { .. }));
+    s.until(10, "word of it", |s| landed(s, ada) && landed(s, bob));
+
+    let clay = s.players[ada].item("clay");
+    let found = s.content.clone();
+    let of_clay = |d: &ff_terrain::OrePlace| found.resource(d.resource).unwrap().item == clay;
+    let places = s.map.deposits().filter(|(_, d)| of_clay(d)).map(|(_, d)| d.pos);
+    let vein = places.min_by_key(|p| p.distance2(start)).unwrap();
+    for who in [ada, bob] {
+        walk_to(&mut s, who, vein.plus(Pos::new(0, 0, -5000)));
+    }
+    s.conjure(ada, &["oak_log"]);
+    let gate = s.players[ada].placing("flood_gate", vein.x, vein.z - 1500);
+    let gate = s.build(ada, gate);
+    s.until(20, "a full gate", |s| heard(s, bob).contains(&VeinSign::Full {}));
+    s.act(bob, PlayerCommand::Release { entity: gate });
+    s.until(10, "the clay", |s| [ada, bob].iter().all(|p| s.players[*p].client.parcels().len() == 2));
 }

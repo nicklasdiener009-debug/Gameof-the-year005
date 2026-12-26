@@ -167,5 +167,13 @@ wire_enum! {
         6 Heart { item: ItemId, amount: u32 },
         /// The heart was found not long ago, and there is no new one yet.
         7 Silent {},
+        /// A Flood Gate has filled up.
+        8 Full {},
+        /// It was opened, and the water has left this lying there.
+        9 Flooded { item: ItemId, amount: u32 },
+        /// Logs are on their way down the river, and get to the boom in so many seconds.
+        10 Adrift { item: ItemId, amount: u32, seconds: u16 },
+        /// They lie at the boom.
+        11 Landed { item: ItemId, amount: u32 },
     }
 }

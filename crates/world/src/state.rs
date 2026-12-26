@@ -53,6 +53,8 @@ const REPORTS: u32 = 42;
 const VEINS: u32 = 49;
 /// What is being raised by hand. Only there when there is something.
 const OUTLINES: u32 = 51;
+/// Logs on their way down a river. Only there when there are some.
+const DRIFTS: u32 = 53;
 const TRIPS: u32 = 12;
 const ROUND: u32 = 14;
 const GUESTS: u32 = 30;
@@ -99,7 +101,7 @@ const VILLAGES: u32 = 41;
 /// `tests/saves/README.md`.
 /// The chests of a round and how far its teams are. Rounds from before that have goods in the round itself.
 const SPOILS: u32 = 43;
-const LAYOUTS: [(u32, u16); 39] = [
+const LAYOUTS: [(u32, u16); 40] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -139,6 +141,7 @@ const LAYOUTS: [(u32, u16); 39] = [
     (SPOILS, 1),
     (VEINS, 1),
     (OUTLINES, 1),
+    (DRIFTS, 1),
 ];
 /// The place of `SITE` in `LAYOUTS`.
 const SITES_FROM: usize = 9;
@@ -224,6 +227,7 @@ impl World {
             self.expedition.is_some(),
             !self.veins.is_quiet(),
             !self.outlines.is_empty(),
+            !self.drifts.is_empty(),
         ];
         (SITES_FROM + 1..).zip(there).filter_map(|(entry, there)| there.then_some(entry)).collect()
     }
@@ -285,6 +289,7 @@ impl World {
             REPORTS => self.reports.put(out),
             VEINS => self.veins.put(out),
             OUTLINES => self.outlines.put(out),
+            DRIFTS => self.drifts.put(out),
             _ => self.factory.write_site(SiteId(site), out),
         }
         Section { id, instance: site.into(), version, bytes }
@@ -333,6 +338,7 @@ impl World {
         let reports = parts.remove(&(REPORTS, 0));
         let veins = parts.remove(&(VEINS, 0));
         let outlines = parts.remove(&(OUTLINES, 0));
+        let drifts = parts.remove(&(DRIFTS, 0));
         let mut part =
             |id: u32, instance: u32| parts.remove(&(id, instance)).ok_or(format!("section {id}/{instance} is missing"));
 
@@ -485,6 +491,12 @@ impl World {
         if let Some(bytes) = outlines {
             world.outlines = read("outlines", bytes, names, Wire::get)?;
         }
+        if let Some(bytes) = drifts {
+            world.drifts = read("drifts", bytes, names, Wire::get)?;
+            if !world.drifts_fit() {
+                return Err("drifts: not possible".into());
+            }
+        }
         if let Some(bytes) = veins {
             world.veins = read("veins", bytes, None, Wire::get)?;
             if !world.veins_fit() {
@@ -619,6 +631,7 @@ impl World {
         self.animals.inside().into_iter().for_each(|(item, n)| add(item, n, &[], &[]));
         self.carts.inside().into_iter().for_each(|(item, n)| add(item, n, &[], &[]));
         self.parcels.values().flat_map(|p| &p.items).for_each(|(item, n)| add(*item, (*n).into(), &[], &[]));
+        self.drifts.iter().for_each(|d| add(d.item, d.amount.into(), &[], &[]));
         self.outlines.values().flat_map(|o| &o.fitted).for_each(|(item, n)| add(*item, (*n).into(), &[], &[]));
         self.factory.inside().into_iter().for_each(|(item, n)| add(item, n, &[], &[]));
         self.loot().for_each(|(item, n)| add(item, n, &[], &[]));

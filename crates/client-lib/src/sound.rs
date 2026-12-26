@@ -935,6 +935,10 @@ fn heard(client: &Client, h: &Happened) -> Option<(String, usize, Option<Place>)
                         VeinSign::Rings { .. } => "Rings",
                         VeinSign::Heart { .. } => "Heart",
                         VeinSign::Silent {} => "Silent",
+                        VeinSign::Full {} => "Full",
+                        VeinSign::Flooded { .. } => "Flooded",
+                        VeinSign::Adrift { .. } => "Adrift",
+                        VeinSign::Landed { .. } => "Landed",
                     };
                     return Some((format!("VeinSign.{sign}"), 0, place(client, entity)));
                 }
