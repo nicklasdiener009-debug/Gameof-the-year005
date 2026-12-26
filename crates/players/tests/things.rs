@@ -150,14 +150,14 @@ fn crafting_by_hand() {
     let mut p = Players::new();
     let a = p.join("a", TeamId(0), Pos::default(), 4).unwrap();
     for times in [0, 101] {
-        assert_eq!(p.craft(&c, a, recipe, times), Err(Refusal::Invalid {}));
+        assert_eq!(p.craft(&c, a, recipe, times, false), Err(Refusal::Invalid {}));
     }
-    assert_eq!(p.craft(&c, a, RecipeId(u16::MAX), 1), Err(Refusal::NoSuchThing {}));
+    assert_eq!(p.craft(&c, a, RecipeId(u16::MAX), 1, false), Err(Refusal::NoSuchThing {}));
     let machine_only = c.recipes.iter().position(|r| !r.by_hand).unwrap();
-    assert_eq!(p.craft(&c, a, RecipeId(machine_only as u16), 1), Err(Refusal::NotPossibleHere {}));
+    assert_eq!(p.craft(&c, a, RecipeId(machine_only as u16), 1, false), Err(Refusal::NotPossibleHere {}));
 
     // Waits for the logs, then takes them only as each run begins.
-    p.craft(&c, a, recipe, 3).unwrap();
+    p.craft(&c, a, recipe, 3, false).unwrap();
     assert_eq!(steps(&mut p, &c, 100), []);
     p.bag_mut(a).unwrap().add(&c, &[stack(log, 5)]).unwrap();
     assert_eq!(steps(&mut p, &c, 1), []);
@@ -193,13 +193,13 @@ fn crafting_by_hand() {
     // Ten entries at most; stopping keeps the run that has begun.
     p.bag_mut(a).unwrap().add(&c, &[stack(log, 50)]).unwrap();
     for _ in 0..10 {
-        p.craft(&c, a, recipe, 100).unwrap();
+        p.craft(&c, a, recipe, 100, false).unwrap();
     }
-    assert_eq!(p.craft(&c, a, recipe, 1), Err(Refusal::Busy {}));
+    assert_eq!(p.craft(&c, a, recipe, 1, false), Err(Refusal::Busy {}));
     steps(&mut p, &c, 1);
     p.stop_crafting(a);
     assert_eq!(steps(&mut p, &c, 5 * long).len(), 1);
-    p.craft(&c, a, recipe, 1).unwrap();
+    p.craft(&c, a, recipe, 1, false).unwrap();
     p.stop_crafting(a);
     assert_eq!(steps(&mut p, &c, 5 * long), []);
 }
@@ -212,7 +212,7 @@ fn a_run_keeps_what_it_was_given() {
     let mut p = Players::new();
     let a = p.join("a", TeamId(0), Pos::default(), 4).unwrap();
     p.bag_mut(a).unwrap().add(&c, &[stack(log, 2)]).unwrap();
-    p.craft(&c, a, recipe, 1).unwrap();
+    p.craft(&c, a, recipe, 1, false).unwrap();
     steps(&mut p, &c, 5);
     // The save is read with a content in which planks are made of something else.
     let saved = bytes(&p);
@@ -241,7 +241,9 @@ fn busy(c: &Content, save_at: Option<u32>) -> Vec<u8> {
         let who = PlayerId(1 + rng.below(8) as u32);
         match rng.below(60) {
             0..=3 => drop(p.mine(who, raw[rng.below(5) as usize])),
-            4 => drop(p.craft(c, who, recipes[rng.below(recipes.len() as u64) as usize], 1 + rng.below(4) as u16)),
+            4 => {
+                drop(p.craft(c, who, recipes[rng.below(recipes.len() as u64) as usize], 1 + rng.below(4) as u16, false))
+            }
             5 => {
                 let some = stack(raw[rng.below(5) as usize], 50);
                 if p.bag_mut(who).unwrap().add(c, &[some]).is_ok() {
@@ -292,7 +294,7 @@ fn use_it(c: &Content, mut p: Players) {
     for id in ids {
         p.items_in_work();
         let _ = p.mine(id, ItemId(0));
-        let _ = p.craft(c, id, RecipeId(0), 1);
+        let _ = p.craft(c, id, RecipeId(0), 1, false);
         let _ = p.bag_mut(id).unwrap().add(c, &[stack(ItemId(0), u32::MAX)]);
         let bag = p.bag_mut(id).unwrap();
         let all: u64 = (0..c.items.len() as u16).map(|i| u64::from(bag.count(ItemId(i)))).sum();
@@ -312,7 +314,7 @@ fn damaged_bytes_never_panic() {
     for i in 0..3 {
         let id = p.join(&format!("Al {i}"), TeamId(i % 2), Pos::new(3000, 0, 3000), 4).unwrap();
         p.bag_mut(id).unwrap().add(&c, &[stack(item(&c, "oak_log"), 30), stack(item(&c, "flax"), 7)]).unwrap();
-        p.craft(&c, id, plank, 3).unwrap();
+        p.craft(&c, id, plank, 3, false).unwrap();
         p.mine(id, item(&c, "clay")).unwrap();
     }
     steps(&mut p, &c, 10);

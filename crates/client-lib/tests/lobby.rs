@@ -683,6 +683,64 @@ fn a_world_beyond_help_is_not_offered_twice() {
     assert!(!folder.0.join("Ada/worlds/1.before").exists() && !folder.0.join("Ada/worlds/1.new").exists());
 }
 
+/// One of two houses with a router each, which `tools/netsim/two_houses.py` builds: nothing stands in for the router
+/// or the way between the houses. The two know of each other only what one friend would send the other.
+#[test]
+#[ignore = "started by tools/netsim/two_houses.py"]
+fn one_of_two_houses() {
+    let told = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("{name} is not set"));
+    let (between, door) = (PathBuf::from(told("FF_BETWEEN")), told("FF_DOOR"));
+    let folder = Folder::new(&format!("houses-{}", told("FF_HOUSE")));
+    let exists = |name: &str| between.join(name).exists();
+    let say = |name: &str, text: &str| {
+        std::fs::write(between.join("new"), text).unwrap();
+        std::fs::rename(between.join("new"), between.join(name)).unwrap();
+    };
+    if told("FF_HOUSE") == "ada" {
+        let mut ada = Home::new(&folder, "Ada");
+        ada.send(json!({"do": "start_world", "name": "Mill valley", "friends": true, "far": true, "open": false}));
+        until(&mut [&mut ada], "a code", |h| h[0].game.as_ref().is_some_and(|g| g.join_code().is_some()));
+        let of_the_door = |home: &mut Home| {
+            let mut known = Known::new("en").unwrap();
+            known.door(home.game.as_mut().unwrap()).ask(&json!({"ask": "invite"}))["door"].clone()
+        };
+        let start = Instant::now();
+        while of_the_door(&mut ada) == "asking" {
+            assert!(start.elapsed() < Duration::from_secs(30), "the router never answers");
+            ada.picture();
+            std::thread::sleep(Duration::from_micros(PICTURE_US));
+        }
+        assert_eq!(of_the_door(&mut ada), door);
+        if door != "open" {
+            return;
+        }
+        // The address outside comes with the next message of the server.
+        let start = Instant::now();
+        while !ada.invitation().contains(&told("FF_OUTSIDE")) {
+            assert!(start.elapsed() < Duration::from_secs(5), "{}", ada.invitation());
+            ada.picture();
+            std::thread::sleep(Duration::from_micros(PICTURE_US));
+        }
+        say("invitation", &ada.invitation());
+        until(&mut [&mut ada], "Bob is in", |h| h[0].game().others().len() == 1);
+        until(&mut [&mut ada], "Bob has seen Ada", |_| exists("bob-is-in"));
+        ada.leave();
+        assert!(ada.lobby.problem().is_none());
+        // The way in is closed by a thread of its own.
+        std::thread::sleep(Duration::from_secs(4));
+    } else {
+        let mut bob = Home::new(&folder, "Bob");
+        until(&mut [&mut bob], "an invitation", |_| exists("invitation"));
+        let line = std::fs::read_to_string(between.join("invitation")).unwrap();
+        let start = Instant::now();
+        assert_eq!(bob.send(json!({"do": "join_world", "invitation": line})), json!({"ok": true}));
+        until(&mut [&mut bob], "Bob sees Ada", |h| h[0].game.as_ref().is_some_and(|g| g.others().len() == 1));
+        println!("Bob was in after {} ms", start.elapsed().as_millis());
+        say("bob-is-in", "");
+        until(&mut [&mut bob], "Ada's world is gone", |h| *h[0].game().state() == State::Connecting);
+    }
+}
+
 /// Deleted, brought back, and gone for good with all that belongs to it. The other world stays.
 #[test]
 fn a_world_is_deleted_brought_back_and_removed() {

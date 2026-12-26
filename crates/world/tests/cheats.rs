@@ -202,8 +202,10 @@ fn aimed(w: &World, player: PlayerId, rng: &mut Rng) -> PlayerCommand {
             0 => C::AcceptOrder { market: entity, item },
             1 => C::DeliverOrder { market: entity, item, amount },
             2 => C::AskVillage { store: entity, item: yes.then_some(item) },
-            4 => C::Creep { right: Axis::new(127), forward: Axis::new(-127), turn: amount as u16 },
             3 if rng.below(4) == 0 => C::Draw {},
+            4 if yes => C::UseSkill {},
+            4 => C::SetSkill { skill: rng.below(50) as u8, on: rng.below(2) == 0 },
+            3 if yes => C::Creep { right: Axis::new(127), forward: Axis::new(-127), turn: amount as u16 },
             _ => C::Sheathe {},
         },
     }

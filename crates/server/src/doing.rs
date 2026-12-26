@@ -19,6 +19,8 @@ struct One {
     /// What their hands have to make, as it was when it last changed, and the tick by which it
     /// changes again. If not, it waits for ingredients or for room in the bag.
     crafts: Option<(Queue, u64)>,
+    /// A gesture, the tick it began in, and the one from which it no longer shows.
+    gesture: Option<(Doing, u64, u64)>,
     shows: BodyNews,
 }
 
@@ -52,7 +54,14 @@ fn queue(world: &World, player: PlayerId) -> Option<Queue> {
 
 impl Doings {
     fn one(&mut self, player: PlayerId) -> &mut One {
-        let new = || One { look_up: 0, act: None, gathers: None, crafts: None, shows: BodyNews::nothing(player) };
+        let new = || One {
+            look_up: 0,
+            act: None,
+            gathers: None,
+            crafts: None,
+            gesture: None,
+            shows: BodyNews::nothing(player),
+        };
         self.all.entry(player).or_insert_with(new)
     }
 
@@ -72,6 +81,7 @@ impl Doings {
             PlayerCommand::Move { right, forward, jump, .. } => {
                 if right.get() != 0 || forward.get() != 0 || *jump {
                     one.gathers = None;
+                    one.gesture = one.gesture.filter(|(g, ..)| !g.stands());
                 }
                 return;
             }
@@ -92,6 +102,12 @@ impl Doings {
             Some((doing, at)) => one.act = Some((doing, at, step / STEPS_PER_TICK + 1 + ONE_ACT_TICKS)),
             None => {}
         }
+    }
+
+    /// `None`: they stop what they show.
+    pub fn gestures(&mut self, player: PlayerId, gesture: Option<Doing>, step: u64) {
+        let tick = step / STEPS_PER_TICK + 1;
+        self.one(player).gesture = gesture.map(|g| (g, tick, g.lasts().map_or(u64::MAX, |ticks| tick + ticks)));
     }
 
     /// What happened in the step that ended with `step`.
@@ -116,7 +132,7 @@ impl Doings {
     /// The connection is over: the body only stands there.
     pub fn left(&mut self, player: PlayerId) {
         let one = self.one(player);
-        (one.look_up, one.act, one.gathers, one.crafts) = (0, None, None, None);
+        (one.look_up, one.act, one.gathers, one.crafts, one.gesture) = (0, None, None, None, None);
     }
 
     /// Once at the end of each tick, before anybody is told.
@@ -127,6 +143,7 @@ impl Doings {
             let one = self.one(player);
             one.act = one.act.filter(|(_, _, until)| tick < *until);
             one.gathers = one.gathers.filter(|until| step <= *until);
+            one.gesture = one.gesture.filter(|(_, _, until)| tick < *until);
             let queue = queue(world, player).filter(|_| body.here);
             if one.crafts.map(|(old, _)| old) != queue {
                 let ticks = |q: &Queue| world.content().recipe(q.0).map_or(0, |r| r.ticks.into());
@@ -143,10 +160,21 @@ impl Doings {
                 (Doing::Gathering {}, None)
             } else if one.crafts.is_some_and(|(_, until)| tick <= until) {
                 (Doing::Crafting {}, None)
+            } else if let Some((gesture, ..)) = one.gesture {
+                (gesture, None)
             } else {
                 (Doing::Idle {}, None)
             };
-            let since = if doing == one.shows.doing { one.shows.since } else { tick };
+            // The same gesture once more begins anew. One that hands interrupted ends with them.
+            let begins = one.gesture.map_or(0, |(_, since, _)| since.min(tick));
+            let since = match one.shows.doing == doing {
+                true if one.gesture.is_some_and(|(g, ..)| g == doing) => begins,
+                true => one.shows.since,
+                false => tick,
+            };
+            if !matches!(doing, Doing::Idle {}) && one.gesture.is_some_and(|(g, ..)| g != doing) {
+                one.gesture = None;
+            }
             one.shows = BodyNews {
                 player,
                 doing,

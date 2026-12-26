@@ -4,7 +4,8 @@
     python3 world/unreal/trees.py <folder>    writes oak_<n>.glb, fir_<n>.glb and birch_<n>.glb
 
 Written x north, y up, z east, in metres. Parts: Bark, Pine or Birch (one picture of bark covers a
-metre) and Leaf, Gold, Needle or Beard (each is a cut shape, never a picture with holes; leaf.png is of make_leaf). The colour of a
+metre), Bough, Twig or Sprig (the crown of a fir, an oak or a birch in the game: strips with a picture of a leafy
+branch, sprays.py) and, for a tree with every single leaf and for its shadow, Leaf, Gold, Needle or Beard (each is a cut shape, never a picture with holes; leaf.png is of make_leaf). The colour of a
 corner holds: red a tone for each leaf, green how far out in the crown, alpha the sway.
 """
 import json
@@ -14,6 +15,8 @@ from pathlib import Path
 
 import numpy as np
 from scipy.spatial import cKDTree
+
+import sprays
 
 UP = np.array([0.0, 1.0, 0.0])
 
@@ -339,14 +342,20 @@ FROM = [0, 25, 60, 150]
 LEAVES = [.55, .32, .14]
 THIN = [.009, .020, .036]
 TWIGS = [1.0, 1.0, .70]
+# The strips of a crown at each step, a share of them all, how much larger those are and how many pieces each has.
+SPRAYS = [(1.0, 1.0, 2), (.62, 1.36, 1), (.26, 2.0, 1)]
+# How many a broad crown has close by, for each square metre around it, and how long they are.
+BROAD = {"Leaf": (8.0, .84), "Gold": (15.0, .60)}
+# The part that shows them, for each kind of leaf.
+SHOWS = {"Leaf": "Twig", "Gold": "Sprig", "Needle": "Bough"}
 # The triangles of a whole tree at each step, a little under the budget of docs/plan/DRAWING.md, and of those
 # what the wood may have (close by it takes what the leaves leave over).
-TREE = [60000, 9800, 1490]
-WOOD = [None, 3600, 420]
+TREE = [24000, 6400, 1490]
+WOOD = [None, 1500, 420]
 # Further off a branch has no more sides than this, and fewer rings.
-WOOD_CLOSE = 24000
+WOOD_CLOSE = 7000
 SIDES = [12, 6, 4]
-TRUNKS = [48, 10, 6]
+TRUNKS = [24, 10, 6]
 RINGS = [1, 4, 6]
 
 
@@ -358,7 +367,7 @@ def lighter(points, radius, step, trunk=False):
     thick = radius.max()
     if step == 0:
         if trunk:
-            return points, radius, 48
+            return points, radius, TRUNKS[0]
         return (*spare(points, radius, 1), 3 if thick < .012 else 4 if thick < .03 else 7 if thick < .1 else 12)
     if not trunk:
         many = max(2, int((radius >= THIN[step]).sum()) + 1)
@@ -373,8 +382,33 @@ def thickest(branches, most):
     return [branches[k] for k in sorted(order[:max(fits, 1)])]
 
 
-def oak(one, each=11, step=None):
-    """`step` picks one of the lighter versions; without it the tree has every leaf."""
+def crowned(at, parent, carried, one, step, most):
+    """The strips of a broad crown: they start on its thin branches and reach outwards. `most` triangles at most."""
+    rng = np.random.default_rng(one["seed"] + 7)
+    many, long = BROAD[one.get("crown", "Leaf")]
+    thin = np.flatnonzero((carried < 14) & (at[:, 1] > one["clear"] * .7))
+    low = min(one["clear"] * .7, at[thin, 1].min())
+    middle = np.array([one["lean"][0] * one["tall"], one["clear"] + (one["tall"] - one["clear"]) * .35, one["lean"][1] * one["tall"]])
+    half = [one["wide"], (one["tall"] - low) / 2, one["wide"]]
+    total = int(many * 4 * np.pi * (np.prod(half) ** 1.6 / 3 * (1 / half[0] ** 1.6 + 1 / half[1] ** 1.6 + 1 / half[2] ** 1.6)) ** .625 * min(1, one.get("goals", 5200) / 5200))
+    share, more, parts = SPRAYS[step]
+    # The same strips at every step, only fewer, or the crown would jump.
+    who = thin[rng.integers(0, len(thin), total)]
+    out, way = unit(at[who] - middle), unit(at[who] - at[parent[who]])
+    go = unit(way * .45 + out * .75 + rng.normal(size=(total, 3)) * .55 + UP * .05)
+    up = unit(UP * .6 + out * .5 + rng.normal(size=(total, 3)) * .6)
+    size, tone = long * one.get("leaf", 1.0) * rng.uniform(.75, 1.25, total), rng.random(total) * (.87 if one.get("crown", "Leaf") == "Leaf" else 1)
+    deep = np.clip(np.linalg.norm((at[who] - middle) / [one["wide"], one["tall"] - middle[1], one["wide"]], axis=1), 0, 1)
+    left = min(int(total * share), most // (2 * parts))
+    more *= (total * share / left) ** .5
+    k = slice(0, left)
+    normal = unit(out + UP * .25)
+    return sprays.strips(rng, (at[who] - go * .12)[k], go[k], up[k], size[k] * more, .95, normal[k], tone[k], deep[k], parts, .22)
+
+
+def oak(one, each=11, step=None, single=False):
+    """`step` picks one of the lighter versions; without it the tree has every leaf. `single`: a lighter version of
+    single leaves, for the shadow."""
     rng = np.random.default_rng(one["seed"])
     at, parent = grow(rng, one)
     r, carried = thickness(at, parent, one)
@@ -405,6 +439,10 @@ def oak(one, each=11, step=None):
         points, radius, most = lighter(points, radius, step)
         p, n, u, i = tube(points, radius, False, one["seed"] * 100 + k, step or 0, most)
         branches.append((thick, p, n, u, i, np.zeros(len(p))))
+    if step is not None and not single:
+        branches = thickest(branches, WOOD[step] or WOOD_CLOSE)
+        crown_ = crowned(at, parent, carried, one, step, TREE[step] - sum(len(b[4]) for b in branches))
+        return {one.get("bark", "Bark"): joined(branches), SHOWS[one.get("crown", "Leaf")]: crown_}
     lp, ln, lu, li, tone, depth = leaves(rng, at, parent, carried, one, one.get("leaves", each))
     leaf = dict(p=lp, n=ln, uv=lu, i=li, c=np.stack([tone, depth, np.zeros(len(tone)), np.ones(len(tone))], 1))
     if step is not None:
@@ -414,14 +452,19 @@ def oak(one, each=11, step=None):
         crown_ = fewer(leaf, 10, step, TREE[step] - (sum(len(b[4]) for b in branches) if step else 0))
         if not step:
             branches = thickest(branches, TREE[step] - len(crown_["i"]))
-    first = np.cumsum([0] + [len(b[1]) for b in branches[:-1]])
-    _, P, N, U, T, S = zip(*branches)
-    p = np.concatenate(P)
-    bark = dict(p=p, n=np.concatenate(N), uv=np.concatenate(U), i=np.concatenate([i + f for i, f in zip(T, first)]),
-                c=np.stack([np.full(len(p), .5), np.zeros(len(p)), np.zeros(len(p)), np.concatenate(S) * .6], 1))
+    bark = joined(branches)
     if step is not None:
         return {one.get("bark", "Bark"): bark, one.get("crown", "Leaf"): crown_}
     return {"Bark": bark, "Leaf": leaf, "Beard": beard(rng, at, r, one)}
+
+
+def joined(branches):
+    """The branches of a broad tree as one part."""
+    first = np.cumsum([0] + [len(b[1]) for b in branches[:-1]])
+    _, P, N, U, T, S = zip(*branches)
+    p = np.concatenate(P)
+    return dict(p=p, n=np.concatenate(N), uv=np.concatenate(U), i=np.concatenate([i + f for i, f in zip(T, first)]),
+                c=np.stack([np.full(len(p), .5), np.zeros(len(p)), np.zeros(len(p)), np.concatenate(S) * .6], 1))
 
 
 def comb(start, way, size, pairs, reach, rng):
@@ -442,7 +485,7 @@ def comb(start, way, size, pairs, reach, rng):
     return np.stack([foot, foot + way[who] * each[:, None] - UP * (each * .1)[:, None], tip], 1), who, t
 
 
-def sprays(start, way, size, step, most):
+def combed(start, way, size, step, most):
     """A fir's twigs from afar: combs close by, further off a pointed flat shape as wide as its needles.
     `most` triangles at most."""
     if step == 0:
@@ -482,8 +525,42 @@ def sprays(start, way, size, step, most):
     return dict(p=p, n=normal, uv=uv, i=i, c=np.stack([tone, deep, np.zeros(len(p)), np.full(len(p), .7)], 1))
 
 
-def fir(one, step=None):
-    """A fir: whorls of hanging boughs, their twigs combed with needles."""
+def boughs(one, paths, step, most, scale=1.0):
+    """The strips of a fir: along each of its `paths` one that ends it and shorter ones to both sides. Every other hangs
+    from the bough like a curtain; lying flat they would all be seen from the edge, and the tree would look like a pile of plates.
+    `most` triangles at most; `scale`: how large the strips are, for young trees."""
+    rng = np.random.default_rng(one["seed"] + 7)
+    foot, way, up, size, deep = [], [], [], [], []
+    for path, reach in paths:
+        go = unit(np.gradient(path, axis=0))
+        t = np.linspace(0, 1, len(path))
+        at = lambda x, a: np.array([np.interp(x, t, a[:, i]) for i in range(3)])
+        long = min(.95 * scale, .30 * scale + .55 * reach)
+        for x, sign in [(max(0, 1 - long / max(reach, .1) * .72), 0)] + [(x, (-1) ** k) for k, x in enumerate(np.arange(.08, .92, .125 * scale / max(reach, .35 * scale)))]:
+            w = at(x, go)
+            side = unit(np.cross(UP, w)) * sign
+            hangs = sign and rng.random() < .55
+            foot.append(at(x, path))
+            way.append(unit(w * rng.uniform(.6, .9) + side * rng.uniform(.5, .9) - UP * (rng.uniform(.45, .95) if hangs else rng.uniform(-.05, .2))) if sign else w)
+            up.append(unit(UP * (.35 if hangs else 1) + side * rng.uniform(.2, 1.1) * (1 if hangs else .3) + rng.normal(size=3) * .22))
+            size.append((long if not sign else (.24 * scale + .25 * reach * (1 - x) ** .6)) * rng.uniform(.85, 1.2))
+            deep.append(.12 + .88 * x)
+    foot, way, up, size, deep = (np.array(a) for a in (foot, way, up, size, deep))
+    share, more, parts = SPRAYS[step]
+    left = min(int(len(foot) * share), most // (2 * parts))
+    more *= (len(foot) * share / left) ** .5
+    pick = rng.permutation(len(foot))[:left]
+    normal = unit(UP * .55 + unit((foot + way * size[:, None] * .5) * [1, 0, 1]) * .8)
+    tone = rng.random(len(foot))
+    # Longer more than wider, or the top would lose its point.
+    slim = np.clip((one["tall"] - foot[:, 1]) / (3 * scale), .25, 1)
+    # They grow inwards too, or the tree would get wider further off.
+    foot = foot - way * (size * (more - 1) * slim * .75)[:, None]
+    return sprays.strips(rng, foot[pick], way[pick], up[pick], (size * (1 + (more - 1) * slim))[pick], .88, normal[pick], tone[pick], deep[pick], parts, .16)
+
+
+def fir(one, step=None, single=False):
+    """A fir: whorls of hanging boughs, their twigs combed with needles. For `step` and `single` see `oak`."""
     rng = np.random.default_rng(one["seed"])
     tall = one["tall"]
     h = np.linspace(-.5, tall, 60)
@@ -510,7 +587,7 @@ def fir(one, step=None):
         return bark
 
     wood(bend, one["thick"] * (1.02 - np.clip(h / tall, 0, 1)) ** .9 * (1 + .5 * np.exp(-np.maximum(h, 0) / .4)), one["seed"], 0.0)
-    twigs = []                                                            # start, way, up, length
+    paths, twigs = [], []                                                 # start, way, up, length
     y, turn = one["clear"], 0.0
     while y < tall - .25:
         left = 1 - y / tall
@@ -526,6 +603,7 @@ def fir(one, step=None):
             wood(path, (.007 + .017 * reach / one["wide"]) * (1.05 - t), one["seed"] + many, .25)
             if dead:
                 continue
+            paths.append((path, reach))
             way = unit(np.gradient(path, axis=0))
             for j in range(1, len(path)):
                 size = reach * .36 * (1 - t[j]) ** .8 + .16
@@ -537,7 +615,10 @@ def fir(one, step=None):
     start, way, size = (np.array(x) for x in zip(*twigs))
     if step is not None:
         bark = wooden()
-        return {"Pine": bark, "Needle": sprays(start, way, size, step, TREE[step] - len(bark["i"]))}
+        if not single:
+            top = np.linspace(bend[-1] - UP * .9, bend[-1] + UP * .12, 4)
+            return {"Pine": bark, "Bough": boughs(one, [*paths, (top, .6)], step, TREE[step] - len(bark["i"]))}
+        return {"Pine": bark, "Needle": combed(start, way, size, step, TREE[step] - len(bark["i"]))}
     # Each twig is a comb: pairs of needles in small bunches, as thin triangles.
     pairs = np.maximum(3, (size / .036).astype(int))
     who = np.repeat(np.arange(len(size)), pairs)

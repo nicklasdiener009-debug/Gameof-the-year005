@@ -34,6 +34,7 @@ namespace FFPerson
 
 		// A ladder: metres between two rungs, and from the middle of the body to them.
 		constexpr float Rung = 0.30f, RungsAhead = 0.35f;
+		constexpr float DanceBeat = 1.9f; // a second
 	}
 
 	PersonPose::PersonPose(const Moves& InMoves, uint32_t Player) : Now(InMoves.Rest), M(InMoves), Bits(Own(Player))
@@ -62,14 +63,15 @@ namespace FFPerson
 			std::fill(Rest.begin(), Rest.end(), Vec{});
 			std::fill(RestSpeed.begin(), RestSpeed.end(), Vec{});
 			Leaning = Lead = {};
-			YawLag = Dip = Gaze = GazeUp = {};
+			YawLag = Dip = Gaze = GazeUp = Bowed = Danced = Shaken = {};
 			Waves = 60;
 			Afloat = Prone = Stroke = Tipped = 0;
 			Lies = {};
-			Loose = Hurry = Bowed = Hang = 0;
+			Loose = Hurry = Crouched = Hang = 0;
 			Raised[0] = Raised[1] = Waving = Nods = 0;
 			Met = Offset;
 			Told[0] = Told[1] = {};
+			Beats[0] = Beats[1] = {};
 			Base = {float(W.Y), 0};
 			Mode = {};
 			Clock = Offset;
@@ -342,9 +344,9 @@ namespace FFPerson
 
 		// Bent low: the hips go down and back over bent knees, the back leans over them, the eyes stay ahead.
 		const bool bLow = W.bCrouches && !Mode.bFlying && !Mode.bRides && !Mode.bClimbs && !Mode.bSwims && Mode.What != Does::Gathering;
-		Bowed += ((bLow ? 1.f : 0.f) - Bowed) * (bStarted ? Ease(9, Time) : 1);
+		Crouched += ((bLow ? 1.f : 0.f) - Crouched) * (bStarted ? Ease(9, Time) : 1);
 		Hang += ((bLow && Mode.What == Does::Nothing && !Mode.bCarries && !W.Fight.bHeld ? 1.f : 0.f) - Hang) * (bStarted ? Ease(9, Time) : 1);
-		const auto Bow = [this](int Bone, float Much) { Extra[Bone] = Quat::Round({1, 0, 0}, Bowed * Much) * Extra[Bone]; };
+		const auto Bow = [this](int Bone, float Much) { Extra[Bone] = Quat::Round({1, 0, 0}, Crouched * Much) * Extra[Bone]; };
 		Bow(Pelvis, 0.30f);
 		Bow(Spine1, 0.16f);
 		Bow(Spine2, 0.14f);
@@ -400,6 +402,7 @@ namespace FFPerson
 		Extra[Spine3] = Quat::Round(Side, -Look * 0.15f) * Extra[Spine3];
 		Extra[Neck] = Quat::Round(Side, -Look * 0.35f) * Extra[Neck];
 		Extra[Head] = Quat::Round(Side, -Look * 0.50f) * Extra[Head];
+		Gestured(Time);
 		// Who swings turns the chest with the blade.
 		if (W.Fight.bHeld)
 		{
@@ -409,7 +412,7 @@ namespace FFPerson
 			Extra[Spine3] = Swung * Extra[Spine3];
 		}
 		// Whoever works looks at their hands, as in the clip.
-		Level = Mix(Level, Mode.What == Does::Nothing && !Mode.bSwims ? 0.55f : 0.f, bStarted ? Ease(8, Time) : 1);
+		Level = Mix(Level, Mode.What == Does::Nothing && !Mode.bSwims ? 0.55f * (1 - Bowed.At) : 0.f, bStarted ? Ease(8, Time) : 1);
 	}
 
 	void PersonPose::Trunk()
@@ -429,7 +432,9 @@ namespace FFPerson
 			}
 		}
 		const float Down = 0.175f * Leaning.At.Length() + Clamp(Dip.At, -0.02f, 0.34f);
-		MoveAll(Leaning.At * 0.42f + Vec{Sway, -Down - 0.36f * Bowed, -0.12f * Bowed} + (Mode.bSwims ? Vec{} : Lies));
+		// A dancer goes down with every beat, and to one side and the other with every second one.
+		const float Beat = float(W.GestureFor) * DanceBeat * Pi, Dips = Danced.At * (0.035f + 0.03f * std::cos(2 * Beat));
+		MoveAll(Leaning.At * 0.42f + Vec{Sway + Danced.At * 0.055f * std::sin(Beat), -Down - Dips - 0.36f * Crouched, -0.12f * Crouched} + (Mode.bSwims ? Vec{} : Lies));
 	}
 
 	/// The whole body but its root.
@@ -741,12 +746,108 @@ namespace FFPerson
 		for (int Side = 0; Side < 2; ++Side) { BendArm(Side, Now[M.Arm[Side][Wrist]].P + Lead.At); }
 	}
 
+	/// The gesture that this body can show now. Whoever rides, carries or walks keeps to what is left free.
+	Shows PersonPose::Showing() const
+	{
+		const Shows G = W.Gesture;
+		if (G < Shows::Waves || G >= Shows::End || Mode.bFlying || Mode.bSwims || Mode.bClimbs || Mode.bRows || W.Fight.bHeld || Mode.What != Does::Nothing) { return Shows::Nothing; }
+		if (G == Shows::Nods || G == Shows::ShakesHead) { return G; }
+		const bool bOneHand = G == Shows::Waves || G == Shows::Beckons || G == Shows::Points;
+		if (Mode.bCarries || (Mode.bRides && !bOneHand)) { return Shows::Nothing; }
+		return Mode.bMoving && (G == Shows::Bows || G == Shows::Dances) ? Shows::Nothing : G;
+	}
+
+	/// What a gesture does to the trunk and the head.
+	void PersonPose::Gestured(float Time)
+	{
+		const Shows G = Showing();
+		const float For = float(W.GestureFor);
+		Bowed.Go(G == Shows::Bows && For < 1.5f ? 1.f : 0.f, 6, Time);
+		Danced.Go(G == Shows::Dances ? 1.f : 0.f, 6, Time);
+		Shaken.Go(G == Shows::ShakesHead && For < 1.5f ? 1.f : 0.f, 9, Time);
+		if (Bowed.At > 0.001f)
+		{
+			const auto Over = [&](float Much) { return Quat::Round({1, 0, 0}, Bowed.At * Much); };
+			Extra[Pelvis] = Over(0.32f) * Extra[Pelvis];
+			Extra[Spine1] = Over(0.26f) * Extra[Spine1];
+			Extra[Spine3] = Over(0.16f) * Extra[Spine3];
+			Extra[Neck] = Over(0.22f) * Extra[Neck];
+			Extra[Head] = Over(0.20f) * Extra[Head];
+		}
+		if (Danced.At > 0.001f)
+		{
+			const float Swing = Danced.At * std::sin(For * DanceBeat * Pi);
+			Extra[Pelvis] = Yawed(Swing * 0.16f) * Tilt({Swing * 0.08f, 0, 0}) * Extra[Pelvis];
+			Extra[Spine1] = Tilt({Swing * -0.12f, 0, 0}) * Extra[Spine1];
+			Extra[Spine3] = Yawed(Swing * -0.26f) * Extra[Spine3];
+			Extra[Head] = Tilt({Swing * 0.10f, 0, 0}) * Extra[Head];
+		}
+		if (std::abs(Shaken.At) > 0.001f)
+		{
+			const float Turn = Shaken.At * 0.38f * std::sin(For * 9);
+			Extra[Neck] = Yawed(Turn * 0.4f) * Extra[Neck];
+			Extra[Head] = Yawed(Turn * 0.6f) * Extra[Head];
+		}
+	}
+
+	/// Where a gesture has a hand, and what goes on top of it too fast to be followed. False: the hand is free.
+	bool PersonPose::HandShows(Shows What, int Side, Vec& To, Vec& Beat) const
+	{
+		const float Out = Side ? -1.f : 1.f, For = float(W.GestureFor);
+		const bool bRight = Side == 1;
+		Beat = {};
+		switch (What)
+		{
+			case Shows::Waves:
+				To = {Out * 0.36f, 1.60f, 0.22f};
+				return bRight && For < 2.2f;
+			case Shows::Beckons:
+			{
+				const float Pulls = std::sin(For * 7);
+				To = {Out * 0.20f, 1.24f, 0.40f};
+				Beat = {0, 0.07f * Pulls, -0.08f * Pulls};
+				return bRight && For < 2.2f;
+			}
+			case Shows::Cheers:
+				To = {Out * 0.30f, 1.84f, 0.10f};
+				Beat = {0, 0.05f * std::sin(For * 11), 0};
+				return For < 3;
+			case Shows::Claps:
+				// The hands meet four times a second, as the sound of it in crates/sound/data/sounds.json does.
+				To = {Out * 0.05f, 1.24f, 0.36f};
+				Beat = {Out * 0.10f * std::abs(std::sin((For - 0.35f) * 4 * Pi)), 0, 0};
+				return For < 3;
+			case Shows::Bows:
+			{
+				const Place& Chest = Now[M.KeyBone[Spine2]];
+				To = Chest.P + (Chest.R * M.Rest[M.KeyBone[Spine2]].R.Back()) * Vec{Out * -0.02f, -0.02f, 0.21f};
+				return bRight && For < 1.5f;
+			}
+			case Shows::Dances:
+			{
+				// One hand high, the other at the hip; after four beats the other way round.
+				const bool bHigh = (int(For * DanceBeat / 4) % 2 == 0) == bRight;
+				To = bHigh ? Vec{Out * 0.26f, 1.80f, 0.10f} : Vec{Out * 0.27f, 1.02f, 0.06f};
+				Beat = bHigh ? Vec{0.05f * std::sin(For * DanceBeat * 2 * Pi), 0, 0} : Vec{};
+				return true;
+			}
+			case Shows::Points:
+			{
+				const float Up_ = Clamp(W.LookUp, -0.9f, 1.1f);
+				To = Vec{Out * 0.16f, 1.40f, 0} + Vec{0, std::sin(Up_), std::cos(Up_)} * 0.52f;
+				return bRight && For < 2.2f;
+			}
+			default: return false;
+		}
+	}
+
 	/// Who speaks shows it with the hands, and who sees somebody come waves to them, once in a while.
 	void PersonPose::Gesture(float Time)
 	{
 		const bool bFree = !Mode.bFlying && !Mode.bSwims && !Mode.bRides && !Mode.bClimbs && !Mode.bCarries && Mode.What == Does::Nothing && !W.Fight.bHeld;
+		const Shows G = Showing();
 		Waves += Time;
-		if (!W.bMeets && !W.Talks && Raised[0] + Raised[1] < 0.004f && Nods < 0.001f)
+		if (G == Shows::Nothing && !W.bMeets && !W.Talks && Raised[0] + Raised[1] < 0.004f && Nods < 0.001f)
 		{
 			Met = Clock;
 			return;
@@ -755,14 +856,18 @@ namespace FFPerson
 		// The head has found them already.
 		if (bFree && W.bMeets && Waves > 45 && std::abs(Gaze.At) < 1.0f && Clock - Met > 0.7f) { Waves = Bits % 3 ? 0.f : 20.f; }
 		if (!W.bMeets) { Met = Clock; }
-		const bool bWaves = bFree && Waves < Long;
-		const bool bSpeaks = bFree && W.Talks == 2 && !Mode.bMoving;
+		if (G != Shows::Nothing) { Waves = G == Shows::Waves ? float(W.GestureFor) : 60; }
+		const bool bWaves = (bFree || G == Shows::Waves) && Waves < Long;
+		const bool bSpeaks = bFree && G == Shows::Nothing && W.Talks == 2 && !Mode.bMoving;
 		for (int Side = 0; Side < 2; ++Side)
 		{
 			const float Out = Side ? -1.f : 1.f; // x is to the left
-			const bool bUp = (bWaves && Side == 1) || bSpeaks;
 			const Vec Clip = Now[M.Arm[Side][Wrist]].P;
-			Vec To = Clip;
+			Vec To = Clip, Beat;
+			const bool bShows = HandShows(G, Side, To, Beat);
+			const bool bUp = (bWaves && Side == 1) || bSpeaks || bShows;
+			// One that is cut short ends without a jerk.
+			Beats[Side] = bShows ? Beat : Beats[Side] * std::exp(-14 * Time);
 			if (bWaves && Side == 1) { To = {Out * 0.36f, 1.60f, 0.22f}; }
 			else if (bSpeaks)
 			{
@@ -780,7 +885,7 @@ namespace FFPerson
 			const auto& A = M.Arm[Side];
 			const Quat Bent = Now[A[LowerArm]].R.Back() * Now[A[Wrist]].R;
 			const float There = Side ? Waving : 0.f, Swings = There * There * std::sin(Waves * 10);
-			BendArm(Side, Clip.To(Told[Side].At, Raised[Side]) + Vec{0.055f * Swings, 0, 0});
+			BendArm(Side, Clip.To(Told[Side].At, Raised[Side]) + Vec{0.055f * Swings, 0, 0} + Beats[Side] * Raised[Side]);
 			// The hand goes on as the arm points.
 			const Vec Along = (Now[A[Wrist]].P - Now[A[LowerArm]].P).Unit();
 			Now[A[Wrist]].R = (Quat::Round(Along, Out * Raised[Side] * -0.6f * (1 - There)) * Now[A[LowerArm]].R * Bent).Unit();
@@ -799,7 +904,8 @@ namespace FFPerson
 			}
 		}
 		// Who listens nods now and then.
-		Nods += ((bFree && W.Talks == 1 && Wander(Bits + 12, Clock / 2.1f) > 0.25f ? 1.f : 0.f) - Nods) * Ease(5, Time);
+		const bool bNods = G == Shows::Nods ? W.GestureFor < 1.6 : bFree && W.Talks == 1 && Wander(Bits + 12, Clock / 2.1f) > 0.25f;
+		Nods += ((bNods ? 1.f : 0.f) - Nods) * Ease(5, Time);
 	}
 
 	/// One hand closed round a grip at a place, the thumb's end towards `Along`, the fingers pointing on and a bit down.
@@ -976,12 +1082,12 @@ namespace FFPerson
 			{0.50f, {0.12f, 1.36f, 0.30f}}, {0.66f, {0.11f, 1.72f, 0.24f}}, {0.84f, {0.12f, 2.00f, 0.18f}}};
 		static constexpr Beat Legs[] = {{0, {0.09f, 0.13f, -0.06f}}, {0.34f, {0.10f, 0.14f, -0.07f}}, {0.54f, {0.19f, 0.54f, -0.28f}},
 			{0.67f, {0.40f, 0.36f, -0.12f}}, {0.80f, {0.13f, 0.13f, -0.05f}}};
-		const auto In = [this](const auto& Beats)
+		const auto In = [this](const auto& Whole_)
 		{
-			const int Count = int(std::size(Beats));
-			const auto One = [&](int I) { Beat K = Beats[(I + Count) % Count]; K.When += I < 0 ? -1.f : I >= Count ? 1.f : 0.f; return K; };
+			const int Count = int(std::size(Whole_));
+			const auto One = [&](int I) { Beat K = Whole_[(I + Count) % Count]; K.When += I < 0 ? -1.f : I >= Count ? 1.f : 0.f; return K; };
 			int I = Count - 1;
-			while (Beats[I].When > Stroke) { --I; }
+			while (Whole_[I].When > Stroke) { --I; }
 			const Beat A = One(I - 1), B = One(I), C = One(I + 1), D = One(I + 2);
 			const float Long = C.When - B.When, U = (Stroke - B.When) / Long;
 			// Through every place without a stop.

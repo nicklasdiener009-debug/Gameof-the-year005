@@ -117,6 +117,7 @@ enum {
                              * sword is drawn nearby */
     FF_REFIT = 45,        /* entity (a machine that digs), id (the machine to set there instead) */
     FF_CALL_HORSE = 77,   /* the nearest free horse of the team comes */
+    FF_USE_SKILL = 86,    /* the skill that fits what the player is doing; the server chooses */
     FF_LOOK = 58,         /* amount (as FfMe.look): how to look from now on */
     FF_TREAT = 60         /* id (item: a bandage and the like), amount (the part of the body: 0 head, chest, belly,
                            * left arm, right arm, left leg, 6 right leg). A step, a blow or a drawn sword ends it */
@@ -205,7 +206,17 @@ enum {
     FF_WORKING = 3,   /* used a machine, chest, door or horse */
     FF_CARRYING = 4,  /* something large, with both hands. Not before there are raids */
     FF_GATHERING = 5, /* by hand, at an ore place */
-    FF_CRAFTING = 6   /* by hand */
+    FF_CRAFTING = 6,  /* by hand */
+    /* From here on gestures. Each lasts as long as it lasts, dancing until they walk off. */
+    FF_WAVES = 16,
+    FF_BECKONS = 17,
+    FF_CHEERS = 18,
+    FF_CLAPS = 19,
+    FF_NODS = 20,
+    FF_SHAKES_HEAD = 21,
+    FF_BOWS = 22,
+    FF_DANCES = 23,
+    FF_POINTS = 24    /* ahead of them, and up or down with `look_up` */
 };
 
 typedef struct FfMe {

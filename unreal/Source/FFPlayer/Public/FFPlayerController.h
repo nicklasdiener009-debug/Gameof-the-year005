@@ -47,6 +47,7 @@ struct FFPLAYER_API FFFLooking
 /// A key asks for a screen of the menus, by its name.
 DECLARE_MULTICAST_DELEGATE_OneParam(FFFOnScreenWanted, const TCHAR*);
 DECLARE_MULTICAST_DELEGATE_OneParam(FFFOnPhoto, bool);
+DECLARE_MULTICAST_DELEGATE_OneParam(FFFOnTalk, bool);
 
 /// Turns input into wishes and puts the eyes where the Rust library says they are.
 ///
@@ -81,6 +82,8 @@ public:
 	FFFOnScreenWanted OnScreenWanted;
 	/// Photo mode began or ended: whatever lies over the picture goes or comes back.
 	FFFOnPhoto OnPhoto;
+	/// The key to talk went down or up.
+	FFFOnTalk OnTalk;
 
 	/// What builds. Null before the game begins.
 	AFFHands* Hands() const { return Tool; }
@@ -141,6 +144,7 @@ private:
 	/// Seconds until it quits by itself, for a film. 0: never.
 	float WatchFor = 0.f;
 	bool bActing = false;
+	bool bTalks = false;
 	FFFAct Script;
 	double ActTime = 0.0;
 	/// The walk begins when everything is loaded, or after some patience.

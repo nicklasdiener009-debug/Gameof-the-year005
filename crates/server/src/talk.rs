@@ -18,7 +18,7 @@ pub struct Talk {
 }
 
 impl Talk {
-    fn may(&mut self, now: u64) -> bool {
+    pub fn may(&mut self, now: u64) -> bool {
         let from = self.paid_to.max(now);
         if from >= now + AT_ONCE * STEPS_PER_SECOND {
             return false;

@@ -437,7 +437,7 @@ fn entries(files: &BTreeMap<String, Vec<u8>>, kind: &str) -> Result<Vec<(String,
     Ok(all.into_iter().collect())
 }
 
-const KINDS: [&str; 19] = [
+const KINDS: [&str; 20] = [
     "items",
     "recipes",
     "machines",
@@ -454,13 +454,24 @@ const KINDS: [&str; 19] = [
     "finds",
     "trades",
     "fare",
+    "skills",
     "treatments",
     "guilds",
     "calls",
 ];
 
-/// The percentages of a trade, a meal or a drink: it must give something and take something.
-fn knack(e: &mut Entry) -> Result<Knack, String> {
+/// The percentages of a trade, a meal or a drink, which must give something and take something, or of a skill,
+/// which only gives.
+fn knack(e: &mut Entry, takes: bool) -> Result<Knack, String> {
+    let knack = some_knack(e)?;
+    if knack.gives_and_takes() != (true, takes) {
+        return e.wrong(if takes { "must give something and take something" } else { "a skill only gives" });
+    }
+    Ok(knack)
+}
+
+/// The percentages of an entry, which may have none.
+fn some_knack(e: &mut Entry) -> Result<Knack, String> {
     let mut knack = Knack::default();
     for (name, to) in Knack::NAMES.into_iter().zip(knack.numbers_mut()) {
         if let Some(pct) = e.maybe(name)? {
@@ -471,9 +482,6 @@ fn knack(e: &mut Entry) -> Result<Knack, String> {
                 return e.wrong("a percentage is out of range");
             }
         }
-    }
-    if knack.gives_and_takes() != (true, true) {
-        return e.wrong("must give something and take something");
     }
     Ok(knack)
 }
@@ -760,6 +768,7 @@ impl Content {
                 max_out_w: e.or("max_out_w")?,
                 upkeep_range_mm: e.or::<u32>("upkeep_range_cm")?.saturating_mul(10),
                 pattern: e.or("pattern")?,
+                farm: e.or("farm")?,
                 tiers,
             };
             if machine.ports.len() > 255 {
@@ -857,6 +866,7 @@ impl Content {
             let size = size(e.need("size_cm")?, &e.at)?;
             let upkeep: Vec<raw::Upkeep> = e.or("upkeep")?;
             let upkeep = upkeep.into_iter().map(|u| raw::Amount::of(u.item, u.per_day)).collect();
+            let kind: String = e.or("kind")?;
             structures.push(Structure {
                 id,
                 stage: stage(&mut e)?,
@@ -866,7 +876,8 @@ impl Content {
                 build_cost: price(&mut e, "build_cost")?,
                 health: e.or("health")?,
                 upkeep: all_solid(&e.at, n.amounts(&e.at, upkeep)?)?,
-                climb: e.or::<String>("kind")? == "ladder",
+                climb: kind == "ladder",
+                defends: ["wall", "gate", "trap", "alarm"].contains(&kind.as_str()),
             });
             e.skip(&["name", "description"]);
             e.done()?;
@@ -1084,7 +1095,7 @@ impl Content {
         let mut trades = Vec::new();
         for (id, mut e) in each("trades") {
             let Some(trade) = Trade::from_id(&id) else { return e.wrong("is not a trade") };
-            let knack = knack(&mut e)?;
+            let knack = knack(&mut e, true)?;
             e.skip(&["name", "description"]);
             e.done()?;
             trades.push((trade, knack));
@@ -1095,11 +1106,60 @@ impl Content {
         for (id, mut e) in each("fare") {
             let item = n.all(&e.at, "items", vec![id], ItemId)?[0];
             let drink = e.or("drink")?;
-            let knack = knack(&mut e)?;
+            let knack = knack(&mut e, true)?;
             e.done()?;
             fare.push(Fare { item, drink, knack });
         }
         fare.sort_by_key(|f| f.item);
+
+        let mut skills = Vec::new();
+        let mut needs = Vec::new();
+        for (id, mut e) in each("skills") {
+            let (number, branch): (u8, String) = (e.need("number")?, e.need("branch")?);
+            let stage: String = e.need("stage")?;
+            let stage = n.all(&e.at, "stages", vec![stage], StageId)?[0];
+            let stage = stages[usize::from(stage.0)].order;
+            let Some(branch) = BRANCHES.iter().position(|b| *b == branch) else {
+                return e.wrong("is of no branch");
+            };
+            if !(1..=250).contains(&number) {
+                return e.wrong("number is out of range");
+            }
+            let before: Option<String> = e.maybe("needs")?;
+            let ability = match e.maybe::<String>("ability")? {
+                Some(id) => match Ability::ALL.iter().find(|(name, _)| *name == id) {
+                    Some((_, ability)) => Some(*ability),
+                    None => return e.wrong("ability is unknown"),
+                },
+                None => None,
+            };
+            let by_hand: Vec<String> = e.maybe("by_hand")?.unwrap_or_default();
+            let mut by_hand = n.all(&e.at, "recipes", by_hand, RecipeId)?;
+            by_hand.sort();
+            let new = ability.is_some() || !by_hand.is_empty();
+            let knack = if new { some_knack(&mut e)? } else { knack(&mut e, false)? };
+            if knack.gives_and_takes().1 {
+                return e.wrong("a skill only gives");
+            }
+            e.skip(&["name", "description"]);
+            e.done()?;
+            needs.push((number, before));
+            skills.push(Skill { number, id, branch: branch as u8, needs: None, stage, knack, ability, by_hand });
+        }
+        skills.sort_by_key(|s| s.number);
+        if let Some(w) = skills.windows(2).find(|w| w[0].number == w[1].number) {
+            return Err(format!("skills/{} and skills/{} have the same number", w[0].id, w[1].id));
+        }
+        for (number, before) in needs {
+            let Some(before) = before else { continue };
+            let own = skills.iter().position(|s| s.number == number).expect("just read");
+            let other = skills[..own].iter().find(|s| s.id == before);
+            let fits = |s: &&Skill| s.branch == skills[own].branch && s.stage <= skills[own].stage;
+            let Some(other) = other.filter(fits).map(|s| s.number) else {
+                return Err(format!("skills/{}: needs {before}, no earlier skill of its branch", skills[own].id));
+            };
+            skills[own].needs = Some(other);
+        }
 
         let mut treatments = Vec::new();
         for (id, mut e) in each("treatments") {
@@ -1195,6 +1255,7 @@ impl Content {
             parts,
             trades,
             fare,
+            skills,
             treatments,
             guilds,
             titles,

@@ -425,6 +425,12 @@ void AFFPlayerController::PlayerTick(float DeltaTime)
 			}
 		}
 	}
+	const bool bTalksNow = bInControl && !bActing && IsInputKeyDown(FFKeys::Of(TEXT("talk")));
+	if (bTalksNow != bTalks)
+	{
+		bTalks = bTalksNow;
+		OnTalk.Broadcast(bTalks);
+	}
 	UFFLinkSubsystem* Game = Link();
 	if (Game && Tool && bInControl && !Held && !bWalking && !bWatching && !bActing)
 	{
@@ -435,6 +441,10 @@ void AFFPlayerController::PlayerTick(float DeltaTime)
 		if (WasInputKeyJustPressed(FFKeys::Of(TEXT("call_horse"))))
 		{
 			Tool->CallHorse(*Game);
+		}
+		if (WasInputKeyJustPressed(FFKeys::Of(TEXT("use_skill"))))
+		{
+			Tool->UseSkill(*Game);
 		}
 	}
 	if (Game)
