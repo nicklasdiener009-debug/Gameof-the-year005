@@ -100,8 +100,12 @@ impl Wire for GearCode {
         if metal > 7 || grip > 3 || fitting > 3 {
             return Err(Bad::Value);
         }
+        let parts = metal | grip << 3 | fitting << 5;
+        if parts == MORE_PARTS {
+            return Err(Bad::Value); // written in the longer form
+        }
         let [head, body, limbs] = all.map(|n| n & 15);
-        Ok(Self([weapon.into(), head, body, limbs, metal | grip << 3 | fitting << 5]))
+        Ok(Self([weapon.into(), head, body, limbs, parts]))
     }
 }
 
@@ -131,6 +135,10 @@ wire_enum! {
         7 Take { entity: EntityId, item: ItemId, amount: u32 },
         8 Put { entity: EntityId, item: ItemId, amount: u32 },
         9 Mine { deposit: DepositId },
+        /// Gathers wood at the tree that stands at `at`, like `Mine` until the player walks.
+        83 Chop { at: Pos },
+        /// Cold water on the hot rock behind an own Fire Stack.
+        85 Quench { fire: EntityId },
         10 CraftByHand { recipe: RecipeId, times: u16 },
         /// Brings a part of what an unlock costs. It is reached with the last missing piece,
         /// and more than is missing is refused. `amount` 0 only when nothing is missing any

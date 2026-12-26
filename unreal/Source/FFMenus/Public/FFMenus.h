@@ -80,6 +80,8 @@ public:
 	bool ChangeKey(const FString& Action);
 	/// Why something was refused, by its word in crates/api such as "no_room".
 	void Refuse(const FString& Why);
+	/// Takes everything the menus draw off the picture, for a photo, or puts it back.
+	void SetHidden(bool bHidden);
 
 	/// True: give us the mouse and let the body stand still. False: take it back.
 	FFFOnMenusOpen OnOpen;

@@ -9,7 +9,7 @@ pub use blocks::{Block, Blocks, Spot};
 pub use land::{Kind, Land, Thing, ThingKind, CELL_MM, TILE_CELLS, TILE_MM, WATER_CELLS, WATER_MM};
 pub use pack::{Pack, PackDeposit, Place, Site};
 
-use ff_api::{Box3, DepositId, Ground, SiteId, Solids, TeamId};
+use ff_api::{Box3, BuildKind, DepositId, Ground, SiteId, Solids, TeamId};
 use ff_base::{Bad, Pos, StateHash};
 use ff_content::{Content, ResourceId};
 
@@ -25,6 +25,32 @@ pub struct OrePlace {
     pub resource: ResourceId,
     pub purity_pct: u16,
     pub site: SiteId,
+}
+
+/// So near to the middle of a vein it can be worked with fire, or sounded.
+pub const VEIN_MM: u64 = 24_000;
+
+fn cracks(content: &Content, vein: &OrePlace) -> bool {
+    let crack = |r: &ff_content::Resource| content.balance.contains_key(&format!("crack_{}", r.id));
+    content.resource(vein.resource).is_some_and(crack)
+}
+
+/// What is built to work a vein by hand.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum VeinWork {
+    Fire,
+    Stake,
+}
+
+impl VeinWork {
+    pub fn of(content: &Content, kind: &BuildKind) -> Option<Self> {
+        let BuildKind::Structure { id } = *kind else { return None };
+        match content.structure(id)?.id.as_str() {
+            "fire_stack" => Some(Self::Fire),
+            "sounding_stake" => Some(Self::Stake),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -71,6 +97,11 @@ impl Map {
         StateHash::of(pack)
     }
 
+    /// For made-up maps: see `Land::plant`.
+    pub fn plant(&mut self, name: &str, x: i32, z: i32) {
+        self.pack.land.plant(name, 350, 6000, x, z);
+    }
+
     pub fn land(&self) -> &Land {
         &self.pack.land
     }
@@ -111,6 +142,14 @@ impl Map {
 
     pub fn deposit(&self, id: DepositId) -> Option<&OrePlace> {
         self.deposits.get(usize::from(id.0))
+    }
+
+    /// The vein that a Fire Stack or Sounding Stake at this place works on: the nearest one near enough that can be
+    /// cracked.
+    pub fn vein_to_work(&self, content: &Content, at: Pos) -> Option<DepositId> {
+        let flat = |d: &OrePlace| Pos { y: at.y, ..d.pos }.distance(at);
+        let near = self.deposits().filter(|(_, d)| flat(d) <= VEIN_MM && cracks(content, d));
+        near.min_by_key(|(id, d)| (flat(d), *id)).map(|(id, _)| id)
     }
 
     pub fn deposits(&self) -> impl Iterator<Item = (DepositId, &OrePlace)> {

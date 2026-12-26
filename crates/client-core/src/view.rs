@@ -7,7 +7,7 @@ use crate::walker::Walker;
 use ff_animals::carts::{self, Built as _};
 use ff_api::{
     Box3, BuildKind, Deposit, EntityId, Event, Guild, PlayerCommand, PlayerId, PortRef, Refusal, RouteStop, SiteId,
-    Solids as _, Stack, TeamId,
+    Solids as _, Stack, TeamId, GATHER_REACH_MM,
 };
 use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::{Building, Built, Plan, Shape};
@@ -705,6 +705,9 @@ impl View {
                     return Err(Refusal::TooFar {});
                 }
                 self.may_have(kind)?;
+                if ff_terrain::VeinWork::of(content, kind).is_some() {
+                    land.vein_to_work(content, *pos).ok_or(Refusal::NotPossibleHere {})?;
+                }
                 let bodies = self.bodies();
                 let site = land.site_at(pos.x, pos.z);
                 let plan = self.building.plan_block(content, land, &bodies, self.team, site, kind, *pos, turn.get());
@@ -1342,7 +1345,12 @@ impl View {
             PlayerCommand::KeepDrawing { .. } => {}
             PlayerCommand::Mine { deposit } => {
                 let ore = self.land.deposit(*deposit).ok_or(Refusal::NoSuchThing {})?;
-                if !self.walker.pos.within(ore.pos, HAND_REACH_MM) {
+                if !self.walker.pos.within(ore.pos, GATHER_REACH_MM) {
+                    return Err(Refusal::TooFar {});
+                }
+            }
+            PlayerCommand::Chop { at } => {
+                if !self.walker.pos.within(*at, HAND_REACH_MM) {
                     return Err(Refusal::TooFar {});
                 }
             }
@@ -1362,6 +1370,7 @@ impl View {
             | PlayerCommand::Steal { .. }
             | PlayerCommand::DropPart {}
             | PlayerCommand::Repair { .. }
+            | PlayerCommand::Quench { .. }
             | PlayerCommand::PickUpPart {}
             | PlayerCommand::UseHomingStone {}
             | PlayerCommand::Cross { .. } => {}

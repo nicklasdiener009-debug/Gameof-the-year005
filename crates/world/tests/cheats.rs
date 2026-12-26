@@ -114,7 +114,7 @@ fn aimed(w: &World, player: PlayerId, rng: &mut Rng) -> PlayerCommand {
     // Now and then the hour that is really coming.
     let hour = w.raids().next_hour().filter(|_| yes).map_or(amount, |h| h.0);
     let clock = ClockId(rng.below(4) as u16);
-    match rng.below(68) {
+    match rng.below(71) {
         0 => C::Place {
             kind: BuildKind::Machine { id: MachineId(any(rng, c.machines.len())) },
             pos,
@@ -195,6 +195,9 @@ fn aimed(w: &World, player: PlayerId, rng: &mut Rng) -> PlayerCommand {
         63 | 64 => C::RobStore { store: entity },
         65 => C::SetLook { look: Look { skin: small, bare: rng.below(3) as u8, dye: small } },
         66 => C::CallHorse {},
+        67 => C::Chop { at: pos },
+        68 => C::Forge { what: small, parts: u32::from(small) << rng.below(12), work: [small; 6] },
+        69 => C::Quench { fire: entity },
         _ => match small {
             0 => C::AcceptOrder { market: entity, item },
             1 => C::DeliverOrder { market: entity, item, amount },

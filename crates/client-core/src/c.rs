@@ -1378,6 +1378,8 @@ impl FfClient {
                 Event::Finished {} => new.what = 11,
                 // The contract itself is in the team's news.
                 Event::OrderNews { .. } => return,
+                // So is what a fire or a stake at a vein says.
+                Event::Vein { .. } => return,
                 Event::ClockChanged { clock } => (new.what, new.item) = (13, clock.0.into()),
                 // It is in `doors`, for everybody who sees it.
                 Event::DoorMoved { .. } => return,
@@ -1851,7 +1853,7 @@ pub unsafe extern "C" fn ff_hands(
             let eye = [eye.x, eye.y, eye.z].map(|v| v * 1000.0);
             let (sight, felt) = c.client.handle(eye, [d.x, d.y, d.z], fingers.read(), fingers.seconds);
             c.look = Look::new(c.client.content(), &sight);
-            c.hands.fill(&c.client, &felt, &c.look.face, sight.use_would)
+            c.hands.fill(&c.client, &felt, &c.look.face, &sight)
         })
     }
 }

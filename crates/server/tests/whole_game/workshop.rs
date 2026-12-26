@@ -220,14 +220,14 @@ impl Run {
             let output = r.outputs[0].0;
             let made = |game: &Game| game.world.factory().flows().get(&output).map_or(0, |f| f.made);
             let before = made(&self.game);
-            let engine = blocks[1];
-            let motor = c.machine(engine.id).unwrap();
-            let fuel = motor.fuels[0].item;
-
+            // A clamp burns by itself and has no engine.
+            let engine = blocks.get(1).filter(|_| watts > 0 || m.stores_kj > 0).copied();
             let clinker = c.find_item("clinker").unwrap();
             for _ in 0..r.ticks * 2 + 200 {
                 self.step(ff_base::STEPS_PER_TICK);
-                if self.game.world.tick().is_multiple_of(100) {
+                if let Some(engine) = engine.filter(|_| self.game.world.tick().is_multiple_of(100)) {
+                    let motor = c.machine(engine.id).unwrap();
+                    let fuel = motor.fuels[0].item;
                     let v = self.game.world.factory().view(&c, engine.entity).unwrap();
                     let stock = |item| v.inside.iter().filter(|s| s.item == item).map(|s| s.amount).sum::<u32>();
                     if stock(clinker) > 0 {
