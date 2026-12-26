@@ -7,7 +7,7 @@ use alive::{toward, Alive};
 use ff_api::{Box3, BuildKind, EntityId, Event, PlayerCommand, PlayerId, RaidSide, Solids};
 use ff_base::Pos;
 use ff_client_core::c::{FfBlow, FfDoor, FfNote};
-use ff_client_core::{Client, Happened, Moving, NearMachine, Shape, SwordDoing};
+use ff_client_core::{Client, Happened, Moving, NearMachine, RaidReport, Shape, SwordDoing};
 use ff_content::{ItemId, StructureId};
 use ff_drawing::wrapped;
 use ff_protocol::{BodyNews, Doing};
@@ -129,6 +129,8 @@ pub struct Listening {
     /// Machines of the own team whose key part raiders pulled in the raid that is on.
     robbed: Vec<EntityId>,
     defends: bool,
+    /// The own team went raiding, and this was the last report then.
+    went: Option<Option<RaidReport>>,
     /// The player carries something out of another team's stores.
     haul: bool,
     alive: Alive,
@@ -159,6 +161,7 @@ impl Listening {
             rolling: BTreeMap::new(),
             robbed: vec![],
             defends: false,
+            went: None,
             haul: false,
             alive: Alive::default(),
         };
@@ -338,6 +341,9 @@ impl Listening {
             Happened::Did(_) => return,
         };
         self.raid(e);
+        if matches!(e, Event::RaidStarted { side: RaidSide::Raiding {}, .. }) {
+            self.went = Some(client.raid_report().cloned());
+        }
         match *e {
             Event::StageReached { .. } => self.ask(1),
             Event::Finished {} => self.ask(6),
@@ -355,6 +361,18 @@ impl Listening {
     /// The music plays this cue.
     fn ask(&mut self, cue: u8) {
         self.cue = (cue, self.now + CUE);
+    }
+
+    /// Who went raiding hears how it went as soon as the report of it is in.
+    fn raided(&mut self, report: Option<&RaidReport>) {
+        let Some((before, now)) = self.went.as_ref().zip(report) else { return };
+        if before.as_ref() == Some(now) {
+            return;
+        }
+        if let Some(cue) = raid_cue(now) {
+            self.ask(cue);
+        }
+        self.went = None;
     }
 
     /// Who was raided hears at the end whether something is gone.
@@ -528,6 +546,7 @@ impl Listening {
         }
 
         self.happened(client, client.happened());
+        self.raided(client.raid_report());
         self.workers(client);
         self.swords(client);
         self.riding(client);
@@ -674,6 +693,12 @@ impl Listening {
         self.belts = squares.keys().copied().collect();
         squares.into_iter().for_each(|(s, all)| self.ear.belts(s, all));
     }
+}
+
+/// The cue for who went raiding: won with something brought home, else lost. A team that was raided
+/// too has had its cue when the raid ended.
+fn raid_cue(report: &RaidReport) -> Option<u8> {
+    (report.at.is_some() && report.by.is_none()).then_some(if report.won.is_empty() { 3 } else { 2 })
 }
 
 /// Places in the lists of `Event.Placed` and `Event.Removed`: wood, stone, iron, a machine, a line.
@@ -1139,6 +1164,17 @@ mod tests {
         assert_eq!(tools.map(super::alarm_of), [0, 1, 4, 6, 7, 8]);
         // A machine that is being robbed rings the bell in its hub.
         assert_eq!(super::alarm_of("hearth"), 2);
+    }
+
+    #[test]
+    fn a_raid_of_the_own_team_ends_with_its_cue() {
+        use ff_client_core::{RaidLoot, RaidReport};
+        let went = |won: usize, by: Option<Vec<String>>| {
+            let loot = RaidLoot { item: ff_content::ItemId(1), amount: 1, part: false, from: None };
+            super::raid_cue(&RaidReport { at: Some(vec![]), by, won: vec![loot; won], ..RaidReport::default() })
+        };
+        assert_eq!([went(1, None), went(0, None), went(1, Some(vec![]))], [Some(2), Some(3), None]);
+        assert_eq!(super::raid_cue(&RaidReport::default()), None);
     }
 
     #[test]
