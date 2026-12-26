@@ -11,7 +11,7 @@ use std::f32::consts::{PI, TAU};
 
 pub const DEEP: Color32 = rgb(0x100F0D);
 /// The middle tone of the windows' plates.
-pub const PLATE: Color32 = rgb(0x171513);
+pub const PLATE: Color32 = rgb(0x201A14);
 /// Old brass: every line that isn't lit.
 pub const BRASS: Color32 = rgb(0xB59666);
 /// Names, brighter than text.
@@ -43,25 +43,6 @@ fn snap(p: &Painter, on: Rect) -> Rect {
 fn mid(p: &Painter, v: f32) -> f32 {
     let px = hair(p);
     (v / px).round() * px + px / 2.0
-}
-
-/// Colours from the top to the bottom at these parts of the height.
-fn shaded(p: &Painter, on: Rect, colours: &[(f32, Color32)]) {
-    let mut mesh = Mesh::default();
-    for (part, colour) in colours {
-        let y = on.top() + on.height() * part;
-        mesh.colored_vertex(pos2(on.left(), y), *colour);
-        mesh.colored_vertex(pos2(on.right(), y), *colour);
-    }
-    for i in 0..colours.len() as u32 - 1 {
-        mesh.add_triangle(2 * i, 2 * i + 1, 2 * i + 2);
-        mesh.add_triangle(2 * i + 1, 2 * i + 2, 2 * i + 3);
-    }
-    p.add(Shape::mesh(mesh));
-}
-
-fn plain(p: &Painter, on: Rect, top: Color32, bottom: Color32) {
-    shaded(p, on, &[(0.0, top), (1.0, bottom)]);
 }
 
 /// Light that fades to nothing at the rim of an ellipse.
@@ -101,64 +82,168 @@ fn rim(name: &str) -> f32 {
 pub fn plate(p: &Painter, name: &str, on: Rect) {
     let on = snap(p, on.shrink(rim(name)));
     let (top, bottom, edge) = match name {
-        "card" => (rgb(0x25211C), rgb(0x1B1815), line(p, 0.38)),
-        "card_over" => (rgb(0x2D2822), rgb(0x211D19), line(p, 0.85)),
-        "card_off" => (rgb(0x1C1916), rgb(0x181613), line(p, 0.22)),
-        "button" => (rgb(0x211E1A), rgb(0x211E1A), line(p, 0.5)),
-        "button_over" => (rgb(0x2B2621), rgb(0x2B2621), line(p, 0.95)),
-        "button_off" => (rgb(0x1C1916), rgb(0x1C1916), line(p, 0.3)),
-        "card_hot" => (rgb(0x3A2C18), rgb(0x241C12), Stroke::new(1.5, GOLD)),
-        "slot_hot" | "button_down" => (rgb(0x3A2C18), rgb(0x241C12), line(p, 0.6)),
-        "sunk" | "track" => (DEEP, DEEP, line(p, 0.45)),
-        "slot" => (DEEP, rgb(0x151310), line(p, 0.38)),
-        "slot_empty" => (rgb(0x141210), rgb(0x141210), line(p, 0.2)),
+        "card" => (rgb(0x372D23), rgb(0x2B231B), line(p, 0.25)),
+        "card_over" => (rgb(0x43372A), rgb(0x352B21), line(p, 0.8)),
+        "card_off" => (rgb(0x231E18), rgb(0x1E1914), line(p, 0.15)),
+        "button" => (rgb(0x3A2F24), rgb(0x30271E), line(p, 0.35)),
+        "button_over" => (rgb(0x4A3C2C), rgb(0x3C3124), line(p, 0.9)),
+        "button_off" => (rgb(0x221D17), rgb(0x221D17), line(p, 0.18)),
+        "card_hot" => (rgb(0x4A371F), rgb(0x33271A), Stroke::new(1.5, GOLD)),
+        "slot_hot" => (rgb(0x4A371F), rgb(0x33271A), Stroke::new(2.0, GOLD)),
+        "button_down" => (rgb(0x3A2C18), rgb(0x241C12), line(p, 0.6)),
+        "sunk" | "track" => (DEEP, DEEP, line(p, 0.28)),
+        "slot" => (rgb(0x3A2F24), rgb(0x2B231B), line(p, 0.38)),
+        "slot_empty" => (rgb(0x110D0A), rgb(0x18130F), line(p, 0.14)),
         "slot_bad" => (rgb(0x3B150E), rgb(0x2A100B), Stroke::new(hair(p), BAD)),
-        "button_gold" => (rgb(0xF0B055), rgb(0xD28A2C), Stroke::NONE),
-        "button_gold_over" => (rgb(0xFFC672), rgb(0xE09A3A), Stroke::NONE),
+        "button_gold" => (rgb(0xF8C065), rgb(0xDA8B28), Stroke::NONE),
+        "button_gold_over" => (rgb(0xFFD280), rgb(0xE89C39), Stroke::NONE),
         // On the world itself, which shines through a little.
-        "leaf" => (rgb(0x1A1815).gamma_multiply(0.9), rgb(0x141210).gamma_multiply(0.9), line(p, 0.5)),
+        "leaf" => (rgb(0x261F18).gamma_multiply(0.92), rgb(0x19140F).gamma_multiply(0.92), line(p, 0.5)),
         "ribbon_bad" => (rgb(0x3B150E), rgb(0x2A100B), Stroke::new(hair(p), BAD)),
         _ => unreachable!("there is no piece {name}"),
     };
-    plain(p, on, top, bottom);
-    p.rect_stroke(on, 0.0, edge, StrokeKind::Inside);
-    if name == "slot_hot" {
-        p.rect_filled(Rect::from_min_max(pos2(on.left(), on.bottom() - 2.5), on.max), 0.0, GOLD);
-    }
+    // Where things lie, the top is a pointed arch, as on the guild's gates.
+    let way = match name {
+        "slot" | "slot_empty" | "slot_hot" | "slot_bad" if on.width() > 30.0 => arch(on),
+        "button_gold" | "button_gold_over" => round(on, on.height() / 2.0),
+        "track" => round(on, 3.0),
+        _ => round(on, (on.height() * 0.3).min(12.0)),
+    };
+    filled(p, way, on, top, bottom, edge);
 }
 
-/// The window: one plate, two hairlines, and a pointed arch laid into every corner.
+/// A shape with its colours from the top to the bottom and a smooth rim.
+fn filled(p: &Painter, way: Vec<Pos2>, on: Rect, top: Color32, bottom: Color32, edge: Stroke) {
+    let at = |y: f32| top.lerp_to_gamma(bottom, ((y - on.top()) / on.height().max(1.0)).clamp(0.0, 1.0));
+    let mut mesh = Mesh::default();
+    mesh.colored_vertex(on.center(), at(on.center().y));
+    for q in &way {
+        mesh.colored_vertex(*q, at(q.y));
+    }
+    let n = way.len() as u32;
+    for i in 0..n {
+        mesh.add_triangle(0, 1 + i, 1 + (i + 1) % n);
+    }
+    p.add(Shape::mesh(mesh));
+    // The rim also hides the steps of the mesh's own.
+    let edge = if edge.is_empty() { Stroke::new(hair(p), top.lerp_to_gamma(bottom, 0.5)) } else { edge };
+    p.add(Shape::closed_line(way, edge));
+}
+
+/// The points of a quarter circle around `middle`, from the angle `from`.
+fn quarter(middle: Pos2, radius: f32, from: f32) -> impl Iterator<Item = Pos2> {
+    (0..=6).map(move |i| middle + Vec2::angled(from + TAU / 4.0 * i as f32 / 6.0) * radius)
+}
+
+/// A rectangle with round corners, clockwise.
+fn round(on: Rect, radius: f32) -> Vec<Pos2> {
+    let r = radius.min(on.width() / 2.0).min(on.height() / 2.0);
+    let inner = on.shrink(r);
+    quarter(inner.left_top(), r, PI)
+        .chain(quarter(inner.right_top(), r, 1.5 * PI))
+        .chain(quarter(inner.right_bottom(), r, 0.0))
+        .chain(quarter(inner.left_bottom(), r, 0.5 * PI))
+        .collect()
+}
+
+/// A pointed arch over round lower corners, clockwise.
+pub fn arch(on: Rect) -> Vec<Pos2> {
+    let (w, h) = (on.width(), on.height());
+    let r = (h * 0.14).min(12.0);
+    let at = |x: f32, y: f32| on.min + vec2(x * w, y * h);
+    let bend = |a: Pos2, b: Pos2, c: Pos2, d: Pos2| {
+        (0..=8).map(move |i| {
+            let t = i as f32 / 8.0;
+            let u = 1.0 - t;
+            (a.to_vec2() * u * u * u
+                + b.to_vec2() * 3.0 * u * u * t
+                + c.to_vec2() * 3.0 * u * t * t
+                + d.to_vec2() * t * t * t)
+                .to_pos2()
+        })
+    };
+    let inner = on.shrink(r);
+    bend(at(0.0, 0.26), at(0.0, 0.09), at(0.26, 0.05), at(0.5, 0.0))
+        .chain(bend(at(0.5, 0.0), at(0.74, 0.05), at(1.0, 0.09), at(1.0, 0.26)).skip(1))
+        .chain(quarter(pos2(on.right() - r, inner.bottom()), r, 0.0))
+        .chain(quarter(pos2(on.left() + r, inner.bottom()), r, 0.5 * PI))
+        .collect()
+}
+
+/// The corners of a toothed wheel between two angles.
+fn teeth(middle: Pos2, radius: f32, count: usize, from: f32, part: f32) -> Vec<Pos2> {
+    let steps = (count as f32 * 4.0 * part).round() as usize;
+    (0..=steps)
+        .map(|i| {
+            let far = if i % 4 < 2 { radius } else { radius * 0.78 };
+            middle + Vec2::angled(from + TAU * i as f32 / (count * 4) as f32) * far
+        })
+        .collect()
+}
+
+fn fan(p: &Painter, middle: Pos2, rim: Vec<Pos2>, colour: Color32) {
+    let mut mesh = Mesh::default();
+    mesh.colored_vertex(middle, colour);
+    for q in &rim {
+        mesh.colored_vertex(*q, colour);
+    }
+    for i in 1..rim.len() as u32 {
+        mesh.add_triangle(0, i, i + 1);
+    }
+    p.add(Shape::mesh(mesh));
+    p.add(Shape::line(rim, Stroke::new(hair(p), colour)));
+}
+
+/// A dark field under one great arch, for the thing that is looked at.
+pub fn hero(p: &Painter, on: Rect) {
+    let (w, h) = (on.width(), 70.0);
+    let r = 14.0;
+    let top = |i: usize| {
+        let t = i as f32 / 24.0;
+        let lift = (1.0 - (2.0 * t - 1.0).powi(2)).max(0.0).powf(0.4);
+        pos2(on.left() + w * t, on.top() + h * (1.0 - lift))
+    };
+    let inner = on.shrink(r);
+    let way: Vec<Pos2> = (0..=24)
+        .map(top)
+        .chain(quarter(pos2(inner.right(), inner.bottom()), r, 0.0))
+        .chain(quarter(pos2(inner.left(), inner.bottom()), r, 0.5 * PI))
+        .collect();
+    filled(p, way, on, rgb(0x1D1610), rgb(0x130F0B), line(p, 0.35));
+    glow(p, pos2(on.center().x, on.top() + 130.0), vec2(w * 0.46, 120.0), rgb(0xFFA046).gamma_multiply(0.16));
+}
+
+/// The guild's sign: a gear wheel with a hole in the colour of what lies under it.
+pub fn gear(p: &Painter, middle: Pos2, radius: f32, colour: Color32, under: Color32) {
+    fan(p, middle, teeth(middle, radius, 10, 0.0, 1.0), colour);
+    p.circle_filled(middle, radius * 0.34, under);
+}
+
+/// The window: a rounded plate with a brass rim and a quarter of a gear wheel in every corner.
 pub fn window(p: &Painter, on: Rect) {
     let on = snap(p, on);
-    let shadow = Shadow { offset: [0, 10], blur: 40, spread: 2, color: Color32::from_black_alpha(170) };
-    p.add(shadow.as_shape(on, 0.0));
-    plain(p, on, rgb(0x1A1815).gamma_multiply(0.975), rgb(0x141210).gamma_multiply(0.975));
-    p.rect_stroke(on, 0.0, line(p, 0.55), StrokeKind::Inside);
-    let inner = snap(p, on.shrink(6.0));
-    for (corner, x, y) in [
-        (inner.left_top(), 1.0, 1.0),
-        (inner.right_top(), -1.0, 1.0),
-        (inner.left_bottom(), 1.0, -1.0),
-        (inner.right_bottom(), -1.0, -1.0),
-    ] {
-        let to = |x_: f32, y_: f32| corner + vec2(x_ * x, y_ * y);
-        const LONG: f32 = 44.0;
-        const TIP: f32 = LONG * 0.42;
-        let mut way = arc((0.0, LONG), (TIP, TIP), LONG * 1.35);
-        way.extend(arc((TIP, TIP), (LONG, 0.0), LONG * 1.35));
-        let way = way.into_iter().map(|(x, y)| to(x, y)).collect();
-        p.add(Shape::line(way, Stroke::new(hair(p).max(0.75), BRASS.gamma_multiply(0.85))));
-        p.circle_filled(to(7.0, 7.0), 2.0, BRASS);
+    panel(p, on);
+    p.add(Shape::closed_line(round(on.shrink(6.0), 13.0), line(p, 0.18)));
+    let inner = on.shrink(5.0);
+    for (corner, from) in
+        [(inner.left_top(), 0.0), (inner.right_top(), 0.25), (inner.right_bottom(), 0.5), (inner.left_bottom(), 0.75)]
+    {
+        let from = from * TAU;
+        let middle = corner + Vec2::angled(from + TAU / 8.0) * 4.0;
+        fan(p, middle, teeth(middle, 21.0, 16, from, 0.25), rgb(0xA9813F));
+        let hub: Vec<Pos2> = quarter(middle, 11.0, from).collect();
+        fan(p, middle, hub, rgb(0x221B15));
+        p.circle_filled(middle + Vec2::angled(from + TAU / 8.0) * 6.0, 2.0, HEAD);
     }
 }
 
 /// A smaller plate beside the window, of the same make.
 pub fn panel(p: &Painter, on: Rect) {
     let on = snap(p, on);
-    let shadow = Shadow { offset: [0, 10], blur: 40, spread: 2, color: Color32::from_black_alpha(170) };
-    p.add(shadow.as_shape(on, 0.0));
-    plain(p, on, rgb(0x1A1815).gamma_multiply(0.975), rgb(0x141210).gamma_multiply(0.975));
-    p.rect_stroke(on, 0.0, line(p, 0.55), StrokeKind::Inside);
+    let shadow = Shadow { offset: [0, 14], blur: 46, spread: 2, color: Color32::from_black_alpha(160) };
+    p.add(shadow.as_shape(on, 18.0));
+    let edge = line(p, 0.6);
+    filled(p, round(on, 18.0), on, rgb(0x261F18), rgb(0x19140F), edge);
 }
 
 /// Points of a circle's arc from one point to another, clockwise on the screen.
