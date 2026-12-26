@@ -258,7 +258,7 @@ void AFFFighters::Advance(double Steps)
 				FRandomStream Chance(What.Step);
 				for (int32 I = 0; I < (What.What == Happened::Parry ? 60 : 32); ++I)
 				{
-					Flying.Add({At, Chance.VRand() * Chance.FRandRange(80.f, 420.f) + FVector(0.0, 0.0, 90.0), Chance.FRandRange(0.15f, 0.5f)});
+					Flying.Add({At, Chance.VRand() * Chance.FRandRange(80.f, 420.f) + FVector(0.0, 0.0, 90.0), float(Chance.FRandRange(0.15f, 0.5f))});
 				}
 			}
 		}

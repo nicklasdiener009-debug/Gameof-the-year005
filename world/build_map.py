@@ -19,7 +19,7 @@ import sys
 import tempfile
 
 import numpy as np
-from scipy.ndimage import distance_transform_edt, gaussian_filter, gaussian_filter1d, label, minimum_filter, minimum_position
+from scipy.ndimage import distance_transform_edt, label, minimum_filter, minimum_position
 from scipy.spatial import cKDTree
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -74,7 +74,7 @@ class Noise:
         """Smooth random hills of about this size, with spread 1."""
         step = max(1, int(metres / CELL / 5))        # large hills don't need the fine grid
         n = -(-N // step)
-        a = gaussian_filter(self.rng.standard_normal((n, n), dtype=np.float32), metres / CELL / step / 2, mode="wrap")
+        a = pack.gaussian_filter(self.rng.standard_normal((n, n), dtype=np.float32), metres / CELL / step / 2, mode="wrap")
         if step > 1:
             c = np.arange(N, dtype=np.float32) / step
             a = resample(a, c, c)
@@ -107,7 +107,7 @@ def resampled_line(points, step, soften):
     at = np.linspace(0, along[-1], n)
     line = np.stack([np.interp(at, along, p[:, i]) for i in (0, 1)], 1)
     if soften:
-        line = gaussian_filter1d(line, soften / step, axis=0, mode="nearest")
+        line = pack.gaussian_filter1d(line, soften / step, axis=0, mode="nearest")
         ends = smooth(0, soften * 2, np.minimum(at, at[-1] - at))[:, None]
         line = line * ends + np.stack([np.interp(at, along, p[:, i]) for i in (0, 1)], 1) * (1 - ends)
     return line
@@ -151,7 +151,7 @@ def carve_brooks(h, shaped):
             line[inside, 0] = straight["from"][0]
             wheels.append((np.flatnonzero(inside), straight["level"]))
         r, c = index(line)
-        low = gaussian_filter1d(h[r, c], 12) - .7
+        low = pack.gaussian_filter1d(h[r, c], 12) - .7
         first, last = wheels[0][0][0], wheels[-1][0][-1]
         low[:first] = np.maximum(low[:first], wheels[0][1])
         low[first:last + 1] = np.interp(np.arange(first, last + 1), np.concatenate([w for w, _ in wheels]),
@@ -507,7 +507,7 @@ def build(plan_dir):
     # Crags: hillsides break into steep steps with ledges between them. Where the rock is
     # softer the slope stays whole, so there is always a way up.
     own = Noise(plan["seed"] + 4000)
-    gz, gx = np.gradient(gaussian_filter(h[::4, ::4], 3), CELL * 4)
+    gz, gx = np.gradient(pack.gaussian_filter(h[::4, ::4], 3), CELL * 4)
     hill = resample(smooth(.22, .5, np.hypot(gx, gz)).astype(np.float32), np.arange(N) / 4, np.arange(N) / 4)
     hard = smooth(-.9, -.2, own(260) + .35 * own(60))
     ways = np.concatenate([resampled_line(route["points"], 10, 22) for route in plan["routes"] if route["possible"]]
@@ -564,7 +564,7 @@ def build(plan_dir):
                 line = resampled_line(line * (1 - w) + old[i] * w, 2, 6)
             rr, cc = index(line)
             lines.append(line)
-            heights.append(gaussian_filter1d(gaussian_filter(h[rr, cc], 1), 12, mode="nearest"))
+            heights.append(pack.gaussian_filter1d(pack.gaussian_filter(h[rr, cc], 1), 12, mode="nearest"))
     # The town lies on an island: a causeway leads there from the shore on the side of the first start.
     home_x, home_z = plan["sites"][0]["x"] - plan["town"]["x"], plan["sites"][0]["z"] - plan["town"]["z"]
     out = np.array([home_x, home_z]) / math.hypot(home_x, home_z)
@@ -572,7 +572,7 @@ def build(plan_dir):
     line = resampled_line([town + out * CAUSEWAY_FROM, town + out * CAUSEWAY_TO], 2, 0)
     rr, cc = index(line)
     lines.append(line)
-    heights.append(np.maximum(gaussian_filter1d(gaussian_filter(h[rr, cc], 1), 12, mode="nearest"), LAKE + CAUSEWAY_UP))
+    heights.append(np.maximum(pack.gaussian_filter1d(pack.gaussian_filter(h[rr, cc], 1), 12, mode="nearest"), LAKE + CAUSEWAY_UP))
     road_d, road_h = nearest(np.concatenate(lines), np.concatenate(heights), 40)
     w = np.where(road_d < 40, 1 - smooth(ROAD_HALF + 1, ROAD_SHOULDER, road_d), 0)
     w = np.where((river_d < 30) | (brook_d < 9), 0, w)
