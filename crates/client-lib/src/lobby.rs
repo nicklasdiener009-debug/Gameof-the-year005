@@ -120,6 +120,7 @@ impl Home {
     }
 
     fn stop(&self) {
+        ff_client_core::tunnel::serve(None);
         self.stop.now();
         self.ways.iter().for_each(Ways::end);
     }
@@ -337,7 +338,8 @@ fn in_order(usual: Ipv4Addr, mut others: Vec<Ipv4Addr>) -> Vec<Ipv4Addr> {
 
 /// The address as friends get it: `ip:port,ip:port#fingerprint`.
 fn found_at(ips: &[Ipv4Addr], port: u16, print: &str) -> String {
-    let places: Vec<String> = ips.iter().map(|ip| format!("{ip}:{port}")).collect();
+    let places = ips.iter().map(|ip| format!("{ip}:{port}"));
+    let places: Vec<String> = places.chain(ff_client_core::tunnel::place()).collect();
     format!("{}#{print}", places.join(","))
 }
 
@@ -543,6 +545,14 @@ impl Lobby {
         self.send(&wish)["ok"] == true
     }
 
+    /// Into the world of this invitation, as when it is pasted into the menu. False: it is none.
+    pub fn join(&mut self, invitation: &str) -> bool {
+        if self.start.book.name.is_empty() {
+            self.send(&json!({"do": "rename_player", "name": "Player"}));
+        }
+        self.send(&json!({"do": "join_world", "invitation": invitation}))["ok"] == true
+    }
+
     fn connect(&mut self, world: &World, address: &str, code: &str) {
         let (content, land) = (self.content.clone(), self.land.clone());
         let name = if world.who.is_empty() { &self.start.book.name } else { &world.who };
@@ -659,6 +669,7 @@ impl Lobby {
         let Some(world) = self.entered() else { return };
         world.port = port;
         let world = world.clone();
+        ff_client_core::tunnel::serve(Some(port));
         self.connect(&world, &format!("{}:{port}#{print}", Ipv4Addr::LOCALHOST), "");
         if let Some(client) = &mut self.client {
             client.found_at(found_at(&own_addresses(), port, print));

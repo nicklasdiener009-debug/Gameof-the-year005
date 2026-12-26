@@ -203,7 +203,8 @@ fn look_after(host: &Host, port: u16, woken: &Receiver<()>) {
             alone = None;
         }
         let near = here.iter().map(|ip| format!("{ip}:{port}"));
-        let mut places: Vec<String> = near.chain(hole.as_ref().map(|h| h.outside.to_string())).collect();
+        let mut places: Vec<String> =
+            near.chain(hole.as_ref().map(|h| h.outside.to_string())).chain(ff_client_core::tunnel::place()).collect();
         places.dedup();
         host.owner.wish(Wish::FoundAt(places));
         match woken.recv_timeout(LOOK_AGAIN) {
