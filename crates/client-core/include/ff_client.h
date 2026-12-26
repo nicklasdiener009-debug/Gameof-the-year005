@@ -581,7 +581,7 @@ typedef struct FfFrame {
     const FfVehicle *vehicles; /* all in sight */
     size_t vehicle_count;
     uint32_t riding; /* the vehicle the player is on, or 0 */
-    uint32_t reserved2;
+    uint32_t moving; /* the player: a sum of FF_WALKS and so on, as in FfBody */
     const FfCart *carts; /* all of the own team, others in sight */
     size_t cart_count;
     const FfRoute *routes; /* of the own team */

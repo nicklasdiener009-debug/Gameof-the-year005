@@ -295,6 +295,16 @@ class People(unittest.TestCase):
         self.assertGreater(got["soles"], 0.0, "the feet go through the boat")
         self.assertGreater(got["knees"], 0.5, "the legs are not bent")
 
+    def test_the_own_hands_wait_in_the_picture(self):
+        for rate in (30, 144):
+            got = self.measured("own", rate)
+            self.assertGreater(got["low"], -31, "a wrist hangs far below the picture (degrees)")
+            self.assertLess(got["high"], -8, "a hand is where the player aims")
+            self.assertLess(got["side"], 46, "a hand is out of the picture")
+            self.assertLess(got["quickest"], 7, "a hand jumps (metres a second)")
+            self.assertLess(got["arms"], 0.002, "an arm grows")
+            self.assertEqual(got["hammers"], 1, "the hammer waits on land and is put away in the water")
+
     def test_who_crouches_is_lower(self):
         for rate in (30, 144):
             got = self.measured("crouch", rate)

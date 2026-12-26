@@ -32,6 +32,26 @@ namespace FFPerson
 	/// Gestures, as somebody chose them: the numbers of the library from `FF_WAVES` on.
 	enum class Shows : uint32_t { Nothing, Waves = 16, Beckons, Cheers, Claps, Nods, ShakesHead, Bows, Dances, Points, End };
 
+	/// The own hands, seen from the own eyes while nothing else keeps them busy: the hammer waits in the right one.
+	struct Ready
+	{
+		float Much = 0;                  // how far the hands are up, 0 to 1
+		float Steps = 0;                 // 0 the left foot lands, 0.5 the right one
+		float Walks = 0, Runs = 0;       // how much of each
+		float Swims = 0, Ahead = 0;      // in the water, and there going ahead instead of staying
+		float Stroke = 0;                // where the stroke is, 0 to 1
+		float Sinks = 0;                 // behind a jump or a landing, metres
+
+		/// One picture on. `bFree`: no work, load or weapon needs the hands. Metres a second.
+		void Go(float Time, bool bFree, float Speed, float Rising, bool bOnGround, bool bSwimming);
+
+	private:
+		float Sinking = 0, Fell = 0;
+
+	public:
+		bool Hammers() const { return Much > 0.35f && Swims < 0.35f; }
+	};
+
 	/// What is known about a person in this picture. The world here: metres, y up, a turn of 0 looks along z.
 	struct Seen
 	{
@@ -56,6 +76,7 @@ namespace FFPerson
 		Fighting Fight;
 		Shows Gesture = Shows::Nothing;
 		double GestureFor = 0;        // seconds since it began
+		Ready Own;
 	};
 
 	class PersonPose
@@ -76,7 +97,7 @@ namespace FFPerson
 		/// Where the thing in the right hand is: handle along x, striking face along y.
 		Place Tool() const { return M.Held(Now); }
 		/// Whether that hand holds the hammer.
-		bool HasHammer() const { return Mode.What == Does::Building || Mode.What == Does::Repairing; }
+		bool HasHammer() const { return Mode.What == Does::Building || Mode.What == Does::Repairing || W.Own.Hammers(); }
 		/// The blow of the clip landed in this step, or the grip closed.
 		bool bStruck = false;
 		/// 0 the left foot lands, 0.5 the right one.
@@ -122,6 +143,8 @@ namespace FFPerson
 		bool HandShows(Shows What, int Side, Vec& To, Vec& Beat) const;
 		void Climb();
 		void Wield();
+		void Wait();
+		void CloseHand(int Side);
 		void HoldHand(int Side, Vec At, Vec Along);
 		void Sit();
 		void Row();

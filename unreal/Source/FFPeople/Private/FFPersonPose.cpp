@@ -126,6 +126,7 @@ namespace FFPerson
 		ReachOut(Time);
 		Gesture(Time);
 		Wield();
+		Wait();
 		Aprons();
 		bStarted = true;
 	}
@@ -927,22 +928,109 @@ namespace FFPerson
 		}
 	}
 
+	/// Closed fingers, as on the hammer.
+	void PersonPose::CloseHand(int Side)
+	{
+		Vec Unused;
+		M.At(M.Clips[Build], 0, Upper, Unused);
+		const auto& A = M.Arm[Side];
+		for (const int B : M.OnArm[Side])
+		{
+			if (B != A[UpperArm] && B != A[LowerArm] && B != A[Wrist]) { Pose[B] = Upper[B]; }
+		}
+	}
+
+	void Ready::Go(float Time, bool bFree, float Speed, float Rising, bool bOnGround, bool bSwimming)
+	{
+		const auto Nears = [Time](float& Is, float To, float Rate) { Is += (To - Is) * (1 - std::exp(-Rate * Time)); };
+		Much = Clamp(Much + (bFree ? 5.f : -6.f) * Time, 0, 1);
+		// As long as a full sway of the head (crates/hands/src/eyes.rs), so that both go together.
+		if (!bSwimming) { Steps = Part(Steps + Speed * Time / 3.1f); }
+		const bool bWalks = bOnGround && !bSwimming;
+		const float Hurry = Clamp((Speed - 5) / 2, 0, 1);
+		Nears(Runs, bWalks ? Hurry : 0, 7);
+		Nears(Walks, bWalks ? Clamp(Speed / 4, 0, 1) * (1 - Hurry) : 0, 8);
+		Nears(Swims, bSwimming ? 1.f : 0.f, 6);
+		Nears(Ahead, Clamp((Speed - 0.4f) / 0.8f, 0, 1), 4);
+		// The strokes others see (Swum).
+		Stroke = Part(Stroke + Time * Mix(0.5f, Clamp(0.32f + 0.17f * Speed, 0.5f, 0.85f), Ahead));
+
+		// Loose arms: they stay behind a jump, float in a fall and give way on landing.
+		const bool bFalls = !bOnGround && !bSwimming;
+		if (!bFalls && Fell < -1.5f) { Sinking += 0.11f * std::min(8.f, -Fell); }
+		Fell = bFalls ? Rising : 0;
+		const float Target = bFalls ? Clamp(0.010f * Rising, -0.035f, 0.035f) : 0;
+		for (float Left = std::min(Time, 0.25f); Left > 0; Left -= 1 / 120.f)
+		{
+			const float Bit = std::min(Left, 1 / 120.f);
+			Sinking += (196 * (Target - Sinks) - 20 * Sinking) * Bit;
+			Sinks += Sinking * Bit;
+		}
+	}
+
+	/// The own hands wait before the eyes, swing with the steps and pull through the water.
+	void PersonPose::Wait()
+	{
+		const Ready& O = W.Own;
+		if (O.Much <= 0) { return; }
+		const float Comes = Smooth(0, 1, O.Much);
+		const Vec Eyes = Now[M.KeyBone[Head]].P + EyesAt;
+		const float Round = Whole * O.Steps, Turns = Whole * O.Stroke;
+		for (int Side = 0; Side < 2; ++Side)
+		{
+			const float Out = Side == 0 ? 1.f : -1.f;
+			const auto Mine = [Out](Vec V) { return Vec{Out * V.X, V.Y, V.Z}; };
+			std::vector<Place> Was;
+			for (const int B : M.OnArm[Side]) { Was.push_back(Now[B]); }
+
+			// The left hand is ahead when the right foot lands.
+			const float Ahead = -std::cos(Round) * Out;
+			const float Breath = 0.004f * std::sin(Clock * 1.7f + float(Side));
+			Vec Waits = Side == 1 ? Vec{0.205f, -0.170f, 0.44f} : Vec{0.225f, -0.180f, 0.42f};
+			Waits += Vec{-0.03f * O.Runs, 0.02f * O.Runs, -0.02f * O.Runs};
+			const Vec Swings{Out * 0.008f * O.Walks * std::sin(Round), -0.010f * (O.Walks + O.Runs) * std::cos(2 * Round) + Breath + 0.030f * O.Runs * Ahead - O.Sinks,
+				0.012f * O.Walks * Ahead + 0.060f * O.Runs * Ahead};
+			const Vec Pulls{0.21f - 0.13f * std::cos(Turns - 0.5f), -0.135f - 0.045f * std::sin(Turns), 0.45f + 0.11f * std::cos(Turns)};
+			const Vec Sculls{0.22f + 0.06f * std::sin(Turns), -0.165f + 0.015f * std::cos(Turns), 0.42f};
+			const Vec At = Eyes + (Mine(Waits) + Swings).To(Mine(Sculls.To(Pulls, O.Ahead)), O.Swims);
+			// An open hand goes on as the arm points, the palm down.
+			const auto& A = M.Arm[Side];
+			const Quat Bent = M.Rest[A[LowerArm]].R.Back() * M.Rest[A[Wrist]].R;
+			BendArm(Side, At);
+			Now[A[Wrist]].R = (Now[A[LowerArm]].R * Bent).Unit();
+			for (const int B : M.OnArm[Side])
+			{
+				if (B != A[UpperArm] && B != A[LowerArm] && B != A[Wrist]) { Now[B] = Now[M.Bones[B].Parent] * Place{Pose[B], M.Bones[B].Rest.P}; }
+			}
+			if (const float Holds = Side == 1 ? 1 - Smooth(0.2f, 0.8f, O.Swims) : 0; Holds > 0)
+			{
+				std::vector<Place> Open;
+				for (const int B : M.OnArm[Side]) { Open.push_back(Now[B]); }
+				CloseHand(Side);
+				HoldHand(Side, At, Vec{0.16f, 0.66f, 0.72f - 0.20f * O.Runs * Ahead}.Unit());
+				size_t N = 0;
+				for (const int B : M.OnArm[Side])
+				{
+					Now[B] = {Open[N].R.To(Now[B].R, Holds), Open[N].P.To(Now[B].P, Holds)};
+					++N;
+				}
+			}
+			size_t I = 0;
+			for (const int B : M.OnArm[Side])
+			{
+				Now[B] = {Was[I].R.To(Now[B].R, Comes), Was[I].P.To(Now[B].P, Comes)};
+				++I;
+			}
+		}
+	}
+
 	/// The hands of somebody who fights go where the rules have the weapon.
 	void PersonPose::Wield()
 	{
 		const Fighting& F = W.Fight;
 		if (!F.bHeld || F.bLies) { return; }
-		// Closed hands, as on the hammer.
-		Vec Unused;
-		M.At(M.Clips[Build], 0, Upper, Unused);
-		for (int Side = 0; Side < 2; ++Side)
-		{
-			const auto& A = M.Arm[Side];
-			for (const int B : M.OnArm[Side])
-			{
-				if (B != A[UpperArm] && B != A[LowerArm] && B != A[Wrist]) { Pose[B] = Upper[B]; }
-			}
-		}
+		CloseHand(0);
+		CloseHand(1);
 		const Vec Way_ = F.Way.Unit();
 		if (F.Weapon == 4)
 		{

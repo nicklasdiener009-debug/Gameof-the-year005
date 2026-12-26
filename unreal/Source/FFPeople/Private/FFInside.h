@@ -76,6 +76,8 @@ struct AFFPeople::FInside
 	/// How far the arms are up in the picture, 0 to 1, and how far they are lifted into view, in degrees.
 	float ArmsUp = 0.f;
 	float ArmsLift = 0.f;
+	/// The hands while nothing keeps them busy.
+	FFPerson::Ready ArmsReady;
 	/// How far below the eyes the hands are in each kind of work, in degrees.
 	float Below[int32(FFPerson::Does::Many)] = {};
 	/// The view that the arms follow a little late.

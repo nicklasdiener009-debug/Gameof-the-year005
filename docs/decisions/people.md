@@ -115,3 +115,9 @@ the usual distance (`creep_notice_pct`) and hear nothing, game lets them as near
 or fights like that; a jump or a drawn weapon ends it. It is a command of its own, so old logs and saves keep their bytes:
 a save has 2 where it had 0 or 1 for running. The body keeps its full height for walls and blows: low gaps would need a
 rule for who can't stand up again.
+
+**2026-12-26, own hands.** The own arms are always in view, the hammer in the right hand, not only at work: an empty picture
+made the player feel like a camera. They hang low at both sides, clear of the middle where the player aims, and go with the
+same step as the sway of the head. In the water the hammer is away and the hands swim. On a horse, in a boat and on the
+ground they are hidden, because the view has no hands for reins and oars. The frame's spare field after `riding` became
+`moving`, so the layout of the frame stays the same.

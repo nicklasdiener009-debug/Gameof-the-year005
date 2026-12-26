@@ -1,4 +1,4 @@
-// The own player's arms, seen from their eyes. There only while the hands do something.
+// The own player's arms, seen from their eyes: the hammer waits in the hand until the hands do something else.
 #include "Camera/CameraComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -33,8 +33,14 @@ void AFFPeople::DrawArms(const UFFLinkSubsystem& Link, const FfFrame& Frame, flo
 	const Work Now = bOwnEyes && !Sword ? FFPerson::Own(Frame) : Work{};
 	const bool bShows = Now.Gesture != Shows::Nothing && Now.Gesture != Shows::Nods && Now.Gesture != Shows::ShakesHead;
 	const bool bBusy = Now.What != Does::Nothing || Now.bCarries || bShows;
+	// Reins and oars belong to the hands of the body, which this view doesn't show.
+	const bool bReady = bOwnEyes && !Sword && !bBusy && !Frame.riding && !(Frame.fights && Frame.fights->lies);
+	const bool bUp = bBusy || bReady;
+	const FfPoint& Speed = Frame.me.speed;
+	In->ArmsReady.Go(Time, bReady, Frame.riding ? 0.f : float(FMath::Sqrt(Speed.x * Speed.x + Speed.z * Speed.z)), float(Speed.y), Frame.me.on_ground != 0,
+		(Frame.moving & FF_SWIMS) != 0);
 	const float Before = Sword ? 0.f : In->ArmsUp;
-	In->ArmsUp = Sword ? 0.f : bOwnEyes ? FMath::FInterpConstantTo(In->ArmsUp, bBusy ? 1.f : 0.f, Time, bBusy ? 7.f : 4.f) : 0.f;
+	In->ArmsUp = Sword ? 0.f : bOwnEyes ? FMath::FInterpConstantTo(In->ArmsUp, bUp ? 1.f : 0.f, Time, bBusy ? 7.f : 4.f) : 0.f;
 	const bool bFights = Sword && Sword->doing != FF_LIES;
 	Arms->SetVisibility(bFights || In->ArmsUp > 0.f);
 	Tone(Arms, Frame.me.look);
@@ -88,6 +94,7 @@ void AFFPeople::DrawArms(const UFFLinkSubsystem& Link, const FfFrame& Frame, flo
 	{
 		What.RungsFrom = Thing->Low[1];
 	}
+	What.Own = In->ArmsReady;
 	In->ArmsPose->Step(What);
 	if (UFFPersonBody* Shown = Cast<UFFPersonBody>(Arms->GetAnimInstance()))
 	{
@@ -106,11 +113,11 @@ void AFFPeople::DrawArms(const UFFLinkSubsystem& Link, const FfFrame& Frame, flo
 	ArmsTool->SetVisibility(Mesh != nullptr);
 
 	// Work is done at the height of the belt, which nobody sees who looks ahead: the arms are lifted into the picture.
-	if (bBusy)
+	if (bUp)
 	{
 		// Hands in front of the chest have to come up; raised ones are in the picture by themselves.
 		const float Raises = Now.Gesture == Shows::Claps || Now.Gesture == Shows::Beckons ? 28.f : 0.f;
-		const float Lift = bShows ? Raises : FMath::Max(0.f, In->Below[int32(Now.What == Does::Nothing ? Does::Carrying : Now.What)] - HandsAt);
+		const float Lift = bReady ? 0.f : bShows ? Raises : FMath::Max(0.f, In->Below[int32(Now.What == Does::Nothing ? Does::Carrying : Now.What)] - HandsAt);
 		In->ArmsLift = Before <= 0.f ? Lift : FMath::FInterpTo(In->ArmsLift, Lift, Time, 8.f);
 	}
 	FRotator Behind = (In->Late - View).GetNormalized();

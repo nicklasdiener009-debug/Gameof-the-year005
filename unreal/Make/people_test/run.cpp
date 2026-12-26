@@ -500,6 +500,58 @@ static int Rowed(const Moves& M, float Rate)
 	return 0;
 }
 
+/// The own hands seen from the own eyes: they wait, walk, run, jump, build, swim and wait again. Where they are in the
+/// picture once they have come there, in degrees, and how fast they ever go.
+static int Owned(const Moves& M, float Rate)
+{
+	PersonPose Body(M, 3);
+	Seen S;
+	S.Seconds = 1 / Rate;
+	Ready Hands_;
+	float Low = 0, High = -90, Side = 0, Quick = 0, Arms = 0;
+	int Hammers = 0;
+	Vec Was[2];
+	bool bWas = false;
+	const auto Go = [&](float Seconds, float Speed, bool bWaits, bool bSwimming, bool bJumps)
+	{
+		S.What = bWaits ? Does::Nothing : Does::Building;
+		S.For = 0;
+		for (float T = 0; T < Seconds; T += S.Seconds)
+		{
+			S.For += S.Seconds;
+			Hands_.Go(S.Seconds, bWaits, Speed, bJumps && T < 0.8f ? 4 - 10 * T : 0, !(bJumps && T < 0.8f) && !bSwimming, bSwimming);
+			S.Own = Hands_;
+			Body.Step(S);
+			Hammers |= int(Body.HasHammer()) << (bSwimming && T > 1 ? 1 : 0);
+			for (int K = 0; K < 2; ++K)
+			{
+				const auto& A = M.Arm[K];
+				const Vec Hand = Body.Now[A[Wrist]].P - Body.Now[M.KeyBone[Head]].P - EyesAt;
+				if (bWas) { Quick = std::max(Quick, (Hand - Was[K]).Length() / S.Seconds); }
+				Was[K] = Hand;
+				if (!bWaits || T < 1) { continue; }
+				Arms = std::max(Arms, std::abs((Body.Now[A[Wrist]].P - Body.Now[A[LowerArm]].P).Length() - M.Bones[A[Wrist]].Rest.P.Length()));
+				const float Degrees = 180 / Pi, Tall = std::atan2(Hand.Y, Hand.Z) * Degrees;
+				Low = std::min(Low, Tall);
+				High = std::max(High, Tall);
+				Side = std::max(Side, std::abs(std::atan2(Hand.X, Hand.Z)) * Degrees);
+			}
+			bWas = true;
+		}
+	};
+	Go(3, 0, true, false, false);
+	Go(3, 4, true, false, false);
+	Go(3, 7, true, false, false);
+	Go(3, 4, true, false, true);
+	Go(2, 0, false, false, false);
+	Go(3, 0, true, false, false);
+	Go(4, 0, true, true, false);
+	Go(4, 1.8f, true, true, false);
+	Go(3, 0, true, false, false);
+	std::printf("{\"low\": %f, \"high\": %f, \"side\": %f, \"quickest\": %f, \"arms\": %f, \"hammers\": %d}\n", Low, High, Side, Quick, Arms, Hammers);
+	return 0;
+}
+
 /// Goes down, walks bent low, stops and stands up again.
 static int Crouched(const Moves& M, float Rate)
 {
@@ -699,6 +751,7 @@ int main(int Count, char** Args)
 	if (!std::strcmp(Args[2], "reach")) { return Reached(M, Rate); }
 	if (!std::strcmp(Args[2], "climb")) { return Climbed(M, Rate); }
 	if (!std::strcmp(Args[2], "row")) { return Rowed(M, Rate); }
+	if (!std::strcmp(Args[2], "own")) { return Owned(M, Rate); }
 	if (!std::strcmp(Args[2], "crouch")) { return Crouched(M, Rate); }
 	if (!std::strcmp(Args[2], "swim")) { return Swam(M, Rate); }
 	if (!std::strcmp(Args[2], "between")) { return BetweenPoses(M, Rate); }

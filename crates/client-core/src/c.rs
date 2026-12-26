@@ -288,7 +288,7 @@ c_structs! {
         pub vehicles: *const FfVehicle,
         pub vehicle_count: usize,
         pub riding: u32,
-        pub reserved2: u32,
+        pub moving: u32,
         pub carts: *const FfCart,
         pub cart_count: usize,
         pub routes: *const FfRoute,
@@ -1094,7 +1094,7 @@ impl FfClient {
             animals: null(),
             animal_count: 0,
             riding: 0,
-            reserved2: 0,
+            moving: 0,
             carts: null(),
             cart_count: 0,
             routes: null(),
@@ -1343,6 +1343,14 @@ impl FfClient {
         (f.finds, f.find_count) = (self.finds.as_ptr(), self.finds.len());
         (f.calls, f.call_count) = (self.calls.as_ptr(), self.calls.len());
         f.riding = now.riding.map_or(0, |e| e.0);
+        let keys = &self.client.view.walker.input;
+        let goes = now.riding.is_none() && (now.speed.x != 0 || now.speed.z != 0);
+        let swims = now.riding.is_none() && ff_players::swims(now.pos, &**self.client.land());
+        f.moving = [goes, goes && keys.sprint, !now.on_ground, keys.crouch, swims]
+            .iter()
+            .enumerate()
+            .map(|(bit, is)| u32::from(*is) << bit)
+            .sum();
     }
 
     fn note(&mut self, note: Note) {
