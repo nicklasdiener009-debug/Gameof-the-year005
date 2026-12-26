@@ -1,0 +1,355 @@
+//! `ff-server keep FOLDER`: a server that stays on by itself. It reads what the owner wrote into
+//! `settings.txt`, comes back after a mistake, takes an update of the game along, keeps copies of the
+//! world, and writes down what friends need to come in. Whatever starts it with the computer only has
+//! to start this one program.
+
+use crate::files::{make_private, random, write_private};
+use crate::program::Failed;
+use crate::run::{run, Speed, Stop};
+use crate::say::{said, say};
+use crate::server::{Options, Server};
+use ff_content::Content;
+use ff_terrain::Map;
+use std::collections::BTreeMap;
+use std::fs;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+const FIRST_SETTINGS: &str = "\
+# Settings of this server. Change what is behind the = and start the server again.
+
+# How players see this world before they come in.
+name = Our world
+
+# The door of this computer. A router has to pass it on (UDP) if friends come from outside.
+port = 4020
+
+# Where friends from outside find this server, such as myname.example.org:4020. Empty: only at home.
+found-at =
+
+# yes: only one team, for friends who play together. no: up to all teams of the world, each with its own code.
+one-team = no
+
+# A copy of the world is made once a day when nobody plays. So many are kept, 0 for none.
+copies = 7
+
+# The line of a lobby, for raids between worlds. Empty: only raids inside this world.
+lobby =
+";
+const KNOWN: [&str; 6] = ["name", "port", "found-at", "one-team", "copies", "lobby"];
+
+/// It has to be looked at by somebody. Whatever starts this program should not start it again.
+const NEEDS_YOU: u8 = 4;
+const LONGEST_WAIT: Duration = Duration::from_secs(60);
+/// Whoever ran for so long is well again.
+const WELL: Duration = Duration::from_secs(600);
+const DAY: Duration = Duration::from_secs(24 * 3600);
+const COPY: &str = ".copy";
+
+struct Settings(BTreeMap<String, String>);
+
+impl Settings {
+    fn read(text: &str) -> Result<Self, String> {
+        let mut all = BTreeMap::new();
+        // Some editors on Windows put an invisible sign in front.
+        for (n, line) in text.trim_start_matches('\u{feff}').lines().enumerate() {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let (name, value) = line.split_once('=').ok_or(format!("line {}: there is no =", n + 1))?;
+            if !KNOWN.contains(&name.trim()) {
+                return Err(format!("line {}: nothing is called {}", n + 1, name.trim()));
+            }
+            all.insert(name.trim().to_owned(), value.trim().to_owned());
+        }
+        Ok(Self(all))
+    }
+
+    fn get(&self, name: &str) -> &str {
+        self.0.get(name).map_or("", String::as_str)
+    }
+
+    fn number<T: std::str::FromStr>(&self, name: &str, usual: T) -> Result<T, String> {
+        match self.get(name) {
+            "" => Ok(usual),
+            text => text.parse().map_err(|_| format!("{name} can't be {text}")),
+        }
+    }
+
+    fn options(&self, rounds: &[Arc<Map>]) -> Result<Options, String> {
+        let port: u16 = self.number("port", 4020)?;
+        let places: Vec<String> =
+            self.get("found-at").split(',').map(str::trim).filter(|p| !p.is_empty()).map(str::to_owned).collect();
+        if port == 0 {
+            return Err("port can't be 0".into());
+        }
+        if let Some(bad) = places.iter().find(|p| !ff_protocol::is_place(p)) {
+            return Err(format!("found-at needs a name or address and a port, such as my.example.org:4020, not {bad}"));
+        }
+        let one_team = match self.get("one-team") {
+            "yes" => true,
+            "no" | "" => false,
+            other => return Err(format!("one-team is yes or no, not {other}")),
+        };
+        Ok(Options {
+            listen: SocketAddr::from((Ipv4Addr::UNSPECIFIED, port)),
+            name: self.get("name").to_owned(),
+            found_at: places,
+            one_team,
+            lobby: Some(self.get("lobby").to_owned()).filter(|l| !l.is_empty()),
+            round_maps: rounds.to_vec(),
+            build: crate::program::build(),
+            ..Options::default()
+        })
+    }
+}
+
+/// `mend`: give up what can't be read of a damaged world. Only when the owner says so.
+pub fn keep(folder: &Path, mend: bool) -> Result<(), Failed> {
+    let ended = keep_on(folder, mend);
+    said();
+    ended.map_err(|why| Failed(NEEDS_YOU, why))
+}
+
+fn keep_on(folder: &Path, mend: bool) -> Result<(), String> {
+    let with = |what: &Path, e: std::io::Error| format!("{}: {e}", what.display());
+    fs::create_dir_all(folder).map_err(|e| with(folder, e))?;
+    let file = folder.join("settings.txt");
+    if !file.exists() {
+        fs::write(&file, FIRST_SETTINGS).map_err(|e| with(&file, e))?;
+        say(&format!("wrote {} with the usual settings", file.display()));
+    }
+    let settings = fs::read_to_string(&file).map_err(|e| with(&file, e))?;
+    let settings = Settings::read(&settings).map_err(|e| format!("{}: {e}", file.display()))?;
+    let copies: usize = settings.number("copies", 7).map_err(|e| format!("{}: {e}", file.display()))?;
+    let content = Arc::new(Content::load(&folder.join("content/data"))?);
+    let land = Arc::new(map(&content, &folder.join("maps/world.ffmap"))?);
+    let rounds = files(&folder.join("maps/expeditions"), ".ffmap");
+    let rounds = rounds.iter().map(|f| map(&content, f).map(Arc::new)).collect::<Result<Vec<_>, _>>()?;
+    let options = settings.options(&rounds).map_err(|e| format!("{}: {e}", file.display()))?;
+
+    let (world, kept) = (folder.join("world"), folder.join("copies"));
+    let stop = Stop::default();
+    stop.on_signals();
+    let (mut wait, mut mend) = (Duration::from_secs(1), mend);
+    while !stop.asked() {
+        if copies > 0 && is_due(&kept) && ff_save::has_world(&world) {
+            // Nobody plays and nothing is written now, so it is whole.
+            copy(&world, &kept, copies).unwrap_or_else(|e| say(&format!("no copy of the world: {e}")));
+        }
+        let since = Instant::now();
+        let server = open(&world, &kept, &content, &land, &options, mend);
+        let why = match server {
+            Err(Trouble::NeedsYou(why)) => return Err(why),
+            Err(Trouble::Later(why)) => why,
+            Ok(server) => {
+                mend = false;
+                let lines = invitation(&server, &options);
+                let note = folder.join("invitation.txt");
+                write_private(&note, lines.as_bytes()).unwrap_or_else(|e| say(&with(&note, e)));
+                println!("{lines}");
+                let rest = if copies > 0 { stop.but_rest_at(Instant::now() + DAY) } else { stop.clone() };
+                // On its own thread, so that a mistake there doesn't end this one.
+                let ran = std::thread::spawn(move || run(server, Speed::Real, None, &rest, None)).join();
+                match ran {
+                    Ok(Ok(())) if stop.asked() => {
+                        say("stopped in good order");
+                        return Ok(());
+                    }
+                    Ok(Ok(())) => continue,
+                    Ok(Err(why)) => why,
+                    Err(_) => "a mistake in this program".into(),
+                }
+            }
+        };
+        if since.elapsed() > WELL {
+            wait = Duration::from_secs(1);
+        }
+        say(&format!("the world stopped: {why}. It starts again in {} s", wait.as_secs()));
+        let until = Instant::now() + wait;
+        while Instant::now() < until && !stop.asked() {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        wait = (wait * 2).min(LONGEST_WAIT);
+    }
+    Ok(())
+}
+
+enum Trouble {
+    /// It may be better in a while.
+    Later(String),
+    NeedsYou(String),
+}
+
+/// As it was, or else by the rules of an updated game. The world of before is copied first.
+fn open(
+    world: &Path,
+    kept: &Path,
+    content: &Arc<Content>,
+    land: &Arc<Map>,
+    options: &Options,
+    mend: bool,
+) -> Result<Server, Trouble> {
+    let new = !ff_save::has_world(world);
+    let how = Options { new: new.then(random), ..options.clone() };
+    let why = match Server::open(world, content.clone(), land.clone(), how) {
+        Ok(server) => return Ok(server),
+        Err(why) => why,
+    };
+    let passes = ["can't listen", "another server", "the disk is full"].iter().any(|w| why.contains(w));
+    if passes {
+        return Err(Trouble::Later(why));
+    }
+    if new || why.contains("newer build") {
+        return Err(Trouble::NeedsYou(why));
+    }
+    let before = copy_to(world, &kept.join(format!("before-{}", now()))).map_err(|e| Trouble::Later(e.to_string()))?;
+    say(&format!("the world doesn't open as it was ({why}). A copy of it is in {}", before.display()));
+    let how = Options {
+        accept_other_build: true,
+        accept_difference: true,
+        recover_to: mend.then_some(u64::MAX),
+        ..options.clone()
+    };
+    Server::open(world, content.clone(), land.clone(), how).map_err(|e| {
+        let next = if mend {
+            "Take one of the copies: put it in the place of the folder world."
+        } else {
+            "Start it once with --mend to go on without the damaged part, or put one of the copies in the place of the folder world."
+        };
+        Trouble::NeedsYou(format!("The world doesn't open: {e}\n{next}"))
+    })
+}
+
+/// What friends type in, for a person.
+fn invitation(server: &Server, options: &Options) -> String {
+    let line = server.invitation();
+    let secret = line.split_once('#').map_or("", |l| l.1);
+    let port = options.listen.port();
+    let mut text = format!("{} is open.\n\nIn the same house:\n    {}:{port}#{secret}\n", options.name, own_address());
+    if options.found_at.is_empty() {
+        text += "\nFrom outside: not set up. README.txt says how.\n";
+    } else {
+        text += "\nFrom outside:\n";
+        options.found_at.iter().for_each(|place| text += &format!("    {place}#{secret}\n"));
+    }
+    text += "\nWhoever comes first founds a team. Its page \"Playing together\" then has a line for the others.\n";
+    if let Some(line) = server.lobby_line() {
+        text += &format!("\nFor the owner of the lobby:\n    {line}\n");
+    }
+    text
+}
+
+/// Where others in the same network find this computer. Nothing is sent for it.
+fn own_address() -> IpAddr {
+    let ask = || {
+        let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
+        socket.connect((Ipv4Addr::new(192, 0, 2, 1), 9))?;
+        socket.local_addr()
+    };
+    ask().map_or(Ipv4Addr::LOCALHOST.into(), |a| a.ip())
+}
+
+fn map(content: &Content, file: &Path) -> Result<Map, String> {
+    let with = |e: String| format!("{}: {e}", file.display());
+    let bytes = ff_save::read_file(file, ff_save::MAX_FILE).map_err(|e| with(e.to_string()))?;
+    Map::from_pack(content, &bytes).map_err(|e| with(e.to_string()))
+}
+
+/// Those with this ending, sorted by name.
+fn files(folder: &Path, end: &str) -> Vec<PathBuf> {
+    let all = fs::read_dir(folder).into_iter().flatten().flatten().map(|f| f.path());
+    let mut all: Vec<_> = all.filter(|f| f.to_str().is_some_and(|f| f.ends_with(end))).collect();
+    all.sort();
+    all
+}
+
+/// Whether the newest copy is almost a day old, or there is none.
+fn is_due(kept: &Path) -> bool {
+    let newest = files(kept, COPY).pop();
+    let age = newest.and_then(|f| fs::metadata(f).ok()?.modified().ok()?.elapsed().ok());
+    age.is_none_or(|age| age + Duration::from_secs(600) > DAY)
+}
+
+fn copy(world: &Path, kept: &Path, most: usize) -> std::io::Result<()> {
+    let new = copy_to(world, &kept.join(now()))?;
+    fs::rename(&new, new.with_extension(&COPY[1..]))?;
+    let all = files(kept, COPY);
+    for old in &all[..all.len().saturating_sub(most)] {
+        fs::remove_dir_all(old)?;
+    }
+    Ok(())
+}
+
+/// With the folders in it. The key of the server is in there, so nobody else may read it.
+fn copy_to(from: &Path, to: &Path) -> std::io::Result<PathBuf> {
+    make_private(to).map_err(std::io::Error::other)?;
+    for file in fs::read_dir(from)? {
+        let file = file?;
+        let there = to.join(file.file_name());
+        match file.file_type()? {
+            kind if kind.is_dir() => drop(copy_to(&file.path(), &there)?),
+            kind if kind.is_file() => drop(fs::copy(file.path(), there)?),
+            _ => {}
+        }
+    }
+    Ok(to.to_owned())
+}
+
+/// The day and the time in Greenwich, so that the names sort: `2026-12-26_0417`.
+fn now() -> String {
+    let seconds = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let ((year, month, day), minutes) = (date(seconds / 86_400), seconds / 60 % 1440);
+    format!("{year}-{month:02}-{day:02}_{:02}{:02}", minutes / 60, minutes % 60)
+}
+
+/// Year, month and day of so many days after the first of January 1970.
+fn date(mut days: u64) -> (u64, usize, u64) {
+    let leap = |y: u64| y.is_multiple_of(4) && !y.is_multiple_of(100) || y.is_multiple_of(400);
+    let mut year = 1970;
+    while days >= 365 + u64::from(leap(year)) {
+        days -= 365 + u64::from(leap(year));
+        year += 1;
+    }
+    let mut month = 0;
+    for long in [31, 28 + u64::from(leap(year)), 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] {
+        if days < long {
+            break;
+        }
+        days -= long;
+        month += 1;
+    }
+    (year, month + 1, days + 1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn days_have_their_date() {
+        assert_eq!(date(0), (1970, 1, 1));
+        assert_eq!(date(11_016), (2000, 2, 29));
+        assert_eq!(date(20_813), (2026, 12, 26));
+        assert_eq!(date(20_818), (2026, 12, 31));
+        assert_eq!(date(20_819), (2027, 1, 1));
+    }
+
+    #[test]
+    fn settings_are_read_as_a_person_writes_them() {
+        let usual = Settings::read(FIRST_SETTINGS).unwrap().options(&[]).unwrap();
+        assert_eq!((usual.name.as_str(), usual.listen.port(), usual.one_team), ("Our world", 4020, false));
+        assert!(usual.found_at.is_empty() && usual.lobby.is_none());
+        let own = "\u{feff}name=A = B\r\n port = 5000 \r\n found-at = a.example.org:1, 1.2.3.4:5\r\none-team = yes";
+        let own = Settings::read(own).unwrap().options(&[]).unwrap();
+        assert_eq!((own.name.as_str(), own.listen.port(), own.one_team), ("A = B", 5000, true));
+        assert_eq!(own.found_at, ["a.example.org:1", "1.2.3.4:5"]);
+        assert!(Settings::read("prot = 1").is_err() && Settings::read("port").is_err());
+        for bad in ["port = 0", "port = x", "found-at = here", "one-team = maybe"] {
+            assert!(Settings::read(bad).unwrap().options(&[]).is_err(), "{bad}");
+        }
+    }
+}

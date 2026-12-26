@@ -45,6 +45,7 @@ const SHORTEST_TOKEN: usize = 16;
 const BAD_MESSAGE: &str = "Your game sent something that this server can't read.";
 
 /// Everything that can be chosen.
+#[derive(Clone)]
 pub struct Options {
     pub listen: SocketAddr,
     /// Starts a new world with this seed in an empty folder.
