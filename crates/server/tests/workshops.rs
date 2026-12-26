@@ -154,6 +154,46 @@ fn seed_field() {
     two_players_work("seed_field");
 }
 
+/// Two players' beds and hens stand side by side: both see the ground change, also Bob who comes back, and it is still
+/// so after a restart.
+#[test]
+fn a_living_field_is_the_same_for_both() {
+    let mut content = easy_content();
+    content.balance.insert("field_day_seconds".into(), 5);
+    let mut s = Stage::with("living", FAST, content);
+    let (ada, bob) = (s.join("Ada", 0), s.join("Bob", 0));
+    let at = s.players[ada].client.me().pos;
+    let bed = build_paid(&mut s, ada, "seed_field", at.x + 8_000, at.z);
+    build_paid(&mut s, bob, "seed_field", at.x + 8_000, at.z + 13_500);
+    build_paid(&mut s, bob, "stock_pen", at.x + 8_000, at.z - 12_500);
+    let ground = |s: &Stage, who: usize| s.players[who].client.machine(bed).and_then(|v| v.bed);
+    let beside = |s: &Stage, who: usize| ground(s, who).is_some_and(|b| (b.beds, b.pens) == (1, 1));
+    s.until(20, "neighbours", |s| beside(s, ada) && beside(s, bob));
+
+    let recipe = s.content.find_recipe("rain_pea");
+    s.act(bob, PlayerCommand::SetRecipe { entity: bed, recipe });
+    for (who, good, n) in [(ada, "seed_tray", 1), (bob, "compost", 2)] {
+        while s.players[who].has(good) < n {
+            s.conjure(who, &[good]);
+        }
+        let put = s.players[who].put(bed, good, n);
+        s.act(who, put);
+    }
+    let fed = |s: &Stage, who: usize| ground(s, who).is_some_and(|b| b.soil[0] > 510);
+    s.until(120, "better ground", |s| fed(s, ada) && fed(s, bob));
+    s.run(120);
+    for who in [ada, bob] {
+        s.assert_mirrors(who, 1);
+    }
+    s.players.clear();
+    s.server = None;
+    s.start(open());
+    let bob = s.join("Bob", 0);
+    s.until(20, "the field after a restart", |s| beside(s, bob));
+    s.run(120);
+    s.assert_mirrors(bob, 1);
+}
+
 #[test]
 fn kitchen() {
     two_players_work("kitchen");

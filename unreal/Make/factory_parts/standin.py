@@ -27,7 +27,8 @@ WHEEL = 0.55
 FACING = {"north": (0, 1), "south": (0, -1), "east": (1, 0), "west": (-1, 0)}
 # What lies on belts, by the category of an item.
 LIES_AS = {"ore": "lump", "by_product": "lump", "crop": "sack", "material": "box", "alchemy": "sack", "treatment": "sack",
-           "metal": "bar", "wood": "log", "textile": "roll", "barrel": "barrel"}
+           "metal": "bar", "wood": "log", "textile": "roll", "barrel": "barrel", "part": "gear", "machine_part": "gear", "food": "sack",
+           "reagent": "sack"}
 
 
 class Piece:
@@ -42,8 +43,9 @@ class Piece:
         (e, u, n), (x, y, z) = at, axis
         self.moves = ((n, e), (u, kind + phase), (z, x), (y, turns))
 
-    def face(self, material, corners, shade=1.0):
-        """A flat face; its corners go round against the clock, seen from outside."""
+    def face(self, material, corners, shade=1.0, normals=None):
+        """A flat face; its corners go round against the clock, seen from outside. `normals`: which way each corner
+        looks, for a face that is a piece of something round."""
         # The other name keeps them apart from scanned pictures that a finished model brings along.
         m = self.out.setdefault("plain_" + material, {"at": [], "normal": [], "tangent": [], "colour": [], "index": [],
                                            "uv": [[] for _ in range(7)]})
@@ -59,9 +61,9 @@ class Piece:
         across = (normal[1] * along[2] - normal[2] * along[1], normal[2] * along[0] - normal[0] * along[2],
                   normal[0] * along[1] - normal[1] * along[0])
         first, wide = len(m["at"]), WIDE[material]
-        for c in p:
+        for c, own in zip(p, [(n, u, e) for e, u, n in normals] if normals else [normal] * len(p)):
             m["at"].append(c)
-            m["normal"].append(normal)
+            m["normal"].append(own)
             m["tangent"].append((*along, 1.0))
             m["colour"].append((shade, shade, shade, 1.0))
             here = [sum(x * y for x, y in zip(c, way)) / wide for way in (along, across)]
@@ -79,6 +81,41 @@ class Piece:
         if ends:
             self.face(material, high, shade)
             self.face(material, low[::-1], shade)
+
+    def turned(self, material, rings, shade=1.0):
+        """Something round without edges: rings of equally many corners, going round against the clock seen from the
+        last one, closed by flat ends."""
+        count, looks = len(rings[0]), [[[0.0] * 3 for _ in ring] for ring in rings]
+        sides = [(r, i, (i + 1) % count) for r in range(len(rings) - 1) for i in range(count)]
+        for r, i, j in sides:
+            a, b, c, d = rings[r][i], rings[r][j], rings[r + 1][j], rings[r + 1][i]
+            u, v = ([y[k] - x[k] for k in range(3)] for x, y in ((a, c), (b, d)))
+            # East, up, north is a left-handed order, so the other way round than usual.
+            n = [u[2] * v[1] - u[1] * v[2], u[0] * v[2] - u[2] * v[0], u[1] * v[0] - u[0] * v[1]]
+            for ring, k in ((r, i), (r, j), (r + 1, j), (r + 1, i)):
+                looks[ring][k] = [x + y for x, y in zip(looks[ring][k], n)]
+        looks = [[tuple(x / (math.hypot(*n) or 1.0) for x in n) for n in ring] for ring in looks]
+        for r, i, j in sides:
+            self.face(material, [rings[r][i], rings[r][j], rings[r + 1][j], rings[r + 1][i]], shade,
+                      [looks[r][i], looks[r][j], looks[r + 1][j], looks[r + 1][i]])
+        self.face(material, rings[-1], shade)
+        self.face(material, rings[0][::-1], shade)
+
+    def worn(self, material, low, high, by, shade=1.0):
+        """A box whose edges are worn round by so many metres; its sides stay flat."""
+        (a, b, c), (d, e, f) = low, high
+
+        def ring(up, less):
+            w, x, y, z = a + less, d - less, c + less, f - less
+            return [(w + by, up, y), (x - by, up, y), (x, up, y + by), (x, up, z - by), (x - by, up, z), (w + by, up, z), (w, up, z - by), (w, up, y + by)]
+        out = [(0, 0, -1)] * 2 + [(1, 0, 0)] * 2 + [(0, 0, 1)] * 2 + [(-1, 0, 0)] * 2
+        rings = [(ring(b, by), [(0, -1, 0)] * 8), (ring(b + by, 0.0), out), (ring(e - by, 0.0), out), (ring(e, by), [(0, 1, 0)] * 8)]
+        for (under, one), (over, other) in zip(rings, rings[1:]):
+            for i in range(8):
+                j = (i + 1) % 8
+                self.face(material, [under[i], under[j], over[j], over[i]], shade, [one[i], one[j], other[j], other[i]])
+        self.face(material, rings[-1][0], shade)
+        self.face(material, rings[0][0][::-1], shade)
 
     def box(self, material, low, high, shade=1.0):
         (a, b, c), (d, e, f) = low, high
@@ -100,7 +137,7 @@ class Piece:
                 p[other] += radius * math.sin(turn)
                 out.append(tuple(p))
             return out
-        self.solid(material, ring(start), ring(end), shade)
+        (self.turned if sides > 4 else lambda m, rings, x: self.solid(m, *rings, x))(material, [ring(start), ring(end)], shade)
 
 
 def metres(cm):
@@ -696,34 +733,55 @@ def glass(level):
 
 
 def good(shape, level):
-    p, sides = Piece(), (12, 8, 6, 4)[level]
+    p, sides = Piece(), (16, 10, 6, 4)[level]
+
+    def round_(*rings, x=0.0, z=0.0, dents=0.0, flat=1.0):
+        """Rings around an upright line: how high, how wide. `dents`: how uneven."""
+        return [[(x + w * r * math.cos(a), up, z + flat * w * r * math.sin(a))
+                 for k in range(sides) for a in (math.tau * k / sides,) for w in (1 + dents * math.sin(2 * a + 7 * up + 20 * x) + dents * math.sin(3 * a + 31 * z),)]
+                for up, r in rings]
+
     if shape == "lump":
         for i, (x, z, r) in enumerate(((-0.1, -0.08, 0.15), (0.12, -0.04, 0.13), (0.0, 0.12, 0.14), (0.02, 0.0, 0.17))[:4 if level < 2 else 1]):
-            low = [(x + r * math.cos(k * math.tau / 5 + i), 0.0, z + r * math.sin(k * math.tau / 5 + i)) for k in range(5)]
-            high = [(x + 0.55 * (e - x), r * (1.3 + 0.2 * (i % 3)), z + 0.55 * (n - z)) for e, _, n in low]
-            p.solid("stone", low, high, shade_of(i))
+            high = r * (1.3 + 0.2 * (i % 3))
+            rings = ((0.0, 0.8 * r), (0.35 * high, r), (0.75 * high, 0.8 * r), (high, 0.3 * r)) if level < 2 else ((0.0, r), (high, 0.55 * r))
+            p.turned("stone", round_(*rings, x=x, z=z, dents=0.06), shade_of(i))
     elif shape == "bar":
         for x in (-0.14, 0.02) if level < 2 else (-0.14,):
             low = [(x, 0.0, -0.24), (x + 0.14, 0.0, -0.24), (x + 0.14, 0.0, 0.24), (x, 0.0, 0.24)]
             high = [(x + 0.03, 0.09, -0.21), (x + 0.11, 0.09, -0.21), (x + 0.11, 0.09, 0.21), (x + 0.03, 0.09, 0.21)]
             p.solid("iron", low, high)
+    elif shape == "gear":
+        if level > 1:
+            p.rod("iron", (0.0, 0.0, 0.0), (0.0, 0.1, 0.0), 0.24, sides)
+            return p
+        p.rod("iron", (0.0, 0.0, 0.0), (0.0, 0.09, 0.0), 0.2, sides)
+        p.rod("bronze", (0.0, 0.09, 0.0), (0.0, 0.14, 0.0), 0.07, sides)
+        for k in range(10):
+            a = math.tau * k / 10
+            ring = [(r * math.cos(a) - w * math.sin(a), r * math.sin(a) + w * math.cos(a)) for r, w in ((0.17, -0.04), (0.26, -0.022), (0.26, 0.022), (0.17, 0.04))]
+            p.solid("iron", *([(x, up, z) for x, z in ring] for up in (0.01, 0.08)))
     elif shape == "log":
         p.rod("oak", (0.0, 0.16, -0.27), (0.0, 0.16, 0.27), 0.16, sides)
     elif shape == "roll":
         p.rod("white_cloth", (-0.26, 0.15, 0.0), (0.26, 0.15, 0.0), 0.15, sides)
     elif shape == "barrel":
-        p.rod("oak", (0.0, 0.0, 0.0), (0.0, 0.5, 0.0), 0.2, sides)
-        for up in (0.08, 0.36) if level < 2 else ():
-            p.rod("iron", (0.0, up, 0.0), (0.0, up + 0.05, 0.0), 0.212, sides)
+        p.turned("oak", round_(*((0.0, 0.165), (0.13, 0.2), (0.25, 0.212), (0.37, 0.2), (0.5, 0.165)) if level < 2 else ((0.0, 0.19), (0.5, 0.19))))
+        for low, wide in ((0.07, 0.193), (0.38, 0.206)) if level < 2 else ():
+            other = 0.206 if low < 0.2 else 0.193
+            p.turned("iron", round_((low, wide), (low + 0.05, other)))
     elif shape == "sack":
-        low, middle, top = ([(r * math.cos(k * math.tau / sides), up, 0.8 * r * math.sin(k * math.tau / sides)) for k in range(sides)]
-                            for up, r in ((0.0, 0.2), (0.16, 0.25), (0.36, 0.1)))
-        p.solid("white_cloth", low, middle)
-        p.solid("white_cloth", middle, top)
+        rings = ((0.0, 0.18), (0.05, 0.235), (0.16, 0.25), (0.28, 0.19), (0.34, 0.07), (0.40, 0.11)) if level < 2 else ((0.0, 0.2), (0.16, 0.25), (0.36, 0.1))
+        p.turned("white_cloth", round_(*rings, dents=0.03 if level < 2 else 0.0, flat=0.8))
+    elif level < 2:
+        p.box("pale_oak", (-0.2, 0.01, -0.2), (0.2, 0.31, 0.2))
+        for up in (0.0, 0.26):
+            p.worn("oak", (-0.215, up, -0.215), (0.215, up + 0.06, 0.215), 0.01)
+        for x, z in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+            a, b, c, d = *sorted((x * 0.212, x * 0.165)), *sorted((z * 0.212, z * 0.165))
+            p.box("oak", (a, 0.055, c), (b, 0.265, d))
     else:
         p.box("pale_oak", (-0.2, 0.0, -0.2), (0.2, 0.32, 0.2))
-        for up in (0.0, 0.27) if level < 2 else ():
-            p.box("oak", (-0.215, up, -0.215), (0.215, up + 0.06, 0.215))
     return p
 
 

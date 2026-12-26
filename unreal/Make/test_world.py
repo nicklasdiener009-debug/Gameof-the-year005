@@ -178,6 +178,33 @@ class World(unittest.TestCase):
             self.assertLess(part["i"].max(), len(part["p"]))
             self.assertTrue(((part["c"] >= 0) & (part["c"] <= 1)).all())
 
+    def test_undergrowth_gets_simpler_with_distance_and_keeps_its_outline(self):
+        sys.path.insert(0, str(UNREAL.parent / "world/unreal"))
+        import undergrowth
+        for name in undergrowth.KINDS:
+            whole = None
+            for step, most in enumerate(undergrowth.STEPS):
+                (part,) = undergrowth.make(name, step).values()
+                self.assertLessEqual(len(part["i"]), most * 1.05, name)
+                self.assertTrue(np.isfinite(part["p"]).all() and np.isfinite(part["n"]).all())
+                self.assertLess(part["i"].max(), len(part["p"]))
+                self.assertTrue(((part["c"] >= 0) & (part["c"] <= 1)).all())
+                size = np.ptp(np.percentile(part["p"], (3, 97), axis=0), axis=0)
+                whole = size if whole is None else whole
+                self.assertTrue((abs(size / whole - 1) < .25).all(), f"{name} changes its size at step {step}: {size / whole}")
+
+    def test_gusts_begin_anew_where_they_fit_onto_themselves(self):
+        import breeze
+        import land_numbers
+        code = (UNREAL / "Source/FFWorld/Private/FFLand.cpp").read_text("utf-8")
+        self.assertEqual(float(re.search(r"GustsRound = ([\d.]+)", code).group(1)), breeze.ROUND)
+        self.assertEqual(set(land_numbers.FLIES.values()), set(breeze.FLYERS))
+        for name in land_numbers.FLIES:
+            self.assertGreater(land_numbers.SWAY[name], 30, "an animal that no longer moves lies on the ground")
+        for text in (breeze.bend(.3), breeze.LEAF, *map(breeze.fly, breeze.FLYERS)):
+            self.assertEqual(text.count("{"), text.count("}"))
+            self.assertNotRegex(text, r"STIFF|PACE|PATH|FLAP|AWAKE")
+
     def test_every_ore_has_its_look(self):
         looks = set(re.findall(r'^\t\t\{"(\w+)", \{\{', (UNREAL / "Source/FFWorld/Public/FFOre.h").read_text("utf-8"), re.M))
         dug = {ore for file in (UNREAL.parent / "content/data/machines").glob("*.json") for one in json.loads(file.read_text("utf-8")) for ore in one.get("extracts", [])}

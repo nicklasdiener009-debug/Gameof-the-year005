@@ -110,12 +110,8 @@ pub fn show(ui: &mut Ui, kit: &Kit, open: Screen, top: Rect, keys: &BTreeMap<Str
         let name = kit.say(&format!("rail.{}", e.sign));
         let foot = pos2(on.center().x, on.bottom() - 4.0);
         kit.write(&p, foot, Align2::CENTER_BOTTOM, &name, 14.0, ink, Weight::Medium);
+        // The key is in the tip, so that the bar stays quiet.
         let key = keys.get(e.action).map_or("", String::as_str);
-        // A long name such as "Escape" has no room here; the tip says it.
-        if (1..=3).contains(&key.chars().count()) {
-            let corner = on.right_top() + vec2(-5.0, 3.0);
-            kit.write(&p, corner, Align2::RIGHT_TOP, key, 12.0, SOFT, Weight::Regular);
-        }
         kit.speak(&r, &name, true);
         if r.clicked() && !chosen {
             to = Some(e.pages[0].0);

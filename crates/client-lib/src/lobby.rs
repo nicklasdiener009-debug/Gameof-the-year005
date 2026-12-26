@@ -5,19 +5,18 @@
 use crate::host::{Host, Open, Ways};
 use crate::real::link;
 use crate::router::towards;
-use crate::shelf;
+use crate::{shelf, twice};
 use ff_client_core::{Client, State};
 use ff_content::Content;
 use ff_menus::Door;
 use ff_protocol::ANY_TEAM;
-use ff_screens::start::{Book, Enter, Invitation, Start, World};
+use ff_screens::start::{Book, Enter, Invitation, Older, Start, World};
 use ff_screens::Screens;
 use ff_server::{run, Options, Owner, Server, Speed, Stop};
 use ff_terrain::Map;
 use serde_json::{json, Value};
 use std::fs;
 use std::hash::{BuildHasher, RandomState};
-use std::io::Write;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
@@ -53,6 +52,7 @@ struct Home {
 
 impl Home {
     /// `before` is the same world, still being saved. `mend`: the player goes back to its last good moment.
+    /// `back`: to this step, though nothing is wrong.
     fn start(
         folder: PathBuf,
         content: Arc<Content>,
@@ -61,6 +61,7 @@ impl Home {
         world: &World,
         before: Option<Self>,
         mend: bool,
+        back: Option<u64>,
     ) -> Self {
         let stop = Stop::default();
         let (tell, ready) = channel();
@@ -71,26 +72,36 @@ impl Home {
             drop(before);
             let new = !ff_save::has_world(&folder);
             let open = |how: How| open_at_a_port(&folder, &content, &land, &round, (&world, &owner), new, how);
-            let (second, word) = if mend { (How::Mend, "mended") } else { (How::Updated, "updated") };
-            let (server, remark) = match open(How::Strict) {
+            let (second, word) = match back {
+                Some(step) => (How::Back(step), "went_back"),
+                None if mend => (How::Mend, "mended"),
+                None => (How::Updated, "updated"),
+            };
+            let first =
+                back.map_or_else(|| open(How::Strict), |step| Err(format!("the player went back to step {step}")));
+            let (server, remark) = match first {
                 // After a crash the log is played again. When the game was updated in between, that
                 // goes a little differently, which nobody at home can judge. The new rules check
                 // every command of it, so the world is a good one. The old one is kept beside it.
                 Err(why) if !new => {
-                    let copy = copy_world(&folder).map_err(|e| format!("{why} ({e})"))?;
+                    let copy = copy_world(&folder).map_err(|e| match back {
+                        Some(_) => format!("Your world is as it was. There must be a copy before it goes back: {e}"),
+                        None => format!("{why} ({e})"),
+                    })?;
                     match open(second) {
                         Ok(server) => {
                             (keep_copy(&folder, &copy, &why).map(|()| server).map_err(|e| e.to_string())?, Some(word))
                         }
                         // Then it was something else. A second try that got far enough to change
                         // the world leaves the copy, so that nothing of before is lost.
-                        Err(_) => {
-                            let _ = if names(&folder) == names(&copy) {
-                                fs::remove_dir_all(&copy)
-                            } else {
-                                keep_copy(&folder, &copy, &why)
-                            };
-                            return Err(why);
+                        Err(e) => {
+                            let same = names(&folder) == names(&copy);
+                            let _ = if same { fs::remove_dir_all(&copy) } else { keep_copy(&folder, &copy, &why) };
+                            return Err(match back {
+                                Some(_) if same => format!("Your world is as it was. It can't go back to then: {e}"),
+                                Some(_) => e,
+                                None => why,
+                            });
                         }
                     }
                 }
@@ -153,6 +164,8 @@ enum How {
     Updated,
     /// As far as it is whole. The rest is given up.
     Mend,
+    /// As the save of this step has it. The rest is given up.
+    Back(u64),
 }
 
 /// Opens our own world, or makes it when it is `new`.
@@ -183,7 +196,12 @@ fn open_at_a_port(
             shut: !world.friends,
             accept_other_build: how != How::Strict,
             accept_difference: how != How::Strict,
-            recover_to: (how == How::Mend).then_some(u64::MAX),
+            recover_to: match how {
+                How::Strict | How::Updated => None,
+                How::Mend => Some(u64::MAX),
+                How::Back(step) => Some(step),
+            },
+            recover_only_there: matches!(how, How::Back(_)),
             round_maps: round.to_vec(),
             ..Options::default()
         };
@@ -206,14 +224,15 @@ fn names(folder: &Path) -> Vec<std::ffi::OsString> {
 
 /// Whether going back can help. Not when the trouble is not in what the folder holds.
 fn worth_rescuing(why: &str) -> bool {
-    !["newer build", CANT_LISTEN, "another server"].iter().any(|other| why.contains(other))
+    !["newer build", CANT_LISTEN, "another server", "the disk is full"].iter().any(|other| why.contains(other))
 }
 
 /// `worlds/7` to `worlds/7.new`, which it gives.
 fn copy_world(folder: &Path) -> std::io::Result<PathBuf> {
     let copy = folder.with_extension("new");
     remove_folder(&copy)?;
-    copy_folder(folder, &copy)?;
+    // Half a copy would only fill the disk.
+    copy_folder(folder, &copy).inspect_err(|_| drop(remove_folder(&copy)))?;
     Ok(copy)
 }
 
@@ -349,33 +368,16 @@ fn hold(folder: &Path) -> Result<fs::File, String> {
     }
 }
 
-/// The book holds the player's tokens, so only they may read it. A crash never leaves half of it.
+/// It holds the player's tokens, the only proof of who owns a world.
 fn write_book(folder: &Path, book: &Book) -> std::io::Result<()> {
+    let bytes = serde_json::to_vec_pretty(book)?;
     fs::create_dir_all(folder)?;
-    let half = folder.join("worlds.tmp");
-    match fs::remove_file(&half) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
-        _ => {}
-    }
-    let mut how = fs::OpenOptions::new();
-    how.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut how, 0o600);
-    let mut file = how.open(&half)?;
-    file.write_all(&serde_json::to_vec_pretty(book)?)?;
-    file.sync_all()?;
-    drop(file);
-    fs::rename(&half, folder.join(BOOK))
+    twice::write(&folder.join(BOOK), &bytes)
 }
 
 fn read_book(folder: &Path) -> Result<Book, String> {
-    let path = folder.join(BOOK);
-    match fs::read(&path) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Book::default()),
-        Err(e) => Err(format!("{}: {e}", path.display())),
-        // Written over it, all worlds would be gone.
-        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| format!("{} is damaged: {e}", path.display())),
-    }
+    let parse = |bytes: &[u8]| serde_json::from_slice(bytes).map_err(|e| e.to_string());
+    Ok(twice::read(&folder.join(BOOK), u64::MAX, parse)?.unwrap_or_default())
 }
 
 /// The main menu's side of everything.
@@ -391,6 +393,8 @@ pub struct Lobby {
     world: Option<u64>,
     /// The player chose to go back to the last good moment of a damaged one.
     mending: bool,
+    /// The step that the player chose to go back to.
+    back: Option<u64>,
     home: Option<Home>,
     /// Where the game that was handed out notes a newer address of the world of a friend.
     found: Option<Arc<Mutex<Option<String>>>>,
@@ -425,6 +429,7 @@ impl Lobby {
             start,
             world: None,
             mending: false,
+            back: None,
             home: None,
             found: None,
             old: vec![],
@@ -463,7 +468,7 @@ impl Lobby {
         self.world = Some(enter.world);
         let Some(world) = self.entered().cloned() else { return };
         if world.mine {
-            let (folder, mend) = (self.place(world.id), self.mending);
+            let (folder, mend, back) = (self.place(world.id), self.mending, self.back);
             let before = self.old.iter().position(|h| h.world == world.id).map(|n| self.old.remove(n));
             self.home = Some(Home::start(
                 folder,
@@ -473,6 +478,7 @@ impl Lobby {
                 &world,
                 before,
                 mend,
+                back,
             ));
         } else {
             let new = Invitation { address: world.address.clone(), code: world.code.clone() };
@@ -550,6 +556,7 @@ impl Lobby {
                     let mut link = ended(&why);
                     link["mend"] = json!(
                         !self.mending
+                            && self.back.is_none()
                             && worth_rescuing(&why)
                             && self.world.is_some_and(|id| ff_save::has_world(&self.place(id)))
                     );
@@ -644,6 +651,16 @@ impl Lobby {
         self.home.as_mut().filter(|_| self.inside)?.ended().inspect(|_| self.home = None)
     }
 
+    /// Where a world of our own can go back to. Not to where it is.
+    fn older(&self, world: u64) -> Vec<Older> {
+        let moments = ff_save::moments(&self.place(world));
+        let newest = moments.first().map_or(0, |m| m.step);
+        let days = |m: &ff_save::Moment| m.written.elapsed().map_or(0, |d| d.as_secs() / 86_400);
+        let minutes = |step| (newest - step) / (60 * ff_base::STEPS_PER_SECOND);
+        let all = moments.iter().map(|m| Older { step: m.step, minutes: minutes(m.step), days: days(m) });
+        all.filter(|m| m.minutes > 0).collect()
+    }
+
     fn link(&self) -> Value {
         let mut link = match (&self.client, &self.ended) {
             (Some(client), _) => link(client),
@@ -664,6 +681,9 @@ impl Door for Lobby {
         if question["ask"] == "link" {
             return self.link();
         }
+        if question["ask"] == "older" {
+            return json!(question["world"].as_u64().map_or(vec![], |world| self.older(world)));
+        }
         self.start.ask(question).unwrap_or_else(|| self.screens.ask(question))
     }
 
@@ -678,6 +698,7 @@ impl Door for Lobby {
             self.keep()?;
             if let Some(enter) = enter {
                 self.mending = wish["mend"] == true;
+                self.back = wish["back_to"].as_u64();
                 self.enter(&enter);
             }
             Ok(())
@@ -689,6 +710,15 @@ impl Door for Lobby {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// It would need a copy of the world, on the same disk.
+    #[test]
+    fn a_full_disk_is_no_damage() {
+        let error = std::io::ErrorKind::StorageFull.into();
+        let full = ff_save::Error::File { doing: "writing", name: "epoch".into(), error };
+        assert_eq!(full.to_string(), "the disk is full: writing epoch");
+        assert!(!worth_rescuing(&full.to_string()) && worth_rescuing("0000000007.log: damaged"));
+    }
 
     #[test]
     fn an_invitation_names_home_and_private_networks_and_nothing_public() {
