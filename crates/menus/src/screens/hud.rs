@@ -237,7 +237,7 @@ impl Hud {
                 on = room.center() + out * reach;
             }
             let colour = match kind {
-                "danger" | "raid_wall" | "raid_alarm" | "raid_stolen" => BAD,
+                "danger" | "raid_wall" | "raid_breach" | "raid_alarm" | "raid_stolen" => BAD,
                 "point" | "exit" | "up" => CALM,
                 _ => GOLD,
             };

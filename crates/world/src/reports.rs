@@ -84,6 +84,7 @@ impl World {
         let report = self.reports.entry(team).or_default();
         if report.hour != hour {
             *report = RaidReport { hour, ..RaidReport::default() };
+            self.deeds.walls.remove(&team);
         }
         *(if raided { &mut report.by } else { &mut report.at }) = Some(vec![]);
     }

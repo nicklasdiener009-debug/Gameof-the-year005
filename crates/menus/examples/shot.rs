@@ -8,7 +8,7 @@
 //! struck from the left, out of breath. `fight=2`: the guard holds a strike, another one comes from behind.
 //! `fight=3`: in the mark of a spell, with time to answer a parry, while bare hands grab.
 //! `down=1`: struck down, with two bedrolls to wake beside (screen `none`).
-//! `raid=0` to `raid=4` are moments of a raid, `raid=over` the one after it (with `game=crates/screens/sample/raid.json`).
+//! `raid=0` to `raid=7` are moments of a raid, `raid=over` the one after it (with `game=crates/screens/sample/raid.json`).
 
 use egui::{pos2, Event, PointerButton, Pos2, TextureId};
 use ff_menus::relief::{Shape, Spot};

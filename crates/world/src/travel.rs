@@ -159,11 +159,12 @@ impl World {
         if raid.is_none() && !(gain.is_empty() && learnt.is_empty() && places == 0) {
             self.homecomings.insert(id, Homecoming { goods: gain.clone(), learnt, places });
         }
-        let raid = raid.filter(|_| !gain.is_empty());
-        if let Some(raid) = raid {
-            self.hours.raids.attacked_there(raid, id);
+        // So do enough blows at a wall; the other world counted them.
+        let deeds = self.deeds.trips.remove(&trip).unwrap_or_default();
+        if let Some(raid) = raid.filter(|_| deeds.attacked || !gain.is_empty()) {
+            self.hours.raids.attacked_there(&self.hours.rules, raid, id);
         }
-        self.hours.raids.home_again(&self.hours.rules, now, id, true);
+        self.hours.raids.home_again(&self.hours.rules, now, id, !deeds.fell);
         for (sum, items) in [(&mut t.brought, goods), (&mut t.left, &sent)] {
             for (item, n) in items {
                 *sum.entry(*item).or_default() += n;
@@ -174,6 +175,7 @@ impl World {
         }
         if let Some(team) = raid.and_then(|_| self.players.get(id)).map(|p| p.team) {
             self.report_gain(team, gain);
+            self.add_walls(team, deeds.walls);
         }
         if self.players.get(id).is_some_and(|p| p.here) {
             self.tell_homecoming(id);

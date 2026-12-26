@@ -382,7 +382,11 @@ PIECES = {
     "rain_barrel": _decor("more", "rain_barrel"), "boardwalk": _decor("body", "boardwalk"),
     "sorter": _junction("sorter"), "programmable_sorter": _junction("programmable_sorter"), "priority_merger": _junction("priority_merger"),
     "clutch": clutch, "goods_post": goods_post,
+    "bedroll": lambda: importlib.import_module("bedroll.body").make(),
 }
+# Metres a surface may move near by, for pieces whose layers lie closer than the usual 3 to 5 mm and would cross. In
+# level 1, which such a small piece reaches after a few metres, they may move five times that.
+CLOSE = {"bedroll": .0003}
 # The content lays the boardwalk along x.
 TURNED = {"boardwalk": pi / 2}
 
@@ -457,8 +461,11 @@ def one(work, to, name, coarse):
         from parts import far_shapes
         setattr(shapes, name.upper(), far_shapes.SPLITTER if "sorter" in name else far_shapes.MERGER)
     else:
-        shapes.__dict__.update(SIZE=1024 if name in ("bound_wall", "gravel_path", "stock_pen", "keepsake_house", "great_orrery", "fountain", "founders_statue", *CLOCK) else 512, GRID=.5, OWN={}, INSIDE={}, POINTS={}, MARKS=Marks(), near=auto_far.near,
+        shapes.__dict__.update(SIZE=1024 if name in ("bound_wall", "gravel_path", "stock_pen", "keepsake_house", "great_orrery", "fountain", "founders_statue", *CLOCK) else 512, GRID=.5, OWN={}, INSIDE={}, POINTS={}, MARKS=Marks(),
+                               near=(lambda *a: auto_far.near(*a) and CLOSE[name]) if name in CLOSE else auto_far.near,
                                LEVELS=auto_far.levels())
+        if name in CLOSE:
+            shapes.LEVELS[1] = (None, 9000, 1, CLOSE[name] * 5)
     sys.modules["pieces.far_shapes"] = shapes
 
     fetch = far.make.fetch
