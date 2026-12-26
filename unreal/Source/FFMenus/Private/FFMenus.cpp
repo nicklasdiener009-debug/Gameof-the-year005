@@ -1,11 +1,13 @@
 #include "FFMenus.h"
 
+#include "Algo/Find.h"
+#include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
-#include "Engine/Engine.h"
 #include "Dom/JsonObject.h"
+#include "GenericPlatform/GenericApplication.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformApplicationMisc.h"
 #include "Misc/ConfigCacheIni.h"
@@ -13,6 +15,7 @@
 #include "GameFramework/GameUserSettings.h"
 #include "FFLinkSubsystem.h"
 #include "FFMenusLibrary.h"
+#include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
@@ -20,6 +23,7 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
+#include "UnrealClient.h"
 #include "SFFMenus.h"
 
 IMPLEMENT_MODULE(FDefaultModuleImpl, FFMenus)
@@ -37,6 +41,12 @@ namespace
 		const TCHAR* Variable;
 		double Usual = 100.0;
 		double Scale = 0.01;
+		/// Shown as a box with a tick.
+		bool bOnOff = false;
+		/// On the graphics page, where one button brings all of these back.
+		bool bPicture = false;
+		/// About the screen itself; runs without a person say that on their own.
+		bool bScreen = false;
 	};
 	constexpr FOwn Owns[] = {
 		{TEXT("sound"), 0.0, 100.0, TEXT("ff.Volume")},
@@ -45,16 +55,125 @@ namespace
 		{TEXT("around"), 0.0, 100.0, TEXT("ff.VolumeAround")},
 		{TEXT("interface"), 0.0, 100.0, TEXT("ff.VolumeInterface")},
 		{TEXT("music"), 0.0, 100.0, TEXT("ff.VolumeMusic")},
+		{TEXT("voices"), 0.0, 100.0, TEXT("ff.VolumeVoices")},
+		{TEXT("voice_others"), 0.0, 1.0, TEXT("ff.VoiceOthers"), 0.0, 1.0, true},
 		// The library draws all menus in this size.
 		{TEXT("text"), 80.0, 115.0, nullptr},
 		// -1 leaves the picture as the game came.
-		{TEXT("quality"), -1.0, 2.0, TEXT("ff.Quality"), -1.0, 1.0},
-		{TEXT("brightness"), 50.0, 150.0, TEXT("ff.Brightness")},
+		{TEXT("quality"), -1.0, 2.0, TEXT("ff.Quality"), -1.0, 1.0, false, true},
+		// These -1 mean the same level as the whole quality.
+		{TEXT("shadows"), -1.0, 2.0, TEXT("ff.Quality.shadows"), -1.0, 1.0, false, true},
+		{TEXT("light"), -1.0, 2.0, TEXT("ff.Quality.light"), -1.0, 1.0, false, true},
+		{TEXT("reflections"), -1.0, 2.0, TEXT("ff.Quality.reflections"), -1.0, 1.0, false, true},
+		{TEXT("textures"), -1.0, 2.0, TEXT("ff.Quality.textures"), -1.0, 1.0, false, true},
+		{TEXT("effects"), -1.0, 2.0, TEXT("ff.Quality.effects"), -1.0, 1.0, false, true},
+		{TEXT("plants"), -1.0, 2.0, TEXT("ff.Quality.plants"), -1.0, 1.0, false, true},
+		{TEXT("distance"), -1.0, 2.0, TEXT("ff.Quality.distance"), -1.0, 1.0, false, true},
+		{TEXT("edges"), -1.0, 2.0, TEXT("ff.Quality.edges"), -1.0, 1.0, false, true},
+		{TEXT("drawn"), 0.0, 100.0, TEXT("ff.Drawn"), 0.0, 1.0, false, true},
+		{TEXT("ease"), 0.0, 1.0, TEXT("ff.Adapt"), 1.0, 1.0, true, true},
+		{TEXT("vsync"), 0.0, 1.0, TEXT("r.VSync"), 1.0, 1.0, true, true, true},
+		{TEXT("cap"), 0.0, 240.0, TEXT("t.MaxFPS"), 0.0, 1.0, false, true, true},
+		{TEXT("brightness"), 50.0, 150.0, TEXT("ff.Brightness"), 100.0, 0.01, false, true},
 		// Off, then weak green, red and blue.
-		{TEXT("colour_blind"), 0.0, 3.0, TEXT("ff.ColourBlind"), 0.0, 1.0},
+		{TEXT("colour_blind"), 0.0, 3.0, TEXT("ff.ColourBlind"), 0.0, 1.0, false, true},
 		// The library shows them itself.
 		{TEXT("subtitles"), 0.0, 1.0, nullptr, 0.0, 1.0},
+		// The library counts and shows it.
+		{TEXT("counter"), 0.0, 1.0, nullptr, 0.0, 1.0, true, true},
 	};
+
+	bool IsPlayed()
+	{
+		return !GIsEditor && !FApp::IsUnattended() && !FApp::IsBenchmarking();
+	}
+
+	FString SizeText(const FIntPoint& Size)
+	{
+		return FString::Printf(TEXT("%d x %d"), Size.X, Size.Y);
+	}
+
+	bool ReadSize(const FString& From, FIntPoint& Size)
+	{
+		FString Wide, High;
+		if (!From.Split(TEXT(" x "), &Wide, &High))
+		{
+			return false;
+		}
+		Size = FIntPoint(FCString::Atoi(*Wide), FCString::Atoi(*High));
+		return Size.X >= 640 && Size.Y >= 360 && Size.X <= 16384 && Size.Y <= 16384;
+	}
+
+	/// The size that the player chose for the window, or else the one it has. In real pixels, also on a Retina screen.
+	FIntPoint WindowSize()
+	{
+		FString Text;
+		FIntPoint Size;
+		if (GConfig->GetString(Kept, TEXT("window"), Text, GGameUserSettingsIni) && ReadSize(Text, Size))
+		{
+			return Size;
+		}
+		const FViewport* Shown = GEngine && GEngine->GameViewport ? GEngine->GameViewport->Viewport : nullptr;
+		return Shown ? Shown->GetSizeXY() : FIntPoint(1600, 900);
+	}
+
+	/// The sizes a window can have on this screen, the present one among them.
+	TArray<TSharedPtr<FJsonValue>> WindowSizes(const FIntPoint& Now)
+	{
+		FDisplayMetrics Screen;
+		FDisplayMetrics::RebuildDisplayMetrics(Screen);
+		TArray<FIntPoint> Sizes = {{1280, 720}, {1280, 800}, {1600, 900}, {1920, 1080}, {1920, 1200}, {2560, 1440}, {2560, 1600}, {2880, 1620}, {3200, 1800}, {3440, 1440}, {3840, 2160}};
+		Sizes.RemoveAll([&Screen](const FIntPoint& One) { return One.X > Screen.PrimaryDisplayWidth || One.Y > Screen.PrimaryDisplayHeight; });
+		Sizes.AddUnique(Now);
+		Sizes.Sort([](const FIntPoint& A, const FIntPoint& B) { return A.X != B.X ? A.X < B.X : A.Y < B.Y; });
+		TArray<TSharedPtr<FJsonValue>> Texts;
+		for (const FIntPoint& One : Sizes)
+		{
+			Texts.Add(MakeShared<FJsonValueString>(SizeText(One)));
+		}
+		return Texts;
+	}
+
+	/// The settings file of a new player says full screen whatever the game was started with, so the window itself is asked.
+	bool IsFullScreen()
+	{
+		bool bFull = false;
+		if (!GConfig->GetBool(Kept, TEXT("fullscreen"), bFull, GGameUserSettingsIni))
+		{
+			const FViewport* Shown = GEngine && GEngine->GameViewport ? GEngine->GameViewport->Viewport : nullptr;
+			bFull = Shown && Shown->IsFullscreen();
+		}
+		return bFull;
+	}
+
+	void SetScreen(bool bFull)
+	{
+		if (UGameUserSettings* Screen = UGameUserSettings::GetGameUserSettings())
+		{
+			Screen->SetScreenResolution(bFull ? Screen->GetDesktopResolution() : WindowSize());
+			Screen->SetFullscreenMode(bFull ? EWindowMode::WindowedFullscreen : EWindowMode::Windowed);
+			Screen->ApplyResolutionSettings(false);
+			Screen->SaveSettings();
+		}
+	}
+
+	/// Whoever starts the game names a window; what the player chose the last time stands above that. Once, not in every world.
+	void RestoreScreen()
+	{
+		static bool bDone = false;
+		if (bDone || !IsPlayed())
+		{
+			return;
+		}
+		bDone = true;
+		bool bFull = false;
+		FString Size;
+		GConfig->GetBool(Kept, TEXT("fullscreen"), bFull, GGameUserSettingsIni);
+		if (bFull || GConfig->GetString(Kept, TEXT("window"), Size, GGameUserSettingsIni))
+		{
+			SetScreen(bFull);
+		}
+	}
 
 	TAutoConsoleVariable<float> Brightness(TEXT("ff.Brightness"), 1.0f, TEXT("How bright the picture is; 1 is as made."));
 	TAutoConsoleVariable<int32> ColourBlind(TEXT("ff.ColourBlind"), 0, TEXT("Shifts colours: 0 off, 1 green, 2 red, 3 blue."));
@@ -77,6 +196,10 @@ namespace
 
 	void CarryOut(const FOwn& One, double Number)
 	{
+		if (One.bScreen && !IsPlayed())
+		{
+			return;
+		}
 		if (IConsoleVariable* Variable = One.Variable ? IConsoleManager::Get().FindConsoleVariable(One.Variable) : nullptr)
 		{
 			// What somebody typed on the console or passed on the command line stays.
@@ -161,6 +284,7 @@ void AFFMenus::BeginPlay()
 		Own.Add(One.Name, Number);
 		CarryOut(One, Number);
 	}
+	RestoreScreen();
 	SetSettings(Settings);
 
 	FString Screen;
@@ -248,14 +372,29 @@ void AFFMenus::SetSettings(const FFFMenusSettings& New)
 	{
 		Values->SetBoolField(TEXT("upside_down"), *Settings.UpsideDown);
 	}
-	for (const TPair<FString, double>& One : Own)
+	for (const FOwn& One : Owns)
 	{
-		Values->SetNumberField(One.Key, One.Value);
+		const double* Value = Own.Find(One.Name);
+		if (Value && One.bOnOff)
+		{
+			Values->SetBoolField(One.Name, *Value != 0.0);
+		}
+		else if (Value)
+		{
+			Values->SetNumberField(One.Name, *Value);
+		}
 	}
 	// The editor's window is not the game's to change.
-	if (const UGameUserSettings* Screen = GIsEditor ? nullptr : UGameUserSettings::GetGameUserSettings())
+	if (!GIsEditor)
 	{
-		Values->SetBoolField(TEXT("fullscreen"), Screen->GetFullscreenMode() != EWindowMode::Windowed);
+		const bool bFull = IsFullScreen();
+		Values->SetBoolField(TEXT("fullscreen"), bFull);
+		if (!bFull)
+		{
+			const FIntPoint Now = WindowSize();
+			Values->SetStringField(TEXT("window"), SizeText(Now));
+			Values->SetArrayField(TEXT("windows"), WindowSizes(Now));
+		}
 	}
 	const TSharedRef<FJsonObject> Keys = MakeShared<FJsonObject>();
 	for (const TPair<FString, FString>& Key : Settings.Keys)
@@ -356,15 +495,44 @@ void AFFMenus::Hear(const FString& News)
 	}
 	else if (What == TEXT("fullscreen") && Said->TryGetBoolField(TEXT("to"), bYes))
 	{
-		if (UGameUserSettings* Screen = UGameUserSettings::GetGameUserSettings())
+		if (bYes)
 		{
-			Screen->SetFullscreenMode(bYes ? EWindowMode::WindowedFullscreen : EWindowMode::Windowed);
-			Screen->ApplyResolutionSettings(false);
-			Screen->SaveSettings();
+			// So that the window has its size again afterwards.
+			GConfig->SetString(Kept, TEXT("window"), *SizeText(WindowSize()), GGameUserSettingsIni);
+		}
+		GConfig->SetBool(Kept, TEXT("fullscreen"), bYes, GGameUserSettingsIni);
+		SetScreen(bYes);
+		GConfig->Flush(false, GGameUserSettingsIni);
+		SetSettings(Settings);
+		return;
+	}
+	else if (FString Size; What == TEXT("window") && Said->TryGetStringField(TEXT("to"), Size))
+	{
+		if (FIntPoint Read; ReadSize(Size, Read))
+		{
+			GConfig->SetString(Kept, TEXT("window"), *SizeText(Read), GGameUserSettingsIni);
+			SetScreen(false);
+			GConfig->Flush(false, GGameUserSettingsIni);
+			SetSettings(Settings);
 		}
 		return;
 	}
-	else if (Said->TryGetNumberField(TEXT("to"), Number))
+	else if (What == TEXT("usual_picture"))
+	{
+		for (const FOwn& One : Owns)
+		{
+			if (One.bPicture && Own.Contains(One.Name))
+			{
+				Own.Add(One.Name, One.Usual);
+				CarryOut(One, One.Usual);
+				GConfig->RemoveKey(Kept, One.Name, GGameUserSettingsIni);
+			}
+		}
+		GConfig->Flush(false, GGameUserSettingsIni);
+		SetSettings(Settings);
+		return;
+	}
+	else if (Said->TryGetNumberField(TEXT("to"), Number) || (Said->TryGetBoolField(TEXT("to"), bYes) && ((Number = bYes ? 1.0 : 0.0), true)))
 	{
 		for (const FOwn& One : Owns)
 		{

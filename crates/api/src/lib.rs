@@ -143,6 +143,8 @@ mod tests {
             (PlayerCommand::AcceptOrder { market: EntityId(1), item: ItemId(2) }, &[52, 1, 2]),
             (PlayerCommand::DeliverOrder { market: EntityId(1), item: ItemId(2), amount: 3 }, &[53, 1, 2, 3]),
             (PlayerCommand::AskVillage { store: EntityId(1), item: Some(ItemId(2)) }, &[76, 1, 1, 2]),
+            (PlayerCommand::SetSkill { skill: 12, on: true }, &[79, 12, 1]),
+            (PlayerCommand::UseSkill {}, &[86]),
             (PlayerCommand::SignUp { hour: 300 }, &[20, 172, 2]),
             (PlayerCommand::CancelSignUp {}, &[21]),
             (PlayerCommand::WakeAt { bed: Some(EntityId(5)) }, &[84, 1, 5]),
@@ -229,7 +231,7 @@ mod tests {
             (PlayerCommand::ChooseGuild { guild: Guild::Alchemists {} }, &[46, 5]),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 58), (60, 62), (76, 77), (80, 80), (83, 85)]);
+        tags_with::<PlayerCommand>(18, &[(19, 58), (60, 62), (76, 77), (79, 80), (83, 86)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -376,6 +378,11 @@ mod tests {
             (Event::TripOver { out: true }, &[74, 1]),
             (Event::Vein { entity, sign: VeinSign::Rings { metres: 7 } }, &[104, 172, 2, 5, 7]),
             (Event::Danger { level: 2, hunted: true }, &[87, 2, 1]),
+            (Event::Ranked { branch: 1, rank: 2 }, &[101, 1, 2]),
+            (
+                Event::SkillUsed { by: PlayerId(1), skill: 2, pos: Pos::new(1, 0, -1), rest: 3 },
+                &[107, 1, 2, 2, 0, 1, 3],
+            ),
             (Event::FindForetold { kind: 1, pos: Pos::new(1, -1, 2) }, &[64, 1, 2, 1, 4]),
             (Event::FindFell { kind: 1, pos: Pos::new(1, -1, 2) }, &[65, 1, 2, 1, 4]),
             (Event::FindOpened { kind: 1, pos: Pos::new(1, -1, 2), team: TeamId(3) }, &[66, 1, 2, 1, 4, 3]),
@@ -389,7 +396,7 @@ mod tests {
             (Event::CallAnswered { kind: 1, team: TeamId(3) }, &[82, 1, 3]),
             (Event::CallOver { kind: 1 }, &[83, 1]),
         ]);
-        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 87), (104, 104)]);
+        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 87), (101, 101), (104, 104), (107, 107)]);
         tags::<VeinSign>(7);
         golden(vec![
             (Audience::Player { player: by }, &[1, 4]),

@@ -57,6 +57,11 @@ class Costs(unittest.TestCase):
             for step in one.get("ease", []):
                 self.assertEqual(step.keys(), one["ease"][0].keys())
                 self.assertLessEqual(step.keys(), one["set"].keys())
+        # A player can set a part to another level: every setting of it is in all of them, and in no other part.
+        parts = [key for part in QUALITY["parts"].values() for key in part]
+        self.assertEqual(len(parts), len(set(parts)))
+        for one in QUALITY["levels"]:
+            self.assertLessEqual(set(parts), one["set"].keys())
         # A higher level never draws less.
         for key in QUALITY["levels"][0]["set"]:
             if key.startswith("sg.") or key == "r.ScreenPercentage":

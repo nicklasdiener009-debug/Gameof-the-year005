@@ -12,6 +12,7 @@
 mod book;
 mod desk;
 mod ear;
+mod lanes;
 mod mixer;
 mod music;
 mod synth;
@@ -19,6 +20,7 @@ mod synth;
 pub use book::{value, Book, By, Call, Group, Kind, Land, Sound};
 pub use desk::{desk, Post, Speaker};
 pub use ear::{Air, Ear, Machine, State, Walker, TURNS};
+pub use lanes::{Lane, LANES};
 pub use mixer::{Bed, Head, Mixer, Room, Strike, Volumes, BEDS, STRIKES};
 pub use music::{Band, Heard, Mood, VOICES};
 

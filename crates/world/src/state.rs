@@ -89,6 +89,8 @@ const SPELLS: u32 = 23;
 const PIECES: u32 = 28;
 /// The pieces of gear that are between worlds. Only there while some are.
 const CARRIED: u32 = 36;
+/// What players practised and learned. Only there once somebody has.
+const SKILLS: u32 = 44;
 /// What the guards of a round have in mind, and the danger of its groups. Rounds from before that have none.
 const ALARM: u32 = 35;
 /// What the villages make for small teams. Only there once a team has asked for something.
@@ -99,7 +101,7 @@ const SPOILS: u32 = 43;
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 39] = [
+const LAYOUTS: [(u32, u16); 40] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -137,6 +139,7 @@ const LAYOUTS: [(u32, u16); 39] = [
     (REPORTS, 1),
     (WHARF, 1),
     (SPOILS, 1),
+    (SKILLS, 1),
     (VEINS, 1),
     (WAKING, 1),
 ];
@@ -222,6 +225,7 @@ impl World {
             !self.reports.is_empty(),
             !self.contracts.books.is_empty() || self.market.as_ref().is_some_and(|m| !m.spot_rows().is_empty()),
             self.expedition.is_some(),
+            !self.learners.is_empty(),
             !self.veins.is_quiet(),
             !self.waking.is_empty(),
         ];
@@ -272,6 +276,7 @@ impl World {
             FINDS => self.finds.put(out),
             BLUEPRINTS => self.hunts.put(out),
             FOLK => self.folk.put(out),
+            SKILLS => self.learners.put(out),
             TENDING => self.tending.put(out),
             GUILDS => self.guilds.write(out),
             MARKS => self.marks.put(out),
@@ -318,6 +323,7 @@ impl World {
         let hunts = parts.remove(&(BLUEPRINTS, 0));
         let orders = parts.remove(&(ORDERS, 0));
         let folk = parts.remove(&(FOLK, 0));
+        let learners = parts.remove(&(SKILLS, 0));
         let guilds = parts.remove(&(GUILDS, 0));
         let gear = parts.remove(&(GEAR, 0));
         let pieces = parts.remove(&(PIECES, 0));
@@ -445,6 +451,13 @@ impl World {
             if !world.folk_fits() {
                 return Err("folk: not possible".into());
             }
+        }
+        if let Some(bytes) = learners {
+            world.learners = read("skills", bytes, None, Wire::get)?;
+            if !world.learners_fit() {
+                return Err("skills: not possible".into());
+            }
+            world.forget_old_skills();
         }
         if let Some(bytes) = marks {
             world.marks = read("marks", bytes, None, Wire::get)?;

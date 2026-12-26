@@ -20,14 +20,19 @@ pub enum Speed {
 
 /// Tells a running server to stop in good order.
 #[derive(Clone, Default)]
-pub struct Stop(Arc<AtomicBool>);
+pub struct Stop(Arc<AtomicBool>, Option<Instant>);
 
 impl Stop {
     pub fn now(&self) {
         self.0.store(true, Ordering::Relaxed);
     }
 
-    fn asked(&self) -> bool {
+    /// The same one, which also ends the run after `at`, as soon as nobody plays.
+    pub fn but_rest_at(&self, at: Instant) -> Self {
+        Self(self.0.clone(), Some(at))
+    }
+
+    pub fn asked(&self) -> bool {
         self.0.load(Ordering::Relaxed) || signal::came()
     }
 
@@ -58,6 +63,9 @@ pub fn run(
         second.add(start.elapsed(), server.last_flush);
         left -= 1;
         if server.game().world.step().is_multiple_of(STEPS_PER_SECOND) {
+            if server.players() == 0 && stop.1.is_some_and(|at| Instant::now() >= at) {
+                break;
+            }
             if let Some(file) = &mut metrics {
                 if let Err(e) = writeln!(file, "{}", second.line(&server)) {
                     say(&format!("no more metrics: {e}"));
