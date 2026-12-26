@@ -152,15 +152,15 @@ fn serve(words: &[String]) -> Done {
     options.lobby = words.options.get("lobby").cloned();
     if let Some(places) = words.options.get("found-at") {
         options.found_at = places.split(',').map(str::to_owned).collect();
-        let good =
-            |p: &String| p.rsplit_once(':').is_some_and(|(host, port)| !host.is_empty() && port.parse::<u16>().is_ok());
-        if !options.found_at.iter().all(good) || options.found_at.len() > ff_protocol::MOST_PLACES || places.len() > 180
-        {
-            return Err(wrong_use("--found-at needs up to 8 HOST:PORT, together at most 180 letters"));
+        let good = options.found_at.iter().all(|place| ff_protocol::is_place(place));
+        if !good || options.found_at.len() > ff_protocol::MOST_PLACES || places.len() > 180 {
+            return Err(wrong_use("--found-at needs up to 8 HOST:PORT without spaces, together at most 180 letters"));
         }
     }
-    if options.lobby.is_some() && options.found_at.is_empty() && !is_reachable(options.listen.ip()) {
-        say("raiders of other worlds can't find this server: --found-at is missing");
+    let own = [options.listen.to_string()];
+    let places = if options.found_at.is_empty() { &own[..] } else { &options.found_at };
+    if options.lobby.is_some() && !places.iter().any(|place| is_reachable(place)) {
+        say("raiders of other worlds can't find this server: --found-at must say where it is reached from outside");
     }
     options.open_teams = words.options.contains_key("open-teams");
     options.one_team = words.options.contains_key("one-team");
@@ -196,9 +196,9 @@ fn serve(words: &[String]) -> Done {
     ran
 }
 
-/// Can other computers use this address as it is?
-fn is_reachable(ip: std::net::IpAddr) -> bool {
-    !ip.is_unspecified() && !ip.is_loopback()
+/// Can other computers use this `host:port` as it is?
+fn is_reachable(place: &str) -> bool {
+    place.parse::<std::net::SocketAddr>().map_or(true, |a| !a.ip().is_unspecified() && !a.ip().is_loopback())
 }
 
 /// The commit, if whoever built this program gave it in FF_BUILD.

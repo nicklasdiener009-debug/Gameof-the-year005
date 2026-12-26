@@ -200,6 +200,11 @@ pub struct Server {
 impl Server {
     /// Opens the world in `folder`: recovers it from save and log, or makes a new one.
     pub fn open(folder: &Path, content: Arc<Content>, map: Arc<Map>, options: Options) -> Result<Self, String> {
+        if options.found_at.len() > ff_protocol::MOST_PLACES
+            || !options.found_at.iter().all(|p| ff_protocol::is_place(p))
+        {
+            return Err("the places where this server is found are not up to 8 HOST:PORT".into());
+        }
         let make = |_: Head, sections| Game::from_sections(content.clone(), map.clone(), sections);
         let how = Recovery {
             accept_other_build: options.accept_other_build,

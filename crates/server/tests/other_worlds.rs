@@ -113,6 +113,9 @@ fn a_raider_crosses_to_another_server_and_comes_home() {
     drop(w.folder);
 }
 
+/// Frames of 7 ms: more than the 10 s after which a silent line is given up.
+const LONG: u64 = 1600;
+
 /// The raider's lines to both worlds break again and again, on the way there, over there and on the way home.
 /// What she has comes home with her, once.
 fn over_bad_lines(line: Profile, seed: u64) {
@@ -140,7 +143,7 @@ fn over_bad_lines(line: Profile, seed: u64) {
     let mut rng = ff_base::Rng::new(seed, "cuts");
     let mut next = rng.below(60);
     let mut until = 0;
-    let (mut there, mut on_land, mut cuts) = (0, false, 0);
+    let (mut there, mut on_land, mut cuts, mut lost) = (0, false, 0, 0);
     for n in 0.. {
         assert!(n < 60 * 280, "never home: {:?}", w.at[0].players[0].client.state());
         // Then the line stays, or the test would take minutes.
@@ -149,6 +152,12 @@ fn over_bad_lines(line: Profile, seed: u64) {
             next = until + 60 + rng.below(400);
             cuts += 1;
         }
+        // Once so long that the line is given up while she is over there, and a new one brings her back.
+        if there == 60 && until < n + LONG {
+            (until, next, there) = (n + LONG, n + LONG + 60, 61);
+        }
+        let state = w.at[0].players[0].client.state();
+        lost += u32::from(there > 0 && w.world_of(0) == Some(raided) && *state != ff_client_core::State::Playing);
         lines.iter().for_each(|l| l.switches.cut.store(n < until, Relaxed));
         on_land |= w.at[1].server().game().world.raids().visitors().count() == 1;
         if w.playing_in(raided) {
@@ -163,8 +172,11 @@ fn over_bad_lines(line: Profile, seed: u64) {
         w.frame();
     }
     lines.iter().for_each(|l| l.switches.cut.store(false, Relaxed));
-    println!("{}: {cuts} cuts, {there} frames over there, on their land: {on_land}", line.name);
-    assert!(cuts > 2 && on_land);
+    println!(
+        "{}: {cuts} cuts, {lost} frames without a line, {there} frames over there, on their land: {on_land}",
+        line.name
+    );
+    assert!(cuts > 0 && lost > 0 && on_land);
     w.until("nothing open", |w| {
         let guests = w.at[1].server().game().world.guests();
         guests.here.is_empty() && guests.leaving.is_empty() && pieces(&w.at[0]) == own
