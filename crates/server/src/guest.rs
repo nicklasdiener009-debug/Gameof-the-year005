@@ -323,7 +323,6 @@ fn raid_report(world: &World, team: TeamId) -> Option<RaidReport> {
     })
 }
 
-/// The raid that goes on, as this player sees it.
 /// What a player was told of felled trees and broken rocks.
 #[derive(Default)]
 struct FallenTold {
@@ -373,6 +372,7 @@ impl FallenTold {
     }
 }
 
+/// The raid that goes on, as this player sees it.
 fn raid_sight(world: &World, player: PlayerId) -> Option<RaidSight> {
     let s = world.raid_sight(player)?;
     let attack = s.attack.map(|a| {

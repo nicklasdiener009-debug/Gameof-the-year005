@@ -4,6 +4,7 @@
 #include "FFGrowth.h"
 #include "FFTileShape.h"
 #include "HAL/IConsoleManager.h"
+#include "FFFelled.h"
 #include "FFLand.generated.h"
 
 struct FfFrame;
@@ -89,6 +90,8 @@ private:
 	double ReachOf(int32 Band) const;
 	/// Collects the ledges of some more ore places. False when there are none left.
 	bool Mine();
+	/// Metres up, on the two flat triangles of a square; the place in metres from the south-west corner of the map.
+	TOptional<float> HeightAt(double North, double East);
 
 	UPROPERTY()
 	TObjectPtr<UFFLandLooks> Looks;
@@ -125,6 +128,8 @@ private:
 	FIntPoint OrderedFor = FIntPoint(MIN_int32, MIN_int32);
 	TArray<FName> Sorts;
 	int32 NextTile = 0, NextOre = 0;
+	/// Those of them that players have taken down.
+	FFFFelled Felled;
 	/// A place with something to dig or gather: metres from the south-west corner of the map.
 	struct FOre
 	{

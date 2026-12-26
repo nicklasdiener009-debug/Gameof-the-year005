@@ -107,3 +107,12 @@ save section), only with less in them and back after 45 minutes to 3 hours of pl
 stages. `Blocks::finds_near` looks chests and finds up by squares of 64 m, so more of them cost the server nothing.
 
 **2026-12-26. Veins are worked with fire and water, and have a heart to find.** Digging by hand was one key and one rhythm. Now a Fire Stack built within 24 m of a vein heats the rock: water thrown on it in the 20 s in which it glows bursts it (60 ore from a plain iron vein), too early or too late gives 40% (nothing cracks while the rock is cold, the first half of the heating), a forgotten fire 15%. And in each vein hides one rich pocket, 4 to 18 m from its middle: a Sounding Stake rings back how many metres away it is, so three of them find it. It holds two and a half fires' worth, every third one garnets too, and a new one comes after 20 minutes. Both are ordinary structures, so placing, showing and taking back needed nothing new; what comes loose lies there as a parcel of the team. No vein ever runs out or gets poorer, with or without a machine on it. Clay and sand don't crack. All of it is balance data (`content/source/players.json`); the state is save section 49, written only while there is any.
+
+**2026-12-26. Trees fall and rocks break.** A tree or rock gives so many pieces (oak 9, pine 8, birch 6, dead tree 4;
+boulder 10, stone 4 of limestone), and with the last one it is down for everybody: nobody bumps into it any more, and
+whoever took the last piece gets half as much again for the walk to the next. After 90 minutes it stands again, unless
+somebody is within 30 m or something was built there. What is built on goes down as well and gives nothing. The map
+never changes: what is down is kept by its foot (save section 48) and told to players within 600 m (message 59). In
+Unreal the copy is made nothing in its place, so no square is put up anew; near the eyes a tree tips over in 2.35 s,
+the time its sound takes, leaves a stump and dust, and sinks in after 7 s; a rock bursts into six bits. What was down
+already when somebody comes near doesn't fall again. Not seen in the running game yet.
