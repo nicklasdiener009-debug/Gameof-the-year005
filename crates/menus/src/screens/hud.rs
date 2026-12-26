@@ -14,8 +14,10 @@ use std::collections::BTreeMap;
 
 const MOST_STEPS: usize = 8;
 const LEAF: f32 = 308.0;
-/// Seconds the lesson itself stays; it can be read again in the notebook.
-const READING: f64 = 45.0;
+/// Seconds that a season that has just turned stays at the top, and minutes before the next turn from
+/// which it stands there again.
+const SEASON_SHOWN: f64 = 15.0;
+const SEASON_SOON: f64 = 5.0;
 const PEG: f32 = 54.0;
 /// The worst parts of the body that are named.
 const WOUNDS: usize = 3;
@@ -31,6 +33,8 @@ pub struct Hud {
     /// Where the eye is and looks, and what of the team is marked or pointed at.
     pub sights: Value,
     season: Value,
+    /// When the season shown last turned, or was first seen.
+    turned: f64,
     /// The clock of an expedition, or null at home.
     expedition: Value,
     finds: Value,
@@ -67,7 +71,11 @@ impl Hud {
         self.body = door.ask(&json!({"ask": "body"}));
         self.old_machine = door.ask(&json!({"ask": "old_machine"}));
         self.talk = door.ask(&json!({"ask": "talk"}));
-        self.season = door.ask(&json!({"ask": "season"}));
+        let season = door.ask(&json!({"ask": "season"}));
+        if season["season"] != self.season["season"] {
+            self.turned = now;
+        }
+        self.season = season;
         self.glance = door.ask(&json!({"ask": "glance"}));
         self.expedition = door.ask(&json!({"ask": "expedition"}));
         self.finds = door.ask(&json!({"ask": "finds"}));
@@ -81,7 +89,7 @@ impl Hud {
         self.signs(&p, kit, screen, wide.unwrap_or(USUAL_WIDE) as f32);
         self.news.show(&p, &self.talk, self.looked, screen, now);
         self.leaf(&p, kit, play, screen, now);
-        self.season(&p, kit, screen);
+        self.season(&p, kit, screen, now);
         self.expedition(&p, kit, screen);
         self.plan(&p, kit, screen);
         super::glance::show(&p, kit, &self.glance, screen);
@@ -139,7 +147,7 @@ impl Hud {
         }
     }
 
-    /// A leaf from the notebook: the lesson and its tasks. After a while only the tasks stay.
+    /// A leaf from the notebook with the one thing to do now. The rest of the lesson is in the notebook.
     fn leaf(&self, p: &Painter, kit: &Kit, play: &Play, screen: Rect, now: f64) {
         let l = &self.lesson;
         let unlock = text_of(&l["unlock"]);
@@ -156,15 +164,11 @@ impl Hud {
         let mut lines: Vec<Line> = vec![];
         let mut y = 12.0;
         let title = w.name("unlock", unlock);
-        let place = w.with("hud.lesson", &[("n", &w.number(num(&l["order"]), 0)), ("of", &w.number(num(&l["of"]), 0))]);
-        y += 34.0;
-        if now - self.since < READING && !yes(&l["done"]) {
-            put(&p, &mut lines, &mut y, inner, 0.0, w.text("unlock", unlock, "lesson"), SMALL, SOFT, Weight::Regular);
-            y += 6.0;
-        }
+        y += 30.0;
         let mut marks = vec![];
-        for (n, task) in list(&l["tasks"]).iter().enumerate() {
-            let done = yes(&task["done"]);
+        let open = list(&l["tasks"]).iter().enumerate().find(|(_, t)| !yes(&t["done"]));
+        if let Some((n, task)) = open {
+            let done = false;
             marks.push((y, self.ticked.get(&n).copied()));
             put(
                 &p,
@@ -198,8 +202,9 @@ impl Hud {
             }
             y += 6.0;
         }
+        // A tip only when nothing is left to do here.
         let tip = text_of(&l["tip"]);
-        if kit.words.knows(tip) {
+        if open.is_none() && kit.words.knows(tip) {
             let words = keyed(kit, play, tip);
             put(&p, &mut lines, &mut y, inner, 0.0, &words, SMALL, SOFT, Weight::Regular);
             y += 6.0;
@@ -221,16 +226,13 @@ impl Hud {
             step(kit, play, &p, &mut lines, &mut y, 0.0, inner, &l["hint"]);
             y += 4.0;
         }
-        let foot = p.layout_no_wrap(w.with("hud.notebook", &[("key", key("help"))]), Weight::Regular.font(SMALL), SOFT);
-        lines.push(Line::Words(vec2(0.0, y), foot, SOFT));
-        y += 26.0;
+        y += 4.0;
 
         // It slides in from the side.
         let from = pos2(left + (1.0 - seen) * 24.0, screen.top() + 16.0);
         kit.look.plate(&p, "leaf", Rect::from_min_size(from, vec2(LEAF, y)).expand(4.0));
         let at = from + vec2(16.0, 0.0);
-        kit.write_in(&p, at + vec2(0.0, 9.0), inner - 50.0, &title, 27.0, HEAD, Weight::Title);
-        kit.write(&p, at + vec2(inner, 27.0), Align2::RIGHT_CENTER, &place, SMALL, SOFT, Weight::Regular);
+        kit.write_in(&p, at + vec2(0.0, 11.0), inner, &title, BIG, HEAD, Weight::Title);
         for l in lines {
             match l {
                 Line::Words(by, galley, colour) => p.galley(at + by, galley, colour),
@@ -279,10 +281,14 @@ impl Hud {
 
     /// The season and what it does, at the top. Known in advance, so that factories are
     /// planned around it.
-    fn season(&self, p: &Painter, kit: &Kit, screen: Rect) {
+    fn season(&self, p: &Painter, kit: &Kit, screen: Rect, now: f64) {
         let s = &self.season;
         let id = text_of(&s["season"]);
         if id.is_empty() {
+            return;
+        }
+        // Only when it matters: for a moment when it is new to the eye, and shortly before it turns.
+        if num(&s["left_min"]) > SEASON_SOON && now - self.turned > SEASON_SHOWN {
             return;
         }
         let w = &kit.words;
@@ -657,17 +663,18 @@ fn tick(kit: &Kit, p: &Painter, at: Pos2, done: f32) {
 
 /// The row of things a number key takes in hand, and one line of help above it.
 fn hands(p: &Painter, kit: &Kit, play: &Play, screen: Rect, between: impl FnOnce(f32) -> f32) {
+    let empty = play.slots.iter().all(|(_, id)| id.is_empty());
     let n = play.slots.len() as f32;
     let wide = n * (PEG + 6.0) - 6.0;
     let row =
         Rect::from_center_size(pos2(screen.center().x, screen.bottom() - 14.0 - PEG / 2.0), vec2(wide.max(0.0), PEG));
     let mut foot = row.top() - 12.0;
-    if play.slots.is_empty() {
+    if empty {
         foot = screen.bottom() - 22.0;
     }
     // Life and breath come right above the row.
     foot = between(foot);
-    for (i, (kind, id)) in play.slots.iter().enumerate() {
+    for (i, (kind, id)) in play.slots.iter().enumerate().filter(|_| !empty) {
         let on = Rect::from_min_size(row.min + vec2(i as f32 * (PEG + 6.0), 0.0), Vec2::splat(PEG));
         let held = !kind.is_empty() && play.held.0 == *kind && play.held.1 == *id;
         let mut p = p.clone();

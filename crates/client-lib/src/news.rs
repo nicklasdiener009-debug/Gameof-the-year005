@@ -18,7 +18,16 @@ pub fn news(client: &Client, event: &Event) -> Option<Value> {
         }
         Event::Left { player } => json!({"what": "left", "player": player.0}),
         Event::Crafted { item: id, amount } => json!({"what": "crafted", "item": item(id), "n": amount}),
-        Event::Unlocked { unlock } => json!({"what": "unlocked", "unlock": content.unlock(*unlock)?.id}),
+        Event::Unlocked { unlock } => {
+            let u = content.unlock(*unlock)?;
+            // What it opens, as the path's page names it, for the pictures of the moment.
+            let gets: Vec<[&str; 2]> = (u.machines.iter().filter_map(|m| Some(["machine", &*content.machine(*m)?.id])))
+                .chain(u.transports.iter().filter_map(|t| Some(["transport", &*content.transport(*t)?.id])))
+                .chain(u.structures.iter().filter_map(|s| Some(["structure", &*content.structure(*s)?.id])))
+                .chain(u.recipes.iter().filter_map(|r| Some(["recipe", &*content.recipe(*r)?.id])))
+                .collect();
+            json!({"what": "unlocked", "unlock": u.id, "gets": gets})
+        }
         Event::StageReached { stage } => json!({"what": "stage", "stage": content.stage(*stage)?.id}),
         Event::Finished {} => json!({"what": "finished"}),
         Event::SignedUp { hour, agreed, needed } => {
