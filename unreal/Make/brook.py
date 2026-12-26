@@ -324,6 +324,7 @@ def far_tree(got):
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
     m.set_editor_property("opacity_mask_clip_value", .4)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    m.set_editor_property("tangent_space_normal", False)
     colour = sample(g, "colour", got["colour"], KINDS.SAMPLERTYPE_COLOR)
     season = sample(g, "season", got["season"], KINDS.SAMPLERTYPE_LINEAR_COLOR)
     own = g.node("PerInstanceCustomData3Vector", data_index=0, const_default_value=unreal.LinearColor(1, 1, 1, 1))
@@ -340,7 +341,22 @@ return lerp(c, grey * float3{numbers.TURNED}, Turned * S.g);""",
     facing = g.code(f"""float2 n = normalize(cross(ddx(P), ddy(P)).xy + 1e-6);
 return Cut * step({FACING}, abs(dot(n, normalize(V.xy + 1e-6))));""",
                     {"Cut": (colour, "A"), "P": g.node("WorldPosition"), "V": g.node("CameraVectorWS")}, name="facing")
-    g.end(g.mask(facing, "r"), "OPACITY_MASK")
+    corner = g.node("VertexColor")
+    # Quads of their own throw the shadow, see brook_files.card.
+    turns = g.node("ShadowReplace")
+    g.link((corner, "G"), turns, "Default")
+    g.link(g.of("OneMinus", (corner, "G")), turns, "Shadow")
+    g.end(g.of("Multiply", g.mask(facing, "r"), turns), "OPACITY_MASK")
+    # The picture says how each point of the crown faces: along the quad, up and out of it. The corners say which of its
+    # two sides this is.
+    round_ = g.code("""float2 o = normalize(cross(ddx(P), ddy(P)).xy + 1e-6);
+o *= dot(o, V.xy) < 0 ? -1 : 1;
+float2 a = float2(o.y, -o.x) * (Side > .5 ? 1 : -1);
+float3 n = F * 2 - 1;
+return normalize(float3(a * n.x + o * n.z, n.y));""",
+                    {"F": (sample(g, "facing", got["facing"], KINDS.SAMPLERTYPE_LINEAR_COLOR), "RGB"), "P": g.node("WorldPosition"),
+                     "V": g.node("CameraVectorWS"), "Side": (corner, "R")}, name="round")
+    g.end(round_, "NORMAL")
     g.end(g.node("Constant", r=.55), "ROUGHNESS")
     g.end(g.node("Constant", r=.15), "SPECULAR")
     return g.done()
@@ -348,12 +364,14 @@ return Cut * step({FACING}, abs(dot(n, normalize(V.xy + 1e-6))));""",
 
 def card_pictures(name):
     at, to = os.path.join(FROM, f"pictures/card_{name}"), TO + "/Pictures"
-    got = {"colour": picture(at + "_colour.png", to), "season": picture(at + "_season.png", to, "data")}
+    got = {"colour": picture(at + "_colour.png", to), "season": picture(at + "_season.png", to, "data"),
+           "facing": picture(at + "_facing.png", to, "data")}
     # As for leaves: keeps the crown from thinning out in the smaller copies of the picture.
     got["colour"].set_editor_property("do_scale_mips_for_alpha_coverage", True)
     got["colour"].set_editor_property("alpha_coverage_thresholds", unreal.Vector4(0, 0, 0, .4))
     # Its alpha holds a number too.
-    got["season"].set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
+    for one in ("season", "facing"):
+        got[one].set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
     return got
 
 

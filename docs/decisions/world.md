@@ -150,3 +150,10 @@ step (a point every 16 m). A square is made once, while the game opens, throws n
 tiles stand, so walking costs nothing more. What lies on ground at the coarsest step is worked out for every fourth point
 only (`FFCover::Of`, 0.19 instead of 2.4 ms a tile), near tiles of that step included. Not taken: a finished model of the
 far land from the import, which would fit only one map.
+
+**2026-12-26, far trees are round.** From 150 m on a tree is a flat picture, and it stood on the tree's axis, in the
+tree's own shadow: half of it light, half dark, with a line down the middle, and without any shape of its own. Now a
+third picture (`card_*_facing.png`) says how each point of the crown faces, what is seen leans out of the shadow, and
+upright quads on the axis, which only the light sees, throw the shadow. Its edge then falls where a round crown turns away
+from the sun. 32 triangles instead of 16. Not taken: moving each point to its depth in the shader (`Pixel Depth Offset`),
+which costs more for every pixel of a wood.

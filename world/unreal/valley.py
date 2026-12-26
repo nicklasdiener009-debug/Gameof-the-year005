@@ -370,9 +370,30 @@ def card(name):
     flat.operation, turn.operation, along.operation = "MULTIPLY", "NORMALIZE", "DOT_PRODUCT"
     flat.inputs[1].default_value = (1, 1, 0)
     k.join(face.outputs["Incoming"], flat.inputs[0]), k.join(flat.outputs[0], turn.inputs[0])
-    k.join(turn.outputs[0], along.inputs[0]), k.join(face.outputs["True Normal"], along.inputs[1])
+    # Leaning or not, only the compass direction of the quad counts.
+    level, upright = k.add("VectorMath"), k.add("VectorMath")
+    level.operation, upright.operation = "MULTIPLY", "NORMALIZE"
+    level.inputs[1].default_value = (1, 1, 0)
+    k.join(face.outputs["True Normal"], level.inputs[0]), k.join(level.outputs[0], upright.inputs[0])
+    k.join(turn.outputs[0], along.inputs[0]), k.join(upright.outputs[0], along.inputs[1])
     faces = k.maths("GREATER_THAN", k.maths("ABSOLUTE", along.outputs["Value"]), .9236)
-    k.join(c, k.b.inputs["Base Color"]), k.join(k.maths("MULTIPLY", faces, k.maths("GREATER_THAN", colour.outputs[1], .4)), k.b.inputs["Alpha"])
+    # Quads of their own throw the shadow.
+    seen_, shade = k.paint()[1], k.add("LightPath").outputs["Is Shadow Ray"]
+    turns = k.maths("ABSOLUTE", k.maths("SUBTRACT", seen_, shade))
+    # And each point faces as its picture says. x is east here, y north.
+    ox, oy, _ = k.apart(face.outputs["True Normal"])
+    away = k.maths("SIGN", along.outputs["Value"])
+    long, side = k.maths("SQRT", k.maths("ADD", k.maths("MULTIPLY", ox, ox), k.maths("MULTIPLY", oy, oy))), k.maths("SUBTRACT", k.maths("MULTIPLY", k.paint()[0], 2.0), 1.0)
+    ox, oy = (k.maths("MULTIPLY", k.maths("DIVIDE", one, long), away) for one in (ox, oy))
+    ax, ay = k.maths("MULTIPLY", k.maths("MULTIPLY", oy, side), -1.0), k.maths("MULTIPLY", ox, side)
+    f = [k.maths("SUBTRACT", k.maths("MULTIPLY", one, 2.0), 1.0) for one in k.split(k.picture(f"card_{name}_facing.png", True).outputs[0])[:3]]
+    lit = k.add("CombineXYZ")
+    for i, (a, o) in enumerate(((ax, ox), (ay, oy))):
+        k.join(k.maths("ADD", k.maths("MULTIPLY", a, f[0]), k.maths("MULTIPLY", o, f[2])), lit.inputs[i])
+    k.join(f[1], lit.inputs[2]), k.join(lit.outputs[0], k.b.inputs["Normal"])
+    k.join(c, k.b.inputs["Base Color"]), k.join(k.maths("MULTIPLY", k.maths("MULTIPLY", faces, turns), k.maths("GREATER_THAN", colour.outputs[1], .4)), k.b.inputs["Alpha"])
+    # As brook.far_tree has them.
+    k.b.inputs["Roughness"].default_value, k.b.inputs["Specular IOR Level"].default_value = .55, .15
     leafy(k, c, .30)
     return k.m
 
@@ -599,7 +620,7 @@ cam.location, cam.rotation_euler = a, (b - a).to_track_quat("-Z", "Y").to_euler(
 cam.data.lens, cam.data.clip_end, cam.data.clip_start = lens, 12000, .05
 r, c = scene.render, scene.cycles
 r.engine = "CYCLES"
-c.device, c.samples, c.use_denoising, c.max_bounces, c.transparent_max_bounces = "CPU", samples, True, 8, 96
+c.device, c.samples, c.use_denoising, c.max_bounces, c.transparent_max_bounces = "CPU", samples, True, 8, 400
 c.use_adaptive_sampling, c.adaptive_threshold, c.caustics_reflective, c.caustics_refractive = True, .04, False, False
 r.resolution_x, r.resolution_y = width, width * 9 // 16
 scene.view_settings.view_transform, scene.view_settings.look, scene.view_settings.exposure = "AgX", "AgX - Medium High Contrast", .95 + under
