@@ -474,6 +474,36 @@ balance.append({"id":"fare_minutes","value":TF["fare_minutes"],"unit":"count","m
 # what players learn by doing
 SK=json.loads((H/"skills.json").read_text()); balance+=SK["balance"]
 for s in SK["skills"]: s["stage"]=SID[s["stage"]-1]
+# what gear is put together from: a file for each area, in short forms that are spelled out here
+GEAR={k:[] for k in ("traits","patterns","components","reactions","habits")}; gear_files={k:{} for k in GEAR}
+def strengths(t): return {w.split()[0]:int(w.split()[1]) for w in filter(None,(x.strip() for x in t.split(",")))} if isinstance(t,str) else t
+def gear_act(t):
+    if not isinstance(t,str): return t
+    w=t.split(); more=dict(zip(w[3::2],map(int,w[4::2])))
+    if set(more)-{"for","rest"} or len(w)%2==0: raise SystemExit(f"an act reads 'hit burn 20 for 3 rest 8', not {t!r}")
+    return {"when":w[0],"does":w[1],"amount":int(w[2]),**({"seconds":more["for"]} if "for" in more else {}),**({"rest_s":more["rest"]} if "rest" in more else {})}
+def gear_while(t):
+    if not isinstance(t,str): return t
+    when,stats=t.split(":"); return {"while":when.strip(),"stats":strengths(stats)}
+def gear_gives(e):
+    for k in ("traits","stats","needs","eats"):
+        if k in e: e[k]=strengths(e[k])
+    if "acts" in e: e["acts"]=[gear_act(a) for a in e["acts"]]
+    if "whiles" in e: e["whiles"]=[gear_while(a) for a in e["whiles"]]
+    return e
+for f in sorted((H/"gear").glob("*.json")):
+    one=json.loads(f.read_text()); balance+=one.get("balance",[])
+    if strange:=set(one)-set(GEAR)-{"note","balance"}: raise SystemExit(f"gear/{f.name}: {sorted(strange)}?")
+    for k in GEAR:
+        for e in one.get(k,[]):
+            if k=="patterns": e["sockets"]=[{"id":x} if isinstance(x,str) else x for x in e["sockets"]]
+            if k=="components":
+                e["stage"]=SID[e["stage"]-1]; e.setdefault("name",e["id"].replace("_"," ").title())
+                if "cost" in e: e["cost"]=parts(e["cost"])
+                if not e.get("cost"): e.pop("cost",None)
+            if k in ("components","reactions"): gear_gives(e)
+            if k=="habits": e["levels"]=[gear_gives(l) for l in e["levels"]]
+        if one.get(k): gear_files[k][f.stem]=one[k]
 # what heals wounds
 TR=json.loads((H/"treatments.json").read_text())["treatments"]
 if sorted(t["id"] for t in TR)!=sorted(TREAT): raise SystemExit("treatments.json and TREAT differ")
@@ -503,4 +533,6 @@ for n,(i,nm,col,dealt,taken) in enumerate((("worn","Worn","#8a8a86",100,100),("f
 for one in ("animals","expeditions","factory","fights","orders","players","raids"): put("balance",one,json.loads((H/f"{one}.json").read_text()))
 WF=json.loads((H/"world_finds.json").read_text()); finds=WF["finds"]; calls=WF["calls"]; balance+=WF["balance"]
 for k,l in (("resources",resources),("regions",regions),("stages",stages),("clocks",clocks),("finds",finds),("calls",calls),("rarities",rarities),("guilds",guilds),("trades",TF["trades"]),("fare",TF["fare"]),("skills",SK["skills"]),("treatments",TR),("balance",balance)): put(k,"all" if k!="balance" else "content",l)
+for k,files in gear_files.items():
+    for name,l in files.items(): put(k,name,l)
 print({k:len(v) for k,v in dict(items=items,recipes=recipes,machines=machines,transports=T,unlocks=unlocks).items()})

@@ -368,6 +368,8 @@ pub struct View {
     pub gear: ff_api::GearCode,
     /// The pieces of gear the own player owns.
     pub pieces: Vec<ff_api::Piece>,
+    /// What is fitted to gear, and the clouds, hounds and cloths near by.
+    pub kit: crate::Kit,
     /// In steps of 3 degrees, as in `ff_protocol::Move`.
     pub look_up: i8,
     /// Of the own player.
@@ -472,6 +474,7 @@ impl View {
             health: Health::default(),
             gear: <_>::default(),
             pieces: vec![],
+            kit: <_>::default(),
             look_up: 0,
             does: BodyNews::nothing(PlayerId(0)),
             others: vec![],
@@ -1521,6 +1524,8 @@ impl View {
             PlayerCommand::Draw {} if self.walker.riding.is_some() => return Err(Refusal::NotPossibleHere {}),
             PlayerCommand::Draw {} | PlayerCommand::Sheathe {} | PlayerCommand::Fight { .. } => {}
             PlayerCommand::Equip { .. } | PlayerCommand::Mend { .. } | PlayerCommand::Forge { .. } => {}
+            // The server knows the pieces and what is near.
+            PlayerCommand::Gear { .. } => {}
             PlayerCommand::Move { .. }
             | PlayerCommand::Creep { .. }
             | PlayerCommand::StopCrafting {}

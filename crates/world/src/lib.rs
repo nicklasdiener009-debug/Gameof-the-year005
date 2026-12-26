@@ -36,6 +36,7 @@ mod guests;
 mod guilds;
 mod hounds;
 mod keepsakes;
+mod kit;
 mod lessons;
 mod market;
 mod marks;
@@ -79,6 +80,10 @@ pub use finds::{Find, Finds};
 pub use gear::Piece;
 pub use guards::Kind as GuardKind;
 pub use guests::{Guest, Guests};
+pub use kit::brews::{Brews, Cloud, Recipe, Vat};
+pub use kit::cloth::Cloths;
+pub use kit::hound::PackHound;
+pub use kit::{Kit, Kits};
 pub use market::{MarketGood, MarketView};
 pub use parcels::Parcel;
 pub use raid_sight::{RaidAttack, RaidSight, MOST_WALLS as MOST_DAMAGED_WALLS};
@@ -127,6 +132,10 @@ pub struct World {
     wild: ff_animals::Wild,
     beasts: beasts::Beasts,
     hounds: hounds::Hounds,
+    /// The cloth of each team, the flasks and vats, and the pack hounds, see `kit/`.
+    cloths: kit::cloth::Cloths,
+    brews: kit::brews::Brews,
+    pack_hounds: kit::hound::PackHounds,
     carts: Carts,
     fights: Fights,
     folk: folk::AllFolk,
@@ -239,6 +248,9 @@ impl World {
             stray_comes: None,
             beasts: Default::default(),
             hounds: Default::default(),
+            cloths: Default::default(),
+            brews: Default::default(),
+            pack_hounds: Default::default(),
             looks: BTreeMap::new(),
             travel: None,
             marks: BTreeMap::new(),
@@ -303,6 +315,7 @@ impl World {
                         self.armful(player, item);
                     }
                     self.chopped(player, item);
+                    self.happens(player, ff_content::When::Gather, None, amount);
                 }
                 Done::Crafted { player, recipe, used, made } => {
                     self.learn_by_hand(player, recipe);
@@ -317,6 +330,7 @@ impl World {
         }
         self.tick_woods();
         self.fight();
+        self.kit_step();
         self.tend();
         if let Some(before) = before {
             self.step += 1;

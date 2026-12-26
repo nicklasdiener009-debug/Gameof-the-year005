@@ -1,4 +1,4 @@
-//! What players learn by doing: practice in five branches, a rank for enough of it, and one skill for each rank. See
+//! What players learn by doing: practice in six branches, a rank for enough of it, and one skill for each rank. See
 //! `docs/decisions/depth.md`; the skills and all numbers are in `content/source/skills.json`.
 //!
 //! Practice comes only from what the world itself sees happen, never from a message that claims it, and a minute gives
@@ -16,6 +16,7 @@ pub(crate) const FARMING: usize = 1;
 pub(crate) const BUILDING: usize = 2;
 pub(crate) const DEFENDING: usize = 3;
 pub(crate) const EXPLORING: usize = 4;
+pub(crate) const TINKERING: usize = 5;
 
 /// Nobody gets further, so that sums stay small.
 const MOST_PRACTICE: u32 = 1 << 24;
@@ -226,7 +227,8 @@ impl World {
         let minute = self.step / (60 * STEPS_PER_SECOND);
         let longest = self.step + 3600 * STEPS_PER_SECOND;
         self.learners.iter().all(|(player, l)| {
-            let sized = |list: &[u32]| list.is_empty() || list.len() == BRANCHES.len();
+            // one from before there was a branch more has fewer, until they practise again
+            let sized = |list: &[u32]| list.len() <= BRANCHES.len();
             self.players.get(*player).is_some()
                 && sized(&l.practice)
                 && sized(&l.lately)

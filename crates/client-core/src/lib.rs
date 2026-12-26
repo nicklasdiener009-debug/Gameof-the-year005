@@ -17,6 +17,7 @@ mod feel;
 mod fights;
 mod floating;
 mod gathers;
+mod gear;
 mod grip;
 mod hands;
 mod land;
@@ -51,6 +52,7 @@ pub use ff_protocol::{
 pub use ff_protocol::{End as Parting, TeamCount};
 pub use fights::{Health, Sword, Touch};
 pub use gathers::Gathers;
+pub use gear::Kit;
 pub use hands::{Planned, Sight, Use};
 pub use near::{Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore};
 pub use view::{
@@ -877,8 +879,8 @@ impl Client {
     /// Would this succeed right now, and what would it cost? The server has the last word.
     pub fn can(&self, command: &PlayerCommand) -> Result<Amounts, Refusal> {
         use PlayerCommand::{
-            AssignCart, CallHorse, Draw, DropItems, Equip, Fight, Forge, Mend, OfferTrade, Pocket, RobCart, RobStore,
-            SetRoute, Sheathe, UseSkill,
+            AssignCart, CallHorse, Draw, DropItems, Equip, Fight, Forge, Gear, Mend, OfferTrade, Pocket, RobCart,
+            RobStore, SetRoute, Sheathe, UseSkill,
         };
         let needs_server = matches!(
             command,
@@ -897,6 +899,7 @@ impl Client {
                 | Equip { .. }
                 | Mend { .. }
                 | Forge { .. }
+                | Gear { .. }
         );
         if needs_server && matches!(self.source, Source::Offline(_)) {
             return Err(Refusal::NotPossibleHere {});

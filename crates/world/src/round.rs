@@ -388,6 +388,7 @@ impl World {
         }
         self.fights.forget(id);
         self.fights.gear.remove(&id);
+        self.retune(id);
     }
 
     /// The tick at which the exits of a round open.

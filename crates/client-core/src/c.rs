@@ -1428,6 +1428,8 @@ impl FfClient {
                 Event::SkillUsed { by, skill, rest, .. } => {
                     (new.what, new.player, new.item, new.amount) = (107, by.0, skill.into(), rest.into())
                 }
+                // It is in `Kit::signs`.
+                Event::Gear { .. } => return,
                 Event::TripOver { out } => (new.what, new.amount) = (70, out.into()),
                 // Raid news, numbered as the events are.
                 Event::SignedUp { hour, agreed, needed } => {

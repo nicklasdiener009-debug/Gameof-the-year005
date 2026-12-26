@@ -164,6 +164,8 @@ impl World {
         self.left.remove(&player);
         self.raider_is_back(player);
         self.stand_free(player);
+        self.tag_pieces(player);
+        self.retune(player);
         if let Some(progress) = new_team {
             self.progress = progress;
         }
@@ -254,6 +256,7 @@ impl World {
                 | PlayerCommand::Equip { .. }
                 | PlayerCommand::Mend { .. }
                 | PlayerCommand::Forge { .. } => {}
+                PlayerCommand::Gear { act } if act.away() => {}
                 PlayerCommand::Exit {} => return self.exit(id, who.pos),
                 PlayerCommand::Take { entity, item, amount } if !self.fights.is_armed(id) => {
                     let stack = Stack { item: *item, amount: *amount };
@@ -285,6 +288,7 @@ impl World {
             | SetCrest { .. }
             | SetLook { .. } => false,
             PlayerCommand::Mark { .. } | PlayerCommand::Unmark { .. } => false,
+            PlayerCommand::Gear { act } if act.in_a_fight() => self.fights.has_fallen(id),
             // some skills are for whoever has a weapon in the hand
             Draw {} | Sheathe {} | PlayerCommand::UseSkill {} => self.fights.has_fallen(id),
             // riders are in no fight, so that would be a way out of a blow that has landed
@@ -310,6 +314,7 @@ impl World {
             PlayerCommand::Equip { gear } => self.equip(who, gear),
             PlayerCommand::Mend { item } => self.mend(who, item),
             PlayerCommand::Forge { what, parts, work } => self.forge(who, what, parts, work),
+            PlayerCommand::Gear { ref act } => self.gear_act(who, act),
             PlayerCommand::Sheathe {} => self.sheathe(who),
             PlayerCommand::Fight { seen, yaw, pitch, turn, reach, buttons, right, forward } => {
                 let (right, forward) = if self.is_snared(id) {
@@ -1404,5 +1409,5 @@ fn guests_may(command: &PlayerCommand) -> bool {
             | C::Equip { .. }
             | C::Treat { .. }
             | C::Exit {}
-    )
+    ) || matches!(command, C::Gear { act } if act.away())
 }

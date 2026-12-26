@@ -1,7 +1,7 @@
 //! Every number of a fight, read from the balance data. Nothing is written in the code.
 use crate::fighter::{Fighter, Gear, Parts, Plies, WIND};
 use crate::strike::{LOOSED_LONG, LOOSED_QUICK};
-use ff_content::{Content, ItemId};
+use ff_content::{Content, ItemId, Stat};
 use std::borrow::Cow;
 
 macro_rules! numbers {
@@ -926,7 +926,8 @@ impl Rules {
     }
     /// The harm of a blow with it, in percent of the plain weapon's.
     pub(crate) fn harm_pct(&self, f: &Fighter) -> i64 {
-        self.made(f).map_or(100, |m| (m.head.damage_pct * m.class.damage_pct / 100).min(self.harm_most_pct))
+        let made = self.made(f).map_or(100, |m| m.head.damage_pct * m.class.damage_pct / 100);
+        f.gear.tuned.on(Stat::Harm, made).min(self.harm_most_pct)
     }
 }
 
@@ -1035,6 +1036,14 @@ impl Rules {
     }
     /// How a weapon is made ready that is held and let go, a bow or a staff.
     pub(crate) fn readies(&self, f: &Fighter) -> Option<Ready> {
+        let t = &f.gear.tuned;
+        let mut ready = self.made_ready(f)?;
+        (ready.make, ready.quick) = (t.on(Stat::Draw, ready.make), t.on(Stat::Draw, ready.quick));
+        (ready.reload, ready.quick_reload) = (t.on(Stat::Reload, ready.reload), t.on(Stat::Reload, ready.quick_reload));
+        ready.cost = t.on(Stat::Breath, ready.cost);
+        Some(ready)
+    }
+    fn made_ready(&self, f: &Fighter) -> Option<Ready> {
         let plain = self.plain_ready(f)?;
         let Some(m) = self.made(f) else { return Some(plain) };
         Some(Ready {
@@ -1114,7 +1123,20 @@ impl Rules {
     pub fn weapon(&self, f: &Fighter) -> Cow<'_, Weapon> {
         let plain = &self.weapons[usize::from(f.gear.weapon).min(self.weapons.len() - 1)];
         // what the factory makes of steel differs from a plain one, but mostly only in its harm
-        self.made(f).map_or(Cow::Borrowed(plain), |m| Cow::Owned(self.made_of(plain, &m)))
+        let made = self.made(f).map_or(Cow::Borrowed(plain), |m| Cow::Owned(self.made_of(plain, &m)));
+        if f.gear.tuned.is_plain() {
+            return made;
+        }
+        let (mut w, t) = (made.into_owned(), f.gear.tuned);
+        w.length = t.on(Stat::Length, w.length);
+        w.pace_pct = t.on(Stat::Pace, w.pace_pct);
+        w.inertia = t.on(Stat::Inertia, w.inertia).max(1);
+        w.step_pct = t.on(Stat::Step, w.step_pct);
+        w.cost_pct = t.on(Stat::Breath, w.cost_pct);
+        w.crush_pct = t.on(Stat::Crush, w.crush_pct).min(self.crush_most_pct.max(w.crush_pct));
+        w.cover_pct = t.on(Stat::Cover, w.cover_pct);
+        w.back_pct = t.on(Stat::Back, w.back_pct);
+        Cow::Owned(w)
     }
     fn make(&self, f: &Fighter, piece: usize) -> &Make {
         &self.armour[usize::from(make_of(f.gear.armour[piece]))]
@@ -1133,21 +1155,25 @@ impl Rules {
     }
     fn keeps_out(&self, struck: &Fighter, piece: usize, weapon: &Weapon, stab: bool) -> i64 {
         let (line, shell) = self.plies(struck, piece);
-        let line = match (weapon.blunt > 0, stab) {
-            (true, _) => line.blunt_pct,
-            (_, true) => line.stab_pct,
-            _ => line.cut_pct,
+        let (line, stat) = match (weapon.blunt > 0, stab) {
+            (true, _) => (line.blunt_pct, Stat::Blunt),
+            (_, true) => (line.stab_pct, Stat::Stab),
+            _ => (line.cut_pct, Stat::Cut),
         };
-        self.make(struck, piece).lets(weapon, stab) * line * shell.lets(weapon, stab) / 10_000
+        let plain = self.make(struck, piece).lets(weapon, stab) * line * shell.lets(weapon, stab) / 10_000;
+        // no armour lets more through than none
+        (plain * (100 + struck.gear.tuned.of_piece(piece, stat)) / 100).min(plain.max(100))
     }
     /// What is left of speed and breath under the weight of the armour, in percent.
     pub(crate) fn light(&self, f: &Fighter) -> i64 {
-        100 - (0..3).map(|piece| self.weighs(f, piece)).sum::<i64>()
+        // whatever is hung onto somebody, they can still move
+        (100 - (0..3).map(|piece| self.weighs(f, piece)).sum::<i64>()).max(35)
     }
     fn weighs(&self, f: &Fighter, piece: usize) -> i64 {
         let (line, shell) = self.plies(f, piece);
         // the lightest metal still weighs nothing less than nothing
-        (self.make(f, piece).weight_pct + line.weight_pct + shell.weight_pct).max(0)
+        let tuned = f.gear.tuned.of_piece(piece, Stat::Weight);
+        (self.make(f, piece).weight_pct + line.weight_pct + shell.weight_pct + tuned).max(0)
     }
 }
 

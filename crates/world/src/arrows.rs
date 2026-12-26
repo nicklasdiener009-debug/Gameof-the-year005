@@ -6,7 +6,7 @@ use crate::World;
 use ff_api::{Audience, Box3, Event, Ground, PlayerId, Solids};
 use ff_base::{wire_struct, Pos, STEPS_PER_SECOND};
 use ff_combat::{arrow_damage, faces, maths, wound, Field, Fighter, Wall, BOW, GALE, LOOSED, RECOVER, SHIELD};
-use ff_content::Ability;
+use ff_content::{Ability, When};
 
 wire_struct! {
     /// An arrow that flies. `speed` is in mm in a second.
@@ -242,6 +242,7 @@ impl World {
         if damage > 0 {
             self.worn(by, who, part, weapon);
             self.practise_blow(by, who);
+            self.gear_hit(by, who, damage_u32);
             self.fights.note(who, &struck, self.step);
             let now = self.tick();
             match &mut self.expedition {
@@ -251,6 +252,7 @@ impl World {
             }
         }
         if died {
+            self.happens(by, When::Kill, Some(who), 0);
             self.looted(by, who);
             self.events.push((Audience::Place { pos: at }, Event::Fell { who, by }));
             if self.expedition.is_some() {

@@ -117,7 +117,7 @@ fn aimed(w: &World, player: PlayerId, rng: &mut Rng) -> PlayerCommand {
     // Now and then the hour that is really coming.
     let hour = w.raids().next_hour().filter(|_| yes).map_or(amount, |h| h.0);
     let clock = ClockId(rng.below(4) as u16);
-    match rng.below(74) {
+    match rng.below(78) {
         0 => C::Place {
             kind: BuildKind::Machine { id: MachineId(any(rng, c.machines.len())) },
             pos,
@@ -209,6 +209,7 @@ fn aimed(w: &World, player: PlayerId, rng: &mut Rng) -> PlayerCommand {
         70 => C::Raise { outline: entity },
         71 => C::Release { entity },
         72 => C::WakeAt { bed: yes.then_some(entity) },
+        73..=76 => C::Gear { act: gear(w, player, rng, (entity, item, pos), amount) },
         _ => match small {
             0 => C::AcceptOrder { market: entity, item },
             1 => C::DeliverOrder { market: entity, item, amount },
@@ -223,6 +224,57 @@ fn aimed(w: &World, player: PlayerId, rng: &mut Rng) -> PlayerCommand {
             },
             _ => C::Sheathe {},
         },
+    }
+}
+
+/// Everything that can be done with gear, docs/plan/GEAR.md: with own pieces, and with things of others.
+fn gear(w: &World, me: PlayerId, rng: &mut Rng, at: (EntityId, ItemId, Pos), amount: u32) -> GearAct {
+    let (entity, item, at) = at;
+    let rules = &w.content().gear;
+    let tags: Vec<u16> = w.pieces(me).iter().map(|p| p.works.tag).chain([rng.below(5) as u16]).collect();
+    let piece = pick(rng, &tags).unwrap();
+    let numbers: Vec<u16> = rules.components.iter().map(|c| c.number).chain([0, 0, 0, 9999]).collect();
+    let goods: Vec<ItemId> = rules.patterns.iter().flat_map(|p| p.goods.iter().copied()).collect();
+    let mut parts = vec![];
+    for _ in 0..rng.below(4) {
+        parts.push(pick(rng, &numbers).unwrap());
+    }
+    let (small, yes) = (rng.below(12) as u8, rng.below(2) == 0);
+    match rng.below(23) {
+        0..=2 => {
+            let act = CraftAct::Make { item: pick(rng, &goods).unwrap_or(item), base: 0, parts, work: [100; 6] };
+            GearAct::Craft { act }
+        }
+        3 => GearAct::Craft { act: CraftAct::Swap { piece, socket: small, part: pick(rng, &numbers).unwrap() } },
+        4 | 5 => GearAct::Craft { act: CraftAct::Wear { piece, on: yes } },
+        6 => GearAct::Keep { act: KeepAct::Plate { piece, plate: small } },
+        7 => GearAct::Keep { act: KeepAct::Mend { piece } },
+        8 => GearAct::Wind { act: WindAct::Begin { piece } },
+        9 => GearAct::Wind { act: if yes { WindAct::Stop {} } else { WindAct::Loose { piece } } },
+        10 => GearAct::Arm { act: ArmAct::Head { head: yes.then_some(item) } },
+        11 => GearAct::Arm { act: ArmAct::Hook { at } },
+        12 => GearAct::Arm { act: ArmAct::Claw { entity } },
+        13 => GearAct::Arm { act: ArmAct::Drill { entity } },
+        14 => GearAct::Arm { act: ArmAct::LetGo {} },
+        15 => {
+            let act = BrewAct::Write { page: small, name: "Fog".into(), mix: yes.then_some(Mix { parts }) };
+            GearAct::Brew { act }
+        }
+        16 => GearAct::Brew { act: BrewAct::Set { vat: entity, page: yes.then_some(small) } },
+        17 => GearAct::Brew { act: BrewAct::Fill { vat: entity, amount: amount as u16 } },
+        18 if yes => GearAct::Brew { act: BrewAct::Lay { piece } },
+        18 => GearAct::Brew { act: BrewAct::Throw { piece, yaw: amount as i32, pitch: 0 } },
+        19 if yes => {
+            let cloth = Cloth { pattern: small, first: pick(rng, &numbers).unwrap(), second: 0 };
+            GearAct::Cloth { act: ClothAct::Choose { cloth } }
+        }
+        19 => GearAct::Cloth { act: ClothAct::Dress { entity, on: yes } },
+        20 => GearAct::Hound { act: HoundAct::Wake { piece } },
+        21 => {
+            let order = if yes { Order::Fetch { entity } } else { Order::Deliver { store: entity } };
+            GearAct::Hound { act: HoundAct::Tell { order } }
+        }
+        _ => GearAct::Hound { act: HoundAct::Pack { item, amount, out: yes } },
     }
 }
 

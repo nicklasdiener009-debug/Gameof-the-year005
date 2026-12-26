@@ -12,6 +12,7 @@ pub mod maths;
 mod numbers;
 mod place;
 mod strike;
+mod tuned;
 mod walls;
 
 pub use contact::{reached, step, Contact, Ghost, Kind, Pairs};
@@ -27,6 +28,7 @@ pub use numbers::{
 };
 pub use place::Field;
 pub use strike::{arrow_damage, burst, covers, faces, guard_pose, spell_damage, wound, LOOSED, LOOSED_LONG};
+pub use tuned::{base_names, worn_parts, Tuned};
 pub use walls::Wall;
 
 #[cfg(test)]

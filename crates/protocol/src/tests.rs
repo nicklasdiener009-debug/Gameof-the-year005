@@ -321,7 +321,9 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
         ),
         (Gear { gear: GearCode([1, 2, 3, 0, 0]) }, Reliable, vec![33, 1, 2, 3, 0]),
         (
-            Pieces { list: vec![Piece { item: ItemId(3), maker: TeamId(2), left: 30, parts: 9 }] },
+            Pieces {
+                list: vec![Piece { item: ItemId(3), maker: TeamId(2), left: 30, parts: 9, works: Default::default() }],
+            },
             Reliable,
             vec![43, 1, 3, 2, 158, 36],
         ),
@@ -533,6 +535,18 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             Voice { player: PlayerId(4), here: true, mate: false, number: 2, name: "a".into(), sound: vec![9] },
             Lossy,
             vec![60, 4, 1, 0, 2, 1, 97, 1, 9],
+        ),
+        (
+            GearNews { news: crate::GearNews::Kit { on: vec![(4, 7)], now: 3, tuned: Default::default() } },
+            Reliable,
+            vec![70, 1, 1, 4, 7, 3, 0],
+        ),
+        (
+            GearSight {
+                sight: crate::GearSight::Cloths { of: vec![(TeamId(2), Default::default())], dressed: vec![] },
+            },
+            Reliable,
+            vec![71, 2, 1, 2, 0, 0, 0, 0],
         ),
     ]
 }

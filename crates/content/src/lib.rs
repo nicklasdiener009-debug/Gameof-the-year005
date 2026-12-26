@@ -10,10 +10,12 @@ mod load;
 mod loot;
 mod season;
 mod types;
+mod works;
 
 pub use loot::{Crate, Loot, Rare, Wagon, DRAWING, SURVEY_MAP};
 pub use season::{Season, Yield};
 pub use types::*;
+pub use works::*;
 
 /// Content ids know their kind, so a save made with other content can be read.
 macro_rules! content_ids {

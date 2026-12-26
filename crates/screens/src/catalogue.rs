@@ -245,7 +245,7 @@ impl Knack {
 }
 
 /// The branches of skills, in the order in which the game tells of them.
-pub const BRANCHES: [&str; 5] = ["fighting", "farming", "building", "defending", "exploring"];
+pub const BRANCHES: [&str; 6] = ["fighting", "farming", "building", "defending", "exploring", "tinkering"];
 
 /// Something a player learns by doing, and the skill that comes before it.
 #[derive(Clone, Debug, Default, Deserialize)]

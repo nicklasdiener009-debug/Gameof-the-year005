@@ -251,6 +251,8 @@ pub struct Guest {
     health: Option<ServerMessage>,
     /// What was last said in `Gear`.
     gear: ff_api::GearCode,
+    /// And of all that is fitted to gear.
+    gear_told: crate::gear_news::Told,
     /// What was last said in `Pieces`.
     pieces: Vec<ff_api::Piece>,
 }
@@ -572,6 +574,7 @@ impl Guest {
             mates_told: false,
             map_told: None,
             gear: <_>::default(),
+            gear_told: <_>::default(),
             pieces: vec![],
             calls: vec![],
         }
@@ -781,6 +784,9 @@ impl Guest {
             self.pieces.clone_from(&pieces);
             out.push(ServerMessage::Pieces { list: pieces });
         }
+        let mut told = std::mem::take(&mut self.gear_told);
+        out.extend(told.look(world, (self.player, self.team), tick, |team, pos| self.sees(me, team, pos, 0)));
+        self.gear_told = told;
         let health = fights::health(world, self.player);
         if health != self.health {
             out.push(health.clone().unwrap_or_else(fights::whole));

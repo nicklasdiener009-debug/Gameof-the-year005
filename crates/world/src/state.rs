@@ -115,11 +115,20 @@ const WAGONS: u32 = 50;
 const HOUNDS: u32 = 54;
 /// What raiders did in other worlds. Only there when there is something to say.
 const DEEDS: u32 = 55;
+/// What players have on beyond their code of gear, and the reactions of gear that teams have had. Only there when there
+/// is something, as the next three.
+const KITS: u32 = 64;
+/// The cloths of the teams.
+const CLOTHS: u32 = 65;
+/// Recipes for flasks, vats and clouds.
+const BREWS: u32 = 66;
+/// Pack hounds that stand in the world.
+const PACK_HOUNDS: u32 = 67;
 /// Each section with the version of its layout, in the order in which they are written; one
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 49] = [
+const LAYOUTS: [(u32, u16); 53] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -169,6 +178,10 @@ const LAYOUTS: [(u32, u16); 49] = [
     (BEASTS, 1),
     (HOUNDS, 1),
     (DEEDS, 1),
+    (KITS, 1),
+    (CLOTHS, 1),
+    (BREWS, 1),
+    (PACK_HOUNDS, 1),
 ];
 /// The place of `SITE` in `LAYOUTS`.
 const SITES_FROM: usize = 9;
@@ -264,6 +277,10 @@ impl World {
             !self.beasts.is_empty(),
             !self.hounds.is_empty(),
             self.has_deeds(),
+            !self.fights.kits.is_empty(),
+            self.cloths != Default::default(),
+            self.brews != Default::default(),
+            !self.pack_hounds.is_empty(),
         ];
         (SITES_FROM + 1..).zip(there).filter_map(|(entry, there)| there.then_some(entry)).collect()
     }
@@ -302,6 +319,10 @@ impl World {
             BEASTS => self.beasts.write(out),
             HOUNDS => self.hounds.write(out),
             DEEDS => self.write_deeds(out),
+            KITS => self.fights.kits.put(out),
+            CLOTHS => self.cloths.put(out),
+            BREWS => self.brews.put(out),
+            PACK_HOUNDS => self.pack_hounds.put(out),
             ROUND => self.expedition.as_ref().expect("round section").write(out),
             GUESTS => self.guests.put(out),
             ALARM => self.expedition.as_ref().expect("round section").alarm.put(out),
@@ -384,6 +405,10 @@ impl World {
         let beasts = parts.remove(&(BEASTS, 0));
         let hounds = parts.remove(&(HOUNDS, 0));
         let deeds = parts.remove(&(DEEDS, 0));
+        let kits = parts.remove(&(KITS, 0));
+        let cloths = parts.remove(&(CLOTHS, 0));
+        let brews = parts.remove(&(BREWS, 0));
+        let pack_hounds = parts.remove(&(PACK_HOUNDS, 0));
         let tending = parts.remove(&(TENDING, 0));
         let calls = parts.remove(&(CALLS, 0));
         let wharf = parts.remove(&(WHARF, 0));
@@ -430,6 +455,30 @@ impl World {
         }
         if let Some(bytes) = pieces {
             read("pieces", bytes, names, |r| world.fights.read_pieces(&c, r))?;
+        }
+        if let Some(bytes) = kits {
+            world.fights.kits = read("kits", bytes, names, Wire::get)?;
+            if !world.fights.kits_fit(&c, step) {
+                return Err("kits: not possible".into());
+            }
+        }
+        if let Some(bytes) = cloths {
+            world.cloths = read("cloths", bytes, None, Wire::get)?;
+            if !world.cloths_fit() {
+                return Err("cloths: not possible".into());
+            }
+        }
+        if let Some(bytes) = brews {
+            world.brews = read("brews", bytes, names, Wire::get)?;
+            if !world.brews_fit() {
+                return Err("brews: not possible".into());
+            }
+        }
+        if let Some(bytes) = pack_hounds {
+            world.pack_hounds = read("pack hounds", bytes, names, Wire::get)?;
+            if !world.pack_hounds_fit() {
+                return Err("pack hounds: not possible".into());
+            }
         }
         if let Some(bytes) = wild {
             let fresh = world.wild.clone();
@@ -624,6 +673,9 @@ impl World {
             let chosen: Vec<PlayerId> = world.fights.gear.keys().copied().collect();
             chosen.into_iter().for_each(|id| world.take_off_missing(id));
         }
+        let owners: Vec<PlayerId> = world.fights.pieces.keys().copied().collect();
+        owners.into_iter().for_each(|id| world.retune(id));
+        world.fights.arm_all();
         if world.expedition.is_some() && !world.imbalance().is_empty() {
             return Err("round: goods do not balance".into());
         }

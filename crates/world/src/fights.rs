@@ -8,6 +8,7 @@ use crate::arrows::{Arrow, MOST_ARROWS};
 use crate::commands::Who;
 use crate::gear::Piece;
 use crate::guards::is_guard;
+use crate::kit::Kits;
 use crate::spells::{Cast, MOST_SPELLS};
 use crate::strays::is_stray;
 use crate::watch::is_watch;
@@ -15,8 +16,8 @@ use crate::{LoadError, World};
 use ff_api::{Audience, Axis, Event, GearCode, PlayerId, Refusal};
 use ff_base::{wire_struct, Bad, Pos, Reader, Wire, STEPS_PER_SECOND};
 use ff_combat::maths::{self, MM};
-use ff_combat::{wound, Field, Fight, Fighter, Gear, Input, Rules, What, FISTS, MOST_FIGHTERS, PARTS_OF_BODY};
-use ff_content::{Ability, Content, ItemId, Treatment};
+use ff_combat::{wound, Field, Fight, Fighter, Gear, Input, Rules, Tuned, What, FISTS, MOST_FIGHTERS, PARTS_OF_BODY};
+use ff_content::{Ability, Content, ItemId, Sum, Treatment, When};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Whoever is further from a drawn sword than this is in no fight with it. Nobody reaches half as far, and nobody gets
@@ -88,10 +89,12 @@ pub struct Group {
 /// The blows of a step that gear feels: by whom, against whom, and on which part.
 #[derive(Default)]
 struct Blows {
-    wounds: Vec<(PlayerId, PlayerId, usize)>,
+    wounds: Vec<(PlayerId, PlayerId, usize, u32)>,
     deaths: Vec<(PlayerId, PlayerId)>,
     /// Who came down with a weapon in the hand, and how fast, in millimetres a second.
     landed: Vec<(PlayerId, u32)>,
+    /// Who held a blow of whom, for what their gear does then.
+    held: Vec<(PlayerId, When, PlayerId)>,
 }
 
 /// Where a player is in the list of groups, and there in the list of fighters.
@@ -120,6 +123,10 @@ pub struct Fights {
     pub(crate) gear: BTreeMap<PlayerId, Gear>,
     /// The pieces each player owns, unless none. Saved in a section of its own.
     pub(crate) pieces: BTreeMap<PlayerId, Vec<Piece>>,
+    /// What they have on beyond that. Saved in a section of its own.
+    pub(crate) kits: Kits,
+    /// What the gear of each player comes to, see `kit/mod.rs`. Worked out anew after loading.
+    pub(crate) sums: BTreeMap<PlayerId, (Sum, Tuned)>,
     /// What is in the air. Saved in a section of its own.
     pub(crate) arrows: Vec<Arrow>,
     /// Spells whose marks lie and have not burst yet. Saved in a section of its own.
@@ -137,6 +144,8 @@ impl Fights {
             fallen: BTreeMap::new(),
             gear: BTreeMap::new(),
             pieces: BTreeMap::new(),
+            kits: Kits::default(),
+            sums: BTreeMap::new(),
             arrows: vec![],
             spells: vec![],
         })
@@ -173,7 +182,8 @@ impl Fights {
     }
     /// What this player fights with and wears.
     pub fn gear(&self, player: PlayerId) -> Gear {
-        self.gear.get(&player).copied().unwrap_or(self.nothing_on(player))
+        let gear = self.gear.get(&player).copied().unwrap_or(self.nothing_on(player));
+        Gear { tuned: self.tuned(player), ..gear }
     }
     /// What somebody has who has put nothing on: bare hands, or in a world where plain weapons are free a longsword.
     /// Guards are given theirs and always have the longsword.
@@ -296,6 +306,8 @@ impl Fights {
         self.fallen.remove(&id);
         self.gear.remove(&id);
         self.pieces.remove(&id);
+        self.kits.of.remove(&id);
+        self.sums.remove(&id);
         self.arrows.retain(|a| a.by != id);
         self.spells.retain(|s| s.by != id);
     }
@@ -484,7 +496,7 @@ impl Fights {
     }
 
     /// Puts into every hand in a fight what its owner has.
-    fn arm_all(&mut self) {
+    pub(crate) fn arm_all(&mut self) {
         let mut groups = std::mem::take(&mut self.groups);
         for g in &mut groups {
             for (i, id) in g.who.iter().enumerate() {
@@ -506,6 +518,8 @@ impl Fights {
             fallen: <_>::default(),
             gear: <_>::default(),
             pieces: <_>::default(),
+            kits: <_>::default(),
+            sums: <_>::default(),
             arrows: vec![],
             spells: vec![],
         };
@@ -550,7 +564,7 @@ impl Fights {
     /// Everybody of whom something is known here.
     pub(crate) fn everybody(&self) -> impl Iterator<Item = PlayerId> + '_ {
         let known = self.wishes.keys().chain(self.hurt.keys()).chain(self.fallen.keys()).chain(self.gear.keys());
-        let known = known.chain(self.pieces.keys());
+        let known = known.chain(self.pieces.keys()).chain(self.kits.of.keys());
         // an arrow may fly on when the guard that sent it is no more
         let arrows = self.arrows.iter().map(|a| &a.by).filter(|id| !is_guard(**id));
         let known = known.chain(arrows).chain(self.spells.iter().map(|s| &s.by));
@@ -595,6 +609,7 @@ impl World {
         self.take_off_missing(who.id);
         self.draw_for(who.id)?;
         self.players.stop_mining(who.id);
+        self.happens(who.id, When::Draw, None, 0);
         Ok(())
     }
 
@@ -688,14 +703,19 @@ impl World {
             }
         }
         self.fights.groups = fights;
-        for (by, who, _) in &blows.wounds {
+        for (by, who, ..) in &blows.wounds {
             self.practise_blow(*by, *who);
         }
-        for (by, who, part) in blows.wounds {
+        for (by, who, part, harm) in blows.wounds {
             let weapon = self.fights.gear(by).weapon;
             self.worn(by, who, part, Some(weapon));
+            self.gear_hit(by, who, harm);
         }
-        blows.deaths.into_iter().for_each(|(by, who)| self.looted(by, who));
+        blows.held.into_iter().for_each(|(who, when, by)| self.happens(who, when, Some(by), 0));
+        for (by, who) in blows.deaths {
+            self.happens(by, When::Kill, Some(who), 0);
+            self.looted(by, who);
+        }
         self.loose(shots);
         // a raider is taken home at once, so no fight may hold on to their body
         for who in fell {
@@ -816,7 +836,7 @@ impl World {
                 (What::Wound, Some(who)) => {
                     self.fights.note(who, &g.fight.fighters[e.who.unwrap_or(0)], self.step);
                     if damage > 0 {
-                        blows.wounds.push((by, who, usize::from(e.part.unwrap_or(1) as u8)));
+                        blows.wounds.push((by, who, usize::from(e.part.unwrap_or(1) as u8), damage));
                         let now = self.tick();
                         if is_guard(who) {
                             self.guard_struck(who, by);
@@ -833,6 +853,7 @@ impl World {
                     if self.takes_life(by, who) {
                         self.practise(who, crate::skills::FIGHTING, "skill_for_block");
                     }
+                    blows.held.push((who, When::Block, by));
                     Event::Blocked { by, who, parry: false, pos }
                 }
                 (What::Parry, Some(who)) => {
@@ -840,6 +861,7 @@ impl World {
                     if let Some(i) = e.who.filter(|_| self.able(who, Ability::Answer)) {
                         g.fight.breathe_in(i, self.number("skill_answer_breath", 0) as i64);
                     }
+                    blows.held.push((who, When::Parry, by));
                     Event::Blocked { by, who, parry: true, pos }
                 }
                 (What::Clash | What::Wall, _) => Event::Clashed { by, pos },
@@ -903,6 +925,7 @@ impl World {
 
     /// Somebody came down on something hard. From high up that takes life, and also the last of it.
     pub(crate) fn lands(&mut self, who: PlayerId, speed: u32) {
+        self.happens(who, When::Land, None, speed);
         let hard = u64::from(speed).saturating_sub(self.number("fall_safe_mm_per_s", 11_000));
         let pct = (hard * self.number("fall_wound_pct", 6)).div_ceil(1000).min(100) as i64;
         if pct == 0 || self.fights.fallen.contains_key(&who) {
