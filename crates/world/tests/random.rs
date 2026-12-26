@@ -656,7 +656,8 @@ fn whatever_players_do() {
     // Every kind of command and of machine work must happen. No single game has all of it for
     // sure, and which one has changes with every number in the content. So a few may share it.
     let (mut done, mut worked) = (BTreeSet::new(), [0; 4]);
-    for seed in [MILL_SEED, 197, 214].into_iter().chain(108..129) {
+    // Those that do it soonest with today's content come first: a game takes 20 seconds.
+    for seed in [MILL_SEED, 127, 122, 115, 197, 214].into_iter().chain(108..129) {
         let (more, sum) = check(seed, 15_000);
         done.extend(more);
         worked.iter_mut().zip(sum).for_each(|(all, n)| *all += n);
@@ -664,7 +665,7 @@ fn whatever_players_do() {
             return;
         }
     }
-    panic!("in 24 games only {done:?} were carried out, and machines did {worked:?}");
+    panic!("in 27 games only {done:?} were carried out, and machines did {worked:?}");
 }
 
 #[test]
