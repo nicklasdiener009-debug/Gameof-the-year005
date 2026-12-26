@@ -373,6 +373,14 @@ near, far = seen(grown["at"][:, 0], grown["at"][:, 1])
 # As FFFSpare does it: only so many, and those a little larger.
 near &= np.random.default_rng(5).random(len(grown)) < version["ff.Land.Plants"]
 grown["size"] *= max(version["ff.Land.Plants"], .1) ** -.25
+# Nothing grows on a floor of what stands on the land, the rock floor of a cave among it (as AFFLand does).
+standing = MADE.parent / "world/buildings.ffblocks"
+if standing.exists():
+    for kind, low, high in blocks.read(standing.read_bytes())[0]:
+        if kind in ("floor", "stairs"):
+            near &= ~((grown["at"][:, 0] > low[2] - .12) & (grown["at"][:, 0] < high[2] + .12)
+                      & (grown["at"][:, 1] > low[0] - .12) & (grown["at"][:, 1] < high[0] + .12)
+                      & (grown["at"][:, 2] + 1.5 > low[1]))
 near &= (far > 2.2) | np.isin(np.array(land.names)[grown["plant"]], ["turf", "turf_high"])      # the game parts leaves before the eye
 near &= ~np.isin(np.array(land.names)[grown["plant"]], list(looks.FLIES))      # without the engine's clock they lie on the ground
 for one in grown[near]:
@@ -424,8 +432,27 @@ if buildings.exists():
         boxes[timber] = cube.data
         cube.data.materials.append(look_)
         bpy.data.objects.remove(cube)
+    def rock_into(name, low, high):
+        data = shape(name)
+        if "box" not in data:
+            points = np.array([v.co for v in data.vertices])
+            data["box"] = [float(v) for v in (*points.min(0), *points.max(0))]
+        least, most = np.array(data["box"][:3]), np.array(data["box"][3:])
+        want = np.array([high[0] - low[0], high[2] - low[2], high[1] - low[1]]) * (1.15, 1.15, 1.08)
+        scale = want / np.maximum(most - least, .1)
+        ob = bpy.data.objects.new("crag", data)
+        middle = to((low[2] + high[2]) / 2, (low[0] + high[0]) / 2, (low[1] + high[1]) / 2)
+        ob.location = [m - (a + b) / 2 * s for m, a, b, s in zip(middle, least, most, scale)]
+        ob.scale, ob.color = tuple(scale), (.72, .70, .66, 1)
+        holder.objects.link(ob)
+
     found, spots = blocks.read(buildings.read_bytes())
     for kind, low, high in found:
+        if kind == "crag":
+            # As FFBlocks draws it: one of the land's rocks fills the box, a little larger.
+            names = plants.SHAPES["crag"]
+            rock_into(names[int(low[0] * 7 + low[2] * 13 + low[1] * 3) % len(names)], low, high)
+            continue
         timber, tint = looks.BOXES[kind]
         ob = bpy.data.objects.new(kind, boxes[timber])
         ob.location = to((low[2] + high[2]) / 2, (low[0] + high[0]) / 2, (low[1] + high[1]) / 2)

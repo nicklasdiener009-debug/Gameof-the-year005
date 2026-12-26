@@ -40,6 +40,10 @@ LANDS = {
     "hides": ((1392, -409, 1.7), (1392, -398, 0), 24),
     "silk": ((-800, -2746, 1.7), (-800, -2731, .5), 24),
     "spring": ((1719, -393, 1.7), (1719, -379, 0), 24),
+    # The first cave: its hill from the south, the great chamber, and the way in seen from inside.
+    "cave_outside": ((1962, 2590, 2.2), (1996, 2602, 2.5), 22),
+    "cave_inside": ((1996, 2603.2, 1.7), (2000, 2596, 1.6), 14),
+    "cave_door": ((1975, 2599, 1.7), (1988, 2602, 1.8), 22),
     # The yard valley, where a team starts.
     "yard_south": ((2046, 1770, 1.7), (2000, 1775, .8), 22),
     "yard_north": ((2030, 1770, 1.7), (2080, 1755, 1.0), 22),

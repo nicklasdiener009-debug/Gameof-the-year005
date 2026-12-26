@@ -13,11 +13,15 @@ import numpy as np
 import abbey_blocks
 import pack
 
+# The abbey's kinds and, for the caves, a rock.
+KINDS = [*abbey_blocks.KINDS, "crag"]
 # A thing on the ground reaches this far into it, or a hollow shows light under it.
 ROOT = .3
 
 
 class Thing(abbey_blocks.Place):
+    kinds = KINDS
+
     def __init__(self, x, z, floor, seed):
         self.x, self.z, self.floor = x, z, floor
         self.blocks, self.spots = [], []
@@ -532,6 +536,6 @@ def build(yard, height):
 
 def encode(blocks, spots=()):
     """The bytes that follow the land in a pack, and alone make its .ffblocks file."""
-    data = b"FFBL" + (1).to_bytes(2, "little") + pack.many(map(pack.text, abbey_blocks.KINDS))
+    data = b"FFBL" + (1).to_bytes(2, "little") + pack.many(map(pack.text, KINDS))
     data += pack.many(bytes([kind]) + pack.signed(at) for kind, at in blocks)
     return data + pack.many(pack.text(kind) + pack.text(name) + bytes([tier]) + pack.signed(at) for kind, name, tier, at in spots)
