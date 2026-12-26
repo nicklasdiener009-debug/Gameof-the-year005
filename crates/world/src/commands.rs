@@ -416,8 +416,13 @@ impl World {
         if self.is_trap(kind) && !self.room_for_trap(who.team, self.map.site_at(pos.x, pos.z)) {
             return Err(Refusal::NotPossibleHere {});
         }
-        if self.is_bedroll(kind) && !self.room_for_bedroll(who.team) {
-            return Err(Refusal::NoRoom {});
+        if self.is_bedroll(kind) {
+            if !self.may_sleep_at(who.team, self.map.site_at(pos.x, pos.z)) {
+                return Err(Refusal::NotYours {});
+            }
+            if !self.room_for_bedroll(who.team) {
+                return Err(Refusal::NoRoom {});
+            }
         }
         // Nobody walls in what everybody may come for.
         if self.find_in_the_way(pos) {

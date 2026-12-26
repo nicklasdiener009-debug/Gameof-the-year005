@@ -9,15 +9,24 @@ use serde_json::{json, Value};
 #[derive(Default)]
 pub struct Fallen {
     now: Value,
+    /// Since when it is open.
+    since: f64,
 }
 
+/// Seconds in which a click still belongs to the fight.
+const FIGHTS_ON: f64 = 0.5;
+
 impl Fallen {
+    pub fn opened(now: f64) -> Self {
+        Self { since: now, ..Self::default() }
+    }
+
     pub fn refresh(&mut self, door: &dyn Door) {
         self.now = door.ask(&json!({"ask": "fallen"}));
     }
 
     /// `left`: seconds until they stand again, as the fight tells it with every picture.
-    pub fn show(&self, ui: &mut Ui, kit: &Kit, left: f32) -> Next {
+    pub fn show(&self, ui: &mut Ui, kit: &Kit, left: f32, now: f64) -> Next {
         let w = kit.window(ui, &kit.say("fallen.title"), vec2(620.0, 520.0));
         let mut next = if w.closed { Next::Close } else { Next::Stay };
         let mut room = w.room;
@@ -48,7 +57,7 @@ impl Fallen {
                 let chosen = self.now["chosen"] == entity;
                 let kind = if chosen { Card::Chosen } else { Card::Plain };
                 let id = ui.scope_id().with(entity.to_string());
-                if kit.card(ui, on, id, &name, kind).clicked() && !chosen {
+                if kit.card(ui, on, id, &name, kind).clicked() && !chosen && now - self.since > FIGHTS_ON {
                     next = Next::Wish(json!({"do": "wake_at", "entity": entity}));
                 }
                 let (p, x, wide) = (ui.painter(), on.left() + 14.0, on.width() - 28.0);

@@ -430,7 +430,7 @@ impl Menus {
             Screen::Friends => self.friends = Friends::default(),
             Screen::Raid => self.raid = Raid::default(),
             Screen::Clocks => self.clocks = Clocks::default(),
-            Screen::Fallen => self.fallen = Fallen::default(),
+            Screen::Fallen => self.fallen = Fallen::opened(self.now),
             Screen::RaidReport => self.report = Report::default(),
             Screen::WallStore(entity) => self.wall_store = WallStore::about(entity),
             Screen::Bag => self.bag = Bag::about(None),
@@ -634,6 +634,10 @@ impl Menus {
     /// Whoever is struck down chooses where to wake; whatever screen was open is out of reach now anyway.
     fn lie_down(&mut self, door: &dyn Door) {
         let lies = self.hud.fight.lies() && !self.before;
+        // Words that somebody is writing are not taken from them.
+        if lies && !self.lay && self.open == Some(Screen::Chat) {
+            return;
+        }
         if lies && !self.lay {
             if door.ask(&json!({"ask": "fallen"})).is_null() {
                 return; // not known yet, or nobody wakes here
@@ -706,7 +710,7 @@ impl Menus {
             Some(Screen::Blueprints) => self.blueprints.show(ui, &self.kit, &self.play.keys),
             Some(Screen::Raid) => self.raid.show(ui, &self.kit),
             Some(Screen::Clocks) => self.clocks.show(ui, &self.kit),
-            Some(Screen::Fallen) => self.fallen.show(ui, &self.kit, self.hud.fight.gets_up_in()),
+            Some(Screen::Fallen) => self.fallen.show(ui, &self.kit, self.hud.fight.gets_up_in(), self.now),
             Some(Screen::RaidReport) => self.report.show(ui, &self.kit),
             Some(Screen::WallStore(_)) => self.wall_store.show(ui, &self.kit),
             Some(Screen::Settings) => screens::settings::show(

@@ -6,13 +6,14 @@
 //! and with `new` the player has never played. `fight=1` is a moment of a fight: winding up from the right,
 //! struck from the left, out of breath. `fight=2`: the guard holds a strike, another one comes from behind.
 //! `fight=3`: in the mark of a spell, with time to answer a parry, while bare hands grab.
+//! `down=1`: struck down, with two bedrolls to wake beside (screen `none`).
 //! `raid=0` to `raid=4` are moments of a raid, `raid=over` the one after it (with `game=crates/screens/sample/raid.json`).
 
 use egui::{pos2, Event, PointerButton, Pos2, TextureId};
 use ff_menus::relief::{Shape, Spot};
 use ff_menus::{Blow, Door, Fight, Menus, Painted, Rival, Screen, Spell};
 use ff_terrain::Pack;
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
@@ -203,6 +204,12 @@ fn main() {
         door.2["raid_sight"] = made_up["moments"][moment.parse::<usize>().unwrap_or(0)].clone();
         door.2["glance"] = Value::Null;
         door.2["sights"] = made_up["sights"].clone();
+    }
+    if option("down=").is_some() {
+        let bed = |entity, m, eighth| json!({"entity": entity, "m": m, "eighth": eighth});
+        door.2["fallen"] = json!({"lies_s": 6.0, "by": "stray", "chosen": 7, "start": {"m": 212.0, "eighth": 5},
+            "beds": [bed(7, 18.0, 2), bed(9, 96.0, 0)]});
+        door.4 = Some(Fight { lies: true, gets_up_in: 5.4, ..Fight::default() });
     }
     if let Some(which) = option("fight=") {
         let ahead = Rival { feet: [0.5, 1.8], turn: 195.0, doing: 2, since: 0.3, side: 60.0, ..Rival::default() };

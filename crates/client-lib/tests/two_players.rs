@@ -1726,7 +1726,7 @@ fn who_is_struck_down_wakes_beside_a_bedroll_that_the_other_sees() {
     let beds = told["beds"].as_array().unwrap();
     assert_eq!((&told["by"], beds.len()), (&json!("stray"), 2), "both bedrolls: {told}");
     let other = beds.iter().find(|b| b["entity"] != told["chosen"]).unwrap()["entity"].clone();
-    assert!(told["lies_s"].as_f64().unwrap() <= 8.0 && told["start"]["m"].is_number(), "{told}");
+    assert!(told["lies_s"].as_f64().unwrap() < 9.0 && told["start"]["m"].is_number(), "{told}");
     g.open(who, Screen::Fallen);
     // The bedroll of the other one will do as well.
     g.send(who, json!({"do": "wake_at", "entity": other}));

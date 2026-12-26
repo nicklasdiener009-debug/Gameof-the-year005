@@ -84,3 +84,24 @@ fn four_bedrolls_for_a_team_and_none_of_others() {
     g.act(PlayerCommand::WakeAt { bed: None });
     assert_eq!(g.w.wakes_at(g.me), None);
 }
+
+#[test]
+fn nobody_wakes_on_the_land_of_others_nor_behind_a_wall() {
+    let (mut g, _) = game();
+    let cy = g.join("Cy", 1);
+    // Where another team began is their land.
+    let home = g.w.players().get(cy).unwrap().pos;
+    let theirs = g.w.map().site_at(home.x, home.z);
+    assert_eq!(g.w.owner(theirs), Some(TeamId(1)));
+    g.walk(home.x - 4000, home.z);
+    assert_eq!(g.try_place("bedroll", home.x + 2000, home.z, 0), Err(Refusal::NotYours {}));
+
+    // A wall close to one side of her own: she wakes on the side where she can walk to it.
+    let start = g.w.map().start(TeamId(0));
+    g.walk(start.x, start.z);
+    g.conjure(&["plank", "timber_beam", "nail", "peg", "iron_strap"]);
+    let bed = g.place("bedroll", start.x + 6000, start.z, 0);
+    g.place("palisade", start.x + 6000 + 850, start.z, 1);
+    let at = wakes(&mut g);
+    assert!(flat(at, middle(&g, bed)) < 2500.0 && at.x < start.x + 6000 + 850, "{at:?}");
+}

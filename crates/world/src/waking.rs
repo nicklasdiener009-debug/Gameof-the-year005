@@ -3,7 +3,7 @@
 
 use crate::commands::Who;
 use crate::World;
-use ff_api::{BuildKind, EntityId, Ground, PlayerId, Refusal, TeamId};
+use ff_api::{BuildKind, EntityId, Ground, PlayerId, Refusal, SiteId, TeamId};
 use ff_base::Pos;
 use ff_building::{Kind, Shape};
 
@@ -25,10 +25,17 @@ impl World {
 
     fn bedroll(&self, id: EntityId, team: TeamId) -> Option<Pos> {
         let built = self.building.get(id).filter(|b| b.team == team && !self.building.is_broken(id))?;
+        // Land may have become somebody's since it was laid there.
+        self.may_sleep_at(team, built.site).then_some(())?;
         match &built.shape {
             Shape::Block { kind, pos, .. } if self.is_bedroll(kind) => Some(*pos),
             _ => None,
         }
+    }
+
+    /// Nobody wakes on the land of another team: that would be a way past all of its walls.
+    pub(crate) fn may_sleep_at(&self, team: TeamId, site: SiteId) -> bool {
+        self.owner(site).is_none_or(|owner| owner == team)
     }
 
     pub(crate) fn room_for_bedroll(&self, team: TeamId) -> bool {
@@ -64,14 +71,19 @@ impl World {
     /// Puts them where they wake. Beside a bedroll that is walled in on all sides nobody can stand: then it is where the
     /// team began.
     pub(crate) fn wake_up(&mut self, player: PlayerId, team: TeamId) {
-        let bed = self.wakes_at(player).and_then(|bed| self.bedroll(bed, team));
-        let beside = bed.and_then(|bed| {
+        let bed = self.wakes_at(player).and_then(|id| Some((id, self.bedroll(id, team)?)));
+        let beside = bed.and_then(|(id, bed)| {
             let sides = [(BESIDE_MM, 0), (-BESIDE_MM, 0), (0, BESIDE_MM + 400), (0, -BESIDE_MM - 400)];
             let places = sides.map(|(x, z)| {
                 let (x, z) = (bed.x + x, bed.z + z);
                 Pos::new(x, bed.y.max(self.map.height(x, z)), z)
             });
-            places.into_iter().find(|at| self.is_free(*at))
+            let over = Pos::new(0, 1000, 0);
+            places.into_iter().find(|at| {
+                self.is_free(*at)
+                    && self.may_sleep_at(team, self.map.site_at(at.x, at.z))
+                    && !self.building.wall_between(bed.plus(over), at.plus(over), id)
+            })
         });
         self.players.carry_to(player, beside.unwrap_or_else(|| self.map.start(team)));
         self.stand_free(player);
