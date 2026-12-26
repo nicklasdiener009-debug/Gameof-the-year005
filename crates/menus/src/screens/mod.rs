@@ -3,6 +3,7 @@
 
 pub mod bag;
 pub mod blueprints;
+pub mod book;
 pub mod build;
 pub mod character;
 pub mod chat;

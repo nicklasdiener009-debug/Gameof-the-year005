@@ -35,9 +35,9 @@ mod work;
 
 pub use ff_animals::DECK_MM;
 pub use ff_api::Guild;
-pub use ff_building::{Building, Built, Shape};
+pub use ff_building::{Building, Built, Kind as BuiltKind, Shape};
 pub use ff_combat::FINE;
-pub use ff_factory::{BeltView, Power, State as MachineState, View as MachineView};
+pub use ff_factory::{BeltView, Power, State as MachineState, View as MachineView, STRENGTHS};
 pub use ff_hands::{
     key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip, Hit, Part, Run, Section, Setting, Unread,
 };
@@ -54,12 +54,13 @@ pub use view::{
     Vehicle, POINT_US,
 };
 
+use crate::view::DrawnCart;
 use ff_animals::way::{self, Land, Spot, Ways};
 use ff_api::{EntityId, Filter, PlayerCommand, Refusal, RouteStop, SiteId, Stack, TeamId};
 use ff_base::{Pos, StateHash};
 use ff_combat::DEEP;
 use ff_content::{Amounts, Content, ItemId};
-use ff_factory::Factory;
+use ff_factory::{Factory, Seen};
 pub use ff_hands::{name_of, named, tidy_name, LONGEST_NAME};
 use ff_protocol::ClientMessage;
 use ff_protocol::Swing;
@@ -647,6 +648,21 @@ impl Client {
         &self.view.carts
     }
 
+    /// Where the last picture has them, the horse before its cart: feet in metres, heading in radians and
+    /// metres a second.
+    pub fn set_drawn_carts(&mut self, drawn: impl Iterator<Item = (EntityId, [f32; 3], f32, f32)>) {
+        let turns = |turn: f32| (f64::from(turn) / std::f64::consts::TAU * 65536.0) as i32 as u16;
+        let mm = |m: f32| f64::from(m) * 1000.0;
+        let cart = |at: [f32; 3], turn, speed| DrawnCart { feet: at.map(mm), heading: turns(turn), speed: mm(speed) };
+        self.view.drawn_carts = drawn.map(|(entity, at, turn, speed)| (entity, cart(at, turn, speed))).collect();
+    }
+
+    /// A cart, train or barge where it is seen and as fast, which is a little behind its news. One that no
+    /// picture has yet is where the news has it.
+    pub fn cart_as_drawn(&self, cart: &Cart) -> ([f64; 3], f64) {
+        self.view.drawn_carts.get(&cart.entity).map_or((cart.feet, cart.speed), |d| (d.feet, d.speed))
+    }
+
     /// Where one of them drives, with the tick it is at each point; nothing in a game without them.
     pub fn cart_way(&self, cart: EntityId) -> &[(u64, Pos)] {
         match &self.source {
@@ -907,6 +923,26 @@ impl Client {
     /// belongs to another team.
     pub fn machine(&self, entity: EntityId) -> Option<MachineView> {
         self.factory(entity)?.0.view(&self.view.content, entity)
+    }
+
+    /// What lies in all of these together. In a large factory that is much faster than to ask
+    /// [`Self::machine`] for each of them.
+    pub fn inside(&self, machines: impl IntoIterator<Item = EntityId>) -> BTreeMap<ItemId, u64> {
+        let mut all: Vec<(SiteId, EntityId)> =
+            machines.into_iter().filter_map(|e| Some((self.view.site_of(e)?, e))).collect();
+        all.sort_unstable();
+        all.dedup();
+        let mut sum = BTreeMap::new();
+        for wanted in all.chunk_by(|a, b| a.0 == b.0) {
+            let (site, first) = wanted[0];
+            let Some((factory, _)) = self.factory(first) else { continue };
+            factory.look(&self.view.content, site, wanted.iter().map(|w| w.1), |_, seen| {
+                if let Seen::Machine(m) = seen {
+                    m.inside(|item, n| *sum.entry(item).or_default() += u64::from(n));
+                }
+            });
+        }
+        sum
     }
 
     /// How much of the last minute a crafter or extractor has worked, in percent. It counts

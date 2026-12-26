@@ -34,6 +34,13 @@ impl Raid {
         let top = cut_top(&mut room, 84.0);
         self.clock(ui, kit, phase, top);
         if phase.is_empty() {
+            // What an hour is, before the first one is set.
+            inside(ui, room, "how", |ui| {
+                kit.heading(ui, &kit.say("raid.how"));
+                for key in ["raid.how_1", "raid.how_4", "raid.how_5", "raid.when"] {
+                    kit.text(ui, kit.say(key), BODY, TEXT, Weight::Regular);
+                }
+            });
             return next;
         }
 

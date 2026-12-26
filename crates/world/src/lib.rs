@@ -43,6 +43,7 @@ mod round;
 mod sites;
 mod sparring;
 mod spells;
+mod spoils;
 mod state;
 mod strays;
 mod tend;

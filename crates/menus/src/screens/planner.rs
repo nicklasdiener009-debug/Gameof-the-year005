@@ -18,6 +18,9 @@ const REST: u32 = 12;
 /// What the player asked for stays from one opening to the next.
 pub struct Planner {
     checking: bool,
+    /// The third tab: the recipe book.
+    reading: bool,
+    book: super::book::Book,
     as_list: bool,
     // A new line
     product: String,
@@ -54,6 +57,8 @@ impl Default for Planner {
     fn default() -> Self {
         Self {
             checking: false,
+            reading: false,
+            book: Default::default(),
             as_list: false,
             product: String::new(),
             per_min: 0.0,
@@ -89,6 +94,10 @@ impl Planner {
     }
 
     pub fn refresh(&mut self, door: &dyn Door, kit: &Kit) {
+        if self.reading {
+            self.book.refresh(door);
+            return;
+        }
         self.rest += 1;
         if !self.changed && self.rest < REST {
             return;
@@ -209,14 +218,20 @@ impl Planner {
     pub fn show(&mut self, ui: &mut Ui, kit: &Kit) -> Next {
         let w = kit.window(ui, &kit.say("planner.title"), vec2(1224.0, 676.0));
         let mut next = if w.closed { Next::Close } else { Next::Stay };
-        let names = ["planner.new", "planner.check"].map(|key| kit.say(key));
-        if let Some(i) = kit.tabs(ui, w.top, &names, Some(usize::from(self.checking))) {
-            if self.checking != (i == 1) {
+        let names = ["planner.new", "planner.check", "planner.book"].map(|key| kit.say(key));
+        let open = if self.reading { 2 } else { usize::from(self.checking) };
+        if let Some(i) = kit.tabs(ui, w.top, &names, Some(open)).filter(|i| *i != open) {
+            self.reading = i == 2;
+            if !self.reading {
                 self.checking = i == 1;
                 next = self.change();
             }
         }
         let mut room = w.room;
+        if self.reading {
+            self.book.show(ui, kit, room);
+            return next;
+        }
         // With no line to check there is nothing to say at the side.
         let empty = self.checking && list(&self.lines).is_empty();
         let side = (!empty).then(|| cut_right(&mut room, SIDE));

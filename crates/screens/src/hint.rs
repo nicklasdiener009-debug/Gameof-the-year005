@@ -46,10 +46,14 @@ impl Screens {
 
     /// What is still to be brought together for a price. Null when all of it is in the bag.
     pub(crate) fn towards(&self, cost: &[Amount]) -> Value {
+        self.towards_within(cost, DEEP)
+    }
+
+    fn towards_within(&self, cost: &[Amount], deep: usize) -> Value {
         let missing = |a: &&Amount| f64::from(self.game.carries(&a.item)) < a.amount;
         cost.iter()
             .find(missing)
-            .map_or(Value::Null, |a| self.get(&a.item, a.amount as u32 - self.game.carries(&a.item), DEEP))
+            .map_or(Value::Null, |a| self.get(&a.item, a.amount as u32 - self.game.carries(&a.item), deep))
     }
 
     fn stands(&self, machine: &str) -> bool {
@@ -64,11 +68,19 @@ impl Screens {
     }
 
     fn build(&self, machine: &str) -> Value {
+        self.build_within(machine, DEEP)
+    }
+
+    /// `deep` bounds the chain: a machine whose parts need a machine whose parts need one.
+    fn build_within(&self, machine: &str, deep: usize) -> Value {
         let cost = self.all.machines.get(machine).map_or(&[][..], |m| &m.build_cost);
-        match self.towards(cost) {
+        match self.towards_within(cost, deep) {
             Value::Null => self.spot(machine),
             mut first => {
-                first["for"] = json!(machine);
+                // The nearest thing it is for says most.
+                if first["for"].is_null() {
+                    first["for"] = json!(machine);
+                }
                 first
             }
         }
@@ -110,7 +122,8 @@ impl Screens {
     fn lead(&self, mut hint: Value, item: &str) -> Value {
         let me = &self.game.around.me;
         let free = |o: &&Ore| {
-            !self.game.machines.iter().any(|m| m.at.is_some_and(|at| (at[0] - o.x).hypot(at[1] - o.z) < TAKEN_M))
+            let mut stand = self.game.machines.iter().filter_map(|m| m.at).chain(self.game.stores_at.iter().copied());
+            !stand.any(|at| (at[0] - o.x).hypot(at[1] - o.z) < TAKEN_M)
         };
         let away = |o: &Ore| (o.x - me.x).hypot(o.z - me.z);
         let ore = self.game.land.ore.iter().filter(|o| o.item == item).filter(free);
@@ -137,8 +150,10 @@ impl Screens {
         let (Some(recipe), false, true) = (recipe, raw, deep > 0) else {
             // Not for the hands: a new player is told which machine makes it.
             let made = self.all.recipes.values().find(|r| !r.alternate && r.main() == item && open.contains(&r.id));
-            if let (false, Some(machine)) = (raw, made.and_then(|r| r.machines.first())) {
-                return json!({"say": "hint.in_machine", "item": item, "n": n, "machine": machine});
+            if let (false, Some(recipe), true) = (raw, made, deep > 0) {
+                if let Some(machine) = recipe.machines.first() {
+                    return self.in_machine(recipe.id.as_str(), machine, item, n, deep - 1);
+                }
             }
             let plain = json!({"say": if raw { "hint.gather" } else { "hint.missing" }, "item": item, "n": n});
             let Some(resource) = self.resource_of(item).filter(|_| raw) else { return plain };
@@ -153,6 +168,17 @@ impl Screens {
             }
         }
         json!({"say": "hint.by_hand", "item": item, "n": n})
+    }
+
+    /// A part that hands cannot make: first the machine, then its recipe, then the wait.
+    fn in_machine(&self, recipe: &str, machine: &str, item: &str, n: u32, deep: usize) -> Value {
+        if !self.stands(machine) {
+            return self.build_within(machine, deep);
+        }
+        if !self.game.machines.iter().any(|m| m.machine == machine && m.work == recipe) {
+            return json!({"say": "hint.choose", "machine": machine, "recipe": recipe});
+        }
+        json!({"say": "hint.in_machine", "item": item, "n": n, "machine": machine})
     }
 
     fn feed(&self, machine: &str, item: &str) -> Value {
@@ -297,13 +323,30 @@ mod tests {
         assert_eq!(hint(json!([]), json!([{"entity": 1, "machine": "horse_mill"}]), join)["for"], "shaping_bench");
     }
 
+    #[test]
+    fn what_hands_cannot_make_leads_to_its_machine() {
+        let frame = |machines: Value| {
+            let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+            let game: Game = serde_json::from_value(json!({"stage": "settlement", "machines": machines,
+                "unlocked": ["first_camp", "first_tools", "the_first_field", "fire_and_iron", "first_mine",
+                    "moving_goods", "flax_and_copper", "stone_and_lime", "joinery"]}))
+            .unwrap();
+            let condition = json!({"kind": "make", "item": "timber_frame", "amount": 4});
+            Screens::new(Catalogue::load(&content, "en").unwrap(), game)
+                .hint(&serde_json::from_value(condition).unwrap())
+        };
+        // No bench yet: towards building one.
+        assert_eq!(frame(json!([]))["for"], "joiner_bench");
+        let idle = json!([{"entity": 1, "machine": "joiner_bench"}]);
+        assert_eq!(frame(idle)["say"], "hint.choose");
+    }
+
     /// In the order of the path, with every lesson so far open: nothing is just "missing".
     #[test]
-    fn what_hands_cannot_make_names_its_machine() {
+    fn no_early_lesson_ends_in_missing() {
         let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
         let lessons = Catalogue::load(&content, "en").unwrap().lessons;
         let mut open = vec![];
-        let mut named = 0;
         for l in lessons.iter().take(16) {
             open.push(l.unlock.clone());
             let game: Game = serde_json::from_value(json!({"stage": "settlement", "unlocked": open})).unwrap();
@@ -311,10 +354,8 @@ mod tests {
             for c in l.tasks.iter().flat_map(|t| &t.done_when) {
                 let h = s.hint(c);
                 assert_ne!(h["say"], "hint.missing", "{}: {h}", l.unlock);
-                named += u32::from(h["say"] == "hint.in_machine");
             }
         }
-        assert!(named > 0);
     }
 
     /// Whatever the lessons ask, there is a step for it from the very beginning.

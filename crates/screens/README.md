@@ -33,6 +33,7 @@ Ids are the text ids of the content. Amounts of liquids are in litres. `per_min`
 | `invitation` | `text` | `ok`, and then `team` (it holds the code of one), `known` (we have been there) |
 | `invite` | | `online`: there is a server; `line`: the invitation into the own team for friends, or "" when they may not come |
 | `blueprints` | `chosen` (an id or 0) | answered by the game, not by `ff-screens`: `keeps`, `damaged`, `full`, `entries` [{id, name, pieces}], `chosen` and `hand` (the copy in the hand): {pieces, made_of [{kind, id, count}], cost [{item, need, have}], size [wide, deep, high] in metres, locked [unlock]} (`chosen` also id, name, text; `unreadable` instead of the rest) |
+| `older` | `world` | the moments that a world of our own can go back to, the newest first: [{step, minutes of play since, days since}] |
 | `link` | | how the line to the world is doing: `state` (connecting, playing, ended; "" before), `before` (we were in already), `wait_s` until the next try, `why` it ended (words of `link.why.*` in the menus) or `text` for a person, `name` of the world |
 
 `reach` is `now` (what the team has unlocked) or `stage:<id>` (everything up to the end of that stage).
@@ -45,7 +46,7 @@ Ids are the text ids of the content. Amounts of liquids are in litres. `per_min`
 ## Wishes: `{"do": ...}`
 
 `set_recipe` {entity, recipe}, `set_speed` {entity, speed}, `set_switch` {entity, on}, `place_part` {entity, slot, part; "" takes it out}, `upgrade` {entity}, `place_key_part` {entity} after a theft, `take` and `put` {entity, item, amount}, `craft_by_hand` {recipe, times}, `buy_unlock` {unlock}, `deliver` {item}, `treat` {part, item}, `raid_agree` {yes}.
-Before the game (`src/start.rs`): `rename_player` {name}, `start_world` {name, friends, open}, `let_friends_in` {world, friends; only our own}, `join_world` {invitation}, `play_world` {world, mend: go back to its last good moment if it is damaged}, `forget_world` {world; only one of friends}, `stop_joining`. An invitation is one line, `host:port#fingerprint/CODE`, or without the code to begin a team of one's own.
+Before the game (`src/start.rs`): `rename_player` {name}, `start_world` {name, friends, open}, `let_friends_in` {world, friends; only our own}, `join_world` {invitation}, `play_world` {world, mend: go back to its last good moment if it is damaged; or back_to: a step of `older`}, `forget_world` {world; only one of friends}, `stop_joining`. An invitation is one line, `host:port#fingerprint/CODE`, or without the code to begin a team of one's own.
 Of the blueprints: `blueprint_save` {name; the copy in hand}, `blueprint_take` {text, name}, `blueprint_hold` {id}, `blueprint_rename` {id, name}, `blueprint_delete` {id}.
 Answer: `{"ok": true}` or `{"refused": "not_enough_items"}`, with the words of `Refusal` in `ff-api`.
 

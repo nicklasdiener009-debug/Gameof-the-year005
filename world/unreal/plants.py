@@ -748,6 +748,29 @@ def pool(seed, rings=5, round_=30, of="Tar"):
     return {of: dict(p=p, n=n, uv=p[:, [0, 2]], i=np.concatenate(tri), c=np.ones((len(p), 4)))}
 
 
+def flyers(kind, colours):
+    """Small animals of the air, all around the foot of the shape: breeze.py takes each along its way. Blue tells them apart,
+    alpha the left wing (0), the body (a half) and the right wing (1). Four specks far out, alpha a quarter, make the shape as
+    wide as its animals fly, or it would be left out while they are still seen."""
+    h, tags = Herb(7), []
+    long, wings = {"Butterfly": (.022, [(.012, .034, .040), (-.012, .028, .030)]), "Dragonfly": (.062, [(.012, .055, .012), (-.002, .050, .013)]), "Firefly": (.011, [])}[kind]
+    for k, colour in enumerate(colours):
+        first = h.count
+        h.tube([[-long * .7, 0, 0], [0, .001, 0], [long * .4, 0, 0]], [.0012, .0026, .0018] if kind != "Firefly" else [.003, .007, .003], CHAR if kind == "Butterfly" else colour, .8, 4)
+        tags += [(k / 4 + .05, .5)] * (h.count - first)
+        for side in (-1, 1):
+            for ahead, far, broad in wings:
+                at = np.array([[ahead + broad * .2, 0, 0], [ahead + broad * .75, 0, side * far * .85], [ahead - broad * .1, 0, side * far], [ahead - broad * .5, 0, side * far * .55], [ahead - broad * .35, 0, 0]])
+                h.add(at, np.tile([0., 1, 0], (5, 1)), np.array([(0, 1, 2), (0, 2, 3), (0, 3, 4)]), colour if kind == "Butterfly" else PALE, np.array([.6, .85, 1, 1, .7]))
+                tags += [(k / 4 + .05, 0. if side < 0 else 1.)] * 5
+    for at in ([-2, 0, -2], [2, 0, 2], [-2, 1.4, 2], [2, 1.4, -2]):
+        h.add(np.asarray(at, float) + [[0, 0, 0], [.0005, 0, 0], [0, 0, .0005]], np.tile([0., 1, 0], (3, 1)), np.array([(0, 1, 2)]), CHAR, 1)
+        tags += [(0., .25)] * 3
+    part = h.done()["Herb"]
+    part["c"][:, 2:] = tags
+    return {kind: part}
+
+
 OWN = {
     "reed_1": lambda: reed(3), "reed_2": lambda: reed(4, 2, 58, 1.45), "heather_1": lambda: heather(5), "heather_2": lambda: heather(6, 105, .5),
     "weld": lambda: dyer(7, WELD), "woad": lambda: dyer(8, WOAD), "madder": lambda: dyer(9, MADDER),
@@ -768,6 +791,8 @@ OWN = {
     "rope": lambda: rope(93), "staves_1": lambda: staves(95), "staves_2": lambda: staves(96), "scrap_1": lambda: scrap(97), "scrap_2": lambda: scrap(98),
     "embers": lambda: embers(99), "hoofprints": lambda: hoofprints(101), "litter_1": lambda: litter(103), "litter_2": lambda: litter(104),
     "rut_1": lambda: rut(105), "rut_2": lambda: rut(106),
+    "butterfly_1": lambda: flyers("Butterfly", [PALE, WELD, PALE]), "butterfly_2": lambda: flyers("Butterfly", [WOAD, GOLD]),
+    "dragonfly": lambda: flyers("Dragonfly", [WOAD, GREEN]), "firefly": lambda: flyers("Firefly", [WELD] * 4),
 }
 
 # The old trunk lies on three points of its own shape at this roll and this rise.
@@ -780,7 +805,7 @@ SHAPES = {
     "turf": ["turf_1", "turf_2", "turf_3"], "turf_high": ["turf_high_1", "turf_high_2"], "fern": [f"fern_02_{k}" for k in "abcd"],
     "nettle": ["nettle_plant_tall_a", "nettle_plant_tall_b", "nettle_plant_medium_a"], "celandine": [f"celandine_01_{k}" for k in "abcde"],
     "blossom": ["weld", "woad", "weld", "madder"], "heather": ["heather_1", "heather_2"], "reed": ["reed_1", "reed_2"], "shrub": ["shrub_02_a", "shrub_02_c", "shrub_02_d"],
-    "sapling": ["fir_2_far1"], "pebble": SMALL_ROCKS, "rock": SMALL_ROCKS, "crag": [f"rock_moss_set_01_rock{k:02}" for k in range(1, 7)],
+    "sapling": ["young_fir_1", "young_fir_2"], "hazel": ["hazel_1", "hazel_2"], "bramble": ["bramble_1", "bramble_2"], "young_tree": ["young_oak", "young_birch", "young_oak"], "pebble": SMALL_ROCKS, "rock": SMALL_ROCKS, "crag": [f"rock_moss_set_01_rock{k:02}" for k in range(1, 7)],
     "branches": [f"dry_branches_medium_01_{k}" for k in "abc"], "log": ["log"], "tar": ["tar_1", "tar_2"], "stump": ["tree_stump_01"],
     # Only in fields, on pastures and at springs.
     "barley": ["barley_1", "barley_2"], "flax": ["flax_1", "flax_2"], "herbs": ["herbs_1", "herbs_2", "herbs_3"], "poppy": ["poppy_1", "poppy_2"],
@@ -793,6 +818,7 @@ SHAPES = {
     "wheel": ["wheel"], "sacks": ["sacks_1", "sacks_2"], "crate": ["crate"], "woodpile": ["woodpile_1", "woodpile_2"], "chopping": ["chopping"], "bucket": ["bucket_1", "bucket_2"], "rope": ["rope"], "staves": ["staves_1", "staves_2"], "scrap": ["scrap_1", "scrap_2"], "embers": ["embers"], "hoofprints": ["hoofprints"], "litter": ["litter_1", "litter_2"],
     "anthill": ["anthill"], "burrow": ["burrow"], "bones": ["bones"], "feathers": ["feathers_1", "feathers_2"], "nest": ["nest"],
     "rut": ["rut_1", "rut_2"], "spring": ["spring_1", "spring_2"], "spring_reed": ["reed_1", "reed_2"], "seep": ["tar_1", "tar_2"],
+    "butterfly": ["butterfly_1", "butterfly_2"], "dragonfly": ["dragonfly"], "firefly": ["firefly"],
 }
 
 

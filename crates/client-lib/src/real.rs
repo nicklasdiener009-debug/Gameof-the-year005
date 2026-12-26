@@ -12,10 +12,13 @@ use crate::shelf::Shelf;
 use crate::village;
 use ff_api::{Barter, BuildKind, EntityId, Filter, PlayerCommand, PlayerId, Refusal, RouteStop, SiteId, Stack};
 use ff_client_core::carts::{yard_kind, YARDS};
-use ff_client_core::{Client, MachineState, MarkSeen, Parting as End, Said, Shape, State, BUILT_SQUARE_M};
+use ff_client_core::{
+    BuiltKind, Client, MachineState, MachineView, MarkSeen, Parting as End, Said, Shape, State, BUILT_SQUARE_M,
+    STRENGTHS,
+};
 use ff_content::{
-    Condition, Content, Form, ItemId, Machine, MachineKind, SlotPart, Source, StructureId, TransportKind, Yield,
-    BOOST_SLOTS, PART_SLOTS,
+    Condition, Content, Form, ItemId, Machine, MachineId, MachineKind, SlotPart, Source, StructureId, TransportKind,
+    Yield, BOOST_SLOTS, PART_SLOTS,
 };
 use ff_menus::relief::{Shape as Relief, Spot};
 use ff_menus::Door;
@@ -250,6 +253,7 @@ fn fit_to_this_world(machine: &mut Value, client: &Client, entity: Option<Entity
     if let Some(view) = entity.and_then(|e| client.machine(e)) {
         machine["warm_pct"] = json!(view.warm_pct);
         machine["hungry"] = json!(view.hungry.and_then(|i| content.item(i)).map(|i| &i.id));
+        machine["field"] = field(content, &view);
     }
     let known = |c: &Value| c["part"].as_str().is_some_and(|p| part(content, p).is_some());
     let Some(slots) = machine["slots"].as_array_mut() else { return };
@@ -260,6 +264,26 @@ fn fit_to_this_world(machine: &mut Value, client: &Client, entity: Option<Entity
     }
     slots.retain(|s| s["choices"].as_array().is_some_and(|c| !c.is_empty()));
     slots.extend(entity.into_iter().flat_map(|e| boost_slots(client, e)));
+}
+
+/// The ground of a bed, its neighbours, what its crop does to the ground and which crop would like it best.
+/// Null for all else.
+fn field(content: &Content, view: &MachineView) -> Value {
+    let Some(bed) = &view.bed else { return Value::Null };
+    let strength = |at: Option<u8>| at.map(|i| STRENGTHS[usize::from(i)]);
+    let crop = view.recipe.and_then(|r| content.item(content.recipe(r)?.outputs.first()?.0));
+    let richest = (0..STRENGTHS.len()).max_by_key(|i| (bed.soil[*i], std::cmp::Reverse(*i))).unwrap_or(0);
+    let draws = |id: &str| content.balance.get(&format!("soil_{id}_{}", STRENGTHS[richest])).is_some_and(|n| *n < 0);
+    json!({
+        "soil": bed.soil.map(|s| f64::from(s) / 10.0),
+        "pace_pct": bed.pace,
+        "draws": strength(bed.draws),
+        "gives": strength(bed.gives),
+        "crop": crop.filter(|_| bed.draws.is_some()).map(|i| &i.id),
+        "best": content.items.iter().find(|i| draws(&i.id)).map(|i| &i.id),
+        "bounty": bed.line.bounty, "hardy": bed.line.hardy,
+        "beds": bed.beds, "pens": bed.pens,
+    })
 }
 
 /// The season of now, with what it does to fields, water and wind. Null without seasons.
@@ -605,14 +629,8 @@ fn around(client: &Client) -> map::Around {
     });
     let known = client.team_map();
     // The server tells of everything, every few seconds. What is in sight shows at once.
-    let square = |v: i32| v.div_euclid(BUILT_SQUARE_M * 1000) as i16;
     let mut built: BTreeSet<(i16, i16)> = known.built.iter().copied().collect();
-    for (_, b) in client.building().all().filter(|(_, b)| b.team == client.team()) {
-        match &b.shape {
-            Shape::Block { pos, .. } => drop(built.insert((square(pos.x), square(pos.z)))),
-            Shape::Line { points, .. } => built.extend(points.iter().map(|p| (square(p.x), square(p.z)))),
-        }
-    }
+    built.extend(client.building().marks(client.team()));
     let middle = |n: i16| f64::from(i32::from(n) * BUILT_SQUARE_M + BUILT_SQUARE_M / 2);
     let mark = |m: &MarkSeen| {
         let kind = map::MARKS.get(usize::from(m.kind))?.to_string();
@@ -893,10 +911,9 @@ fn market(client: &Client) -> Option<EntityId> {
     let content = client.content();
     let hall = content.find_machine(HALL)?;
     let me = client.me();
-    let near = client.building().all().filter_map(|(entity, built)| {
-        let fits = matches!(built.shape, Shape::Block { kind: BuildKind::Machine { id }, .. } if id == hall);
+    let near = client.building().of_team(client.team(), BuiltKind::Machine(hall)).filter_map(|entity| {
         let far = client.building().distance(content, entity, me.pos)?;
-        (fits && built.team == client.team() && far <= HAND_REACH_MM).then_some((far, entity))
+        (far <= HAND_REACH_MM).then_some((far, entity))
     });
     near.min().map(|(_, entity)| entity)
 }
@@ -1013,18 +1030,50 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
         "chest" => {
             entity(question).and_then(|e| standing(client, e).or_else(|| carrier(client, e))).into_iter().collect()
         }
-        // All of the own machines that are in sight.
-        "factory" => client.building().all().filter_map(|(e, _)| standing(client, e)).collect(),
+        // All of the own machines that are in sight. The page tells nothing about stores.
+        "factory" => {
+            let kinds = (0..).map(MachineId).zip(&client.content().machines);
+            let works = kinds.filter(|(_, m)| m.kind != MachineKind::Storage);
+            let own = |(id, _)| client.building().of_team(client.team(), BuiltKind::Machine(id));
+            works.flat_map(own).filter_map(|e| standing(client, e)).collect()
+        }
         // Everything the team has stored within sight.
         "stage" | "lesson" => {
-            let stores = client.building().all().filter(|(_, b)| {
-                let Shape::Block { kind: BuildKind::Machine { id }, .. } = b.shape else { return false };
-                content.machine(id).is_some_and(|m| m.kind == MachineKind::Storage || asked.contains(&m.id))
-            });
-            stores.filter_map(|(e, _)| standing(client, e)).collect()
+            let (told, at) = stores(client, asked);
+            game.stores_at = at;
+            told
         }
         _ => vec![],
     };
+}
+
+/// The machines that are `asked` for, and what is in all other stores of the team. This is asked for several times a
+/// second, and there may be thousands of stores: so the others are told as one store with everything in it, and
+/// where each of them stands.
+fn stores(client: &Client, asked: &BTreeSet<String>) -> (Vec<Standing>, Vec<[f64; 2]>) {
+    let content = client.content();
+    let (mut told, mut others, mut kind) = (vec![], vec![], None);
+    for (id, m) in (0..).map(MachineId).zip(&content.machines) {
+        let own = client.building().of_team(client.team(), BuiltKind::Machine(id));
+        if asked.contains(&m.id) {
+            told.extend(own.filter_map(|e| standing(client, e)));
+        } else if m.kind == MachineKind::Storage && own.len() > 0 {
+            others.extend(own);
+            kind = Some(&m.id);
+        }
+    }
+    let Some(kind) = kind else { return (told, vec![]) };
+    let place = |&e: &EntityId| match client.building().get(e)?.shape {
+        Shape::Block { pos, .. } => Some([metres(pos.x), metres(pos.z)]),
+        Shape::Line { .. } => None,
+    };
+    let at = others.iter().filter_map(place).collect();
+    let named = |(item, n): (ItemId, u64)| {
+        Some(ff_screens::Stack { item: content.item(item)?.id.clone(), amount: u32::try_from(n).unwrap_or(u32::MAX) })
+    };
+    let holds = client.inside(others).into_iter().filter_map(named).collect();
+    told.push(Standing { machine: kind.clone(), holds, ..Standing::default() });
+    (told, at)
 }
 
 /// What the team has done for its lessons, as the server tells it.

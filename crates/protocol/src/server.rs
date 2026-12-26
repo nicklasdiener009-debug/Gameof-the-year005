@@ -272,7 +272,7 @@ pub const MOST_PLACES: usize = 8;
 const LONGEST_PLACE: usize = 200;
 
 /// `host:port`, with nothing in it that could change an invitation it is copied into.
-fn is_place(text: &str) -> bool {
+pub fn is_place(text: &str) -> bool {
     let host = |h: &str| !h.is_empty() && h.bytes().all(|c| c.is_ascii_alphanumeric() || b".-:[]".contains(&c));
     text.len() <= LONGEST_PLACE
         && text.rsplit_once(':').is_some_and(|(h, port)| host(h) && port.parse::<u16>().is_ok_and(|p| p > 0))

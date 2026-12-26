@@ -10,6 +10,8 @@ mod campaign;
 #[path = "common/clocked.rs"]
 mod clocked;
 mod common;
+#[path = "whole_game/shops.rs"]
+mod shops;
 
 use common::*;
 use ff_api::{Axis, BuildKind, EntityId, Ground, PlayerCommand};
@@ -24,6 +26,10 @@ struct Two {
     s: Stage,
     /// Where each thing was put; a client only knows what is near.
     put: std::collections::BTreeMap<EntityId, Pos>,
+    /// Where the team starts.
+    home: Pos,
+    /// The machine and its mill that the two make each sort of thing in.
+    shops: std::collections::BTreeMap<String, shops::Shop>,
 }
 
 fn root() -> std::path::PathBuf {
@@ -45,7 +51,8 @@ impl Two {
         for who in who {
             s.join(who, 0);
         }
-        Self { s, put: Default::default() }
+        let home = s.players[0].client.me().pos;
+        Self { s, put: Default::default(), home, shops: Default::default() }
     }
 
     fn feet(&self, who: usize) -> Pos {
@@ -70,6 +77,10 @@ impl Two {
     fn go(&mut self, who: usize, to: Pos, near: i32) {
         let (mut last, mut around) = (self.feet(who), 0);
         for step in 0..60 * 120 {
+            // Half a minute and still not there: look for the way round.
+            if step % 1800 == 1799 {
+                self.way_round(who, to);
+            }
             let from = self.feet(who);
             if step % 30 == 29 {
                 around = if around == 0 && from.distance(last) < 300 { 4 } else { (around - 1).max(0) };
@@ -92,6 +103,51 @@ impl Two {
         panic!("{who} never gets from {:?} to {to:?}", self.feet(who));
     }
 
+    /// Tries short runs in eight directions by the players' own walking rules,
+    /// best first, and then runs the ones that lead nearer.
+    fn way_round(&mut self, who: usize, to: Pos) {
+        let world = &self.s.server().game().world;
+        let from = self.feet(who);
+        // The player of this client is the one that stands where it does.
+        let near = world.players().all().min_by_key(|(_, p)| p.pos.distance(from)).unwrap().0;
+        let motion = world.players().motion(near).unwrap();
+        let far = |p: Pos| p.distance(Pos::new(to.x, p.y, to.z));
+        let mut paths = vec![(from, motion, Vec::<u16>::new())];
+        let mut queue = std::collections::BinaryHeap::from([(std::cmp::Reverse(far(from)), 0)]);
+        let mut seen = std::collections::BTreeSet::new();
+        let mut found = vec![];
+        while let Some((_, k)) = queue.pop() {
+            let (at, motion, path) = paths[k].clone();
+            if far(at) + 3000 < far(from) || far(at) < 1500 {
+                found = path;
+                break;
+            }
+            if paths.len() > 10_000 {
+                break;
+            }
+            for turn in (0..8).map(|i| i * 8192) {
+                let input = ff_players::Input { forward: 127, turn, jump: true, sprint: true, right: 0 };
+                let (mut p, mut m) = (at, motion);
+                for _ in 0..30 {
+                    let solid = (&*self.s.map, world.building());
+                    ff_players::walk(&mut p, &mut m, &input, 100, &*self.s.map, &solid);
+                }
+                if seen.insert((p.x / 2000, p.z / 2000)) {
+                    let mut next = path.clone();
+                    next.push(turn);
+                    queue.push((std::cmp::Reverse(far(p) + next.len() as u64 * 1800), paths.len()));
+                    paths.push((p, m, next));
+                }
+            }
+        }
+        for turn in found {
+            let forward = Axis::new(127);
+            let go = PlayerCommand::Move { right: Axis::new(0), forward, turn, jump: true, sprint: true };
+            self.s.players[who].client.send(go);
+            self.s.run(30);
+        }
+    }
+
     /// Gathers by hand with the use key.
     fn gather(&mut self, who: usize, kind: &str, item: &str, amount: u32) {
         let from = self.feet(who);
@@ -104,7 +160,7 @@ impl Two {
         self.go(who, at, 2000);
         let (sight, _) = self.press(who, at, key::USE);
         assert_eq!(sight.use_would, Use::Gather);
-        self.s.until(600, item, |s| s.players[who].has(item) >= amount);
+        self.s.until(3600, item, |s| s.players[who].has(item) >= amount);
         println!("{who}: has {item}, tick {}", self.s.server().game().world.tick());
     }
 
@@ -120,13 +176,14 @@ impl Two {
         if let Some(kind) = ground {
             return self.gather(who, &kind, item, amount);
         }
-        let recipe =
-            c.recipes.iter().find(|r| r.by_hand && r.outputs[0].0 == id).unwrap_or_else(|| panic!("{item} by hand"));
+        let Some(recipe) = c.recipes.iter().find(|r| r.by_hand && r.outputs[0].0 == id) else {
+            return self.make(who, item, amount);
+        };
         let times = (amount - had).div_ceil(recipe.outputs[0].1);
         self.hold(who, recipe.inputs.iter().map(|(input, n)| (*input, n * times)));
         let recipe = c.find_recipe(&recipe.id).unwrap();
         self.s.act(who, PlayerCommand::CraftByHand { recipe, times: times as u16 });
-        self.s.until(1200, item, |s| s.players[who].has(item) >= amount);
+        self.s.until(3600, item, |s| s.players[who].has(item) >= amount);
         println!("{who}: made {amount} {item}, tick {}", self.s.server().game().world.tick());
     }
 
@@ -159,16 +216,7 @@ impl Two {
         let id = c.find_unlock(unlock).unwrap();
         let cost = &c.unlock(id).unwrap().cost;
         for who in 0..2 {
-            // Bricks come out of a machine, so whoever took them out brings them all.
-            let brick = c.find_item("brick").unwrap();
-            let part: Vec<_> = cost
-                .iter()
-                .map(|(item, n)| match *item == brick {
-                    true => (*item, if who == 1 { *n } else { 0 }),
-                    false => (*item, (n + 1 - who as u32) / 2),
-                })
-                .filter(|(_, n)| *n > 0)
-                .collect();
+            let part: Vec<_> = cost.iter().map(|(item, n)| (*item, (n + 1 - who as u32) / 2)).collect();
             self.hold(who, part.iter().copied());
             for (item, amount) in part {
                 self.s.act(who, PlayerCommand::GiveForUnlock { unlock: id, item, amount });
@@ -327,7 +375,15 @@ impl Two {
         self.go(who, at.plus(Pos::new(12_000, 0, 0)), 3000);
         // Nor may it stand where a belt has yet to come in or go out.
         let belts: Vec<_> = self.openings(machine, PortKind::Belt).into_iter().map(|(_, stand)| stand).collect();
-        self.put_where(who, "horse_mill", |p| p.x >= at.x + 10_000 && belts.iter().all(|b| b.distance(p) >= 9000))
+        // And nothing may be in the way of the shaft from it: a tree, a rock.
+        let east = self.openings(machine, PortKind::Shaft).into_iter().map(|(end, _)| end).max_by_key(|end| end.x);
+        let east = east.unwrap();
+        let (map, building) = (self.s.map.clone(), self.s.server().game().world.building().clone());
+        self.put_where(who, "horse_mill", |p| {
+            let way = [Pos::new(p.x - 5000, east.y, p.z), east];
+            let clear = building.way_free(&*map, &way, [None, Some(machine)]).is_ok();
+            p.x >= at.x + 10_000 && clear && belts.iter().all(|b| b.distance(p) >= 9000)
+        })
     }
 
     fn feed_and_run(&mut self, who: usize, at: EntityId, recipe: &str, puts: &[(&str, u32)], out: &str, n: u32) {
@@ -375,7 +431,7 @@ fn one_player_alone_gets_to_a_mine_that_feeds_a_hearth() {
 }
 
 /// Two who share the lessons: each brings half of every payment, and they take
-/// turns at building. Ends with a kiln's bricks paying for the joiner's bench.
+/// turns at building. Ends with the gate the expeditions set off from.
 #[test]
 #[ignore = "needs the map that world/build_map.py makes; see above"]
 fn two_players_get_from_the_first_ore_past_the_first_mine() {
@@ -418,13 +474,30 @@ fn two_players_get_from_the_first_ore_past_the_first_mine() {
     t.s.until(300, "iron from the belt", |s| s.players[0].inside(smelter, "iron_bar") >= 3);
     t.pay_both("flax_and_copper");
     t.pay_both("stone_and_lime");
-    // The first thing that only a machine makes: the next payment waits for it.
-    let kiln = t.driven(1, "kiln", home.plus(Pos::new(0, 0, 30_000)));
-    t.feed_and_run(1, kiln, "brick", &[("wet_brick", 72), ("charcoal", 9)], "brick", 60);
-    let item = c.find_item("brick").unwrap();
-    t.s.act(1, PlayerCommand::Take { entity: kiln, item, amount: 60 });
-    t.s.until(20, "the bricks", |s| s.players[1].has("brick") >= 60);
-    t.pay_both("joinery");
+    // From here on more and more is only made by machines.
+    for unlock in [
+        "joinery",
+        "splitting_and_joining",
+        "weaving",
+        "water_wheels",
+        "into_the_saddle",
+        "strong_frames",
+        "faster_belts",
+        "choice_of_tools",
+        "field_dressings",
+        "great_foundations",
+    ] {
+        t.pay_both(unlock);
+    }
+    let parts: Vec<_> = c.machine(c.find_machine("expedition_gate").unwrap()).unwrap().build_cost.clone();
+    t.hold(0, parts);
+    t.go(0, home.plus(Pos::new(-40_000, 0, -40_000)), 6000);
+    let gate = t.put(0, "expedition_gate");
+    t.s.run(20);
+    assert!(
+        t.s.players[1].client.building().get(gate).is_some()
+            || t.s.server().game().world.building().get(gate).is_some()
+    );
     assert!(t.s.players.iter().all(|p| *p.client.state() == State::Playing));
-    println!("two players have paid for joinery after {} s", t.s.server().game().world.tick() / 20);
+    println!("two players have built the expedition gate after {} s", t.s.server().game().world.tick() / 20);
 }

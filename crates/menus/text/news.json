@@ -1,4 +1,7 @@
 {
+	"news.moment.unlocked": "Unlocked",
+	"news.moment.stage": "A new stage of your settlement",
+	"news.moment.see": "Press {key} to see your path",
 	"news.joined": "{name} joined",
 	"news.left": "{name} left",
 	"news.crafted": "Made {n} × {name}",

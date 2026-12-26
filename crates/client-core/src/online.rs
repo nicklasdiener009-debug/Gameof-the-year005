@@ -310,6 +310,8 @@ pub struct Online {
     carts: BTreeMap<EntityId, CartSeen>,
     /// Each animal as last heard of, and as heard of before that.
     game: BTreeMap<u16, [(u64, GameSeen); 2]>,
+    /// The step of the newest list of them: who isn't in it is gone.
+    game_told: u64,
     rules: Rules,
     pub mirrors: BTreeMap<SiteId, Mirror>,
     asked: BTreeMap<SiteId, u64>,
@@ -380,6 +382,7 @@ impl Online {
             vehicles: BTreeMap::new(),
             carts: BTreeMap::new(),
             game: BTreeMap::new(),
+            game_told: 0,
             rules: Rules::new(&view.content)?,
             mirrors: BTreeMap::new(),
             asked: BTreeMap::new(),
@@ -843,9 +846,11 @@ impl Online {
                 }
             }
             ServerMessage::Game { step, list } => {
-                if step.saturating_sub(self.times.last()) > MOST_JUMP {
-                    return self.impossible(view);
+                // It doesn't wait for the others and can be here before `Welcome`.
+                if self.phase != Phase::Playing || step.abs_diff(self.times.last()) > MOST_JUMP {
+                    return;
                 }
+                self.game_told = self.game_told.max(step);
                 for a in list {
                     let known = self.game.entry(a.id).or_insert([(step, a); 2]);
                     if step > known[1].0 {
@@ -962,6 +967,7 @@ impl Online {
         self.vehicles.clear();
         self.carts.clear();
         self.game.clear();
+        self.game_told = 0;
         view.routes.clear();
         view.mates.clear();
         view.talk.points.clear();
@@ -1224,7 +1230,8 @@ impl Online {
         self.fights.show(now, me, &view.walker, &mut view.swords);
         view.armed = self.fights.is_armed();
         view.carts = self.carts.values().map(|c| drive(c, now / STEPS_PER_TICK as f64, &view.land)).collect();
-        self.game.retain(|_, [_, last]| now <= last.0 as f64 + GAME_KEPT_STEPS);
+        let told = self.game_told;
+        self.game.retain(|_, [_, last]| still_there(last.0, told, now));
         view.animals = self.game.values().map(|[from, to]| animal(from, to, now)).collect();
         // A barge floats on the water, and a train crosses it on trestles.
         for c in &mut view.carts {
@@ -1235,6 +1242,7 @@ impl Online {
                 }
             }
         }
+        view.seat_others();
         view.vehicles.clear();
         for Known { what, seen } in self.vehicles.values_mut() {
             let Some(d) = seen.show(now, microseconds) else { continue };
@@ -1259,6 +1267,12 @@ impl Online {
 
 /// So long an animal of which nothing more is heard is still shown.
 const GAME_KEPT_STEPS: f64 = 30.0;
+
+/// Whether an animal is drawn: who isn't in the newest list goes when the picture gets there, and
+/// without any news everything goes after a while.
+fn still_there(last: u64, told: u64, now: f64) -> bool {
+    now <= last as f64 + GAME_KEPT_STEPS && (last >= told || now < told as f64)
+}
 
 /// Where an animal is drawn at `now`, between the last two things heard of it.
 fn animal(from: &(u64, GameSeen), to: &(u64, GameSeen), now: f64) -> Animal {
@@ -1356,4 +1370,17 @@ fn alarm(event: &ff_api::Event) -> Option<(AlarmKind, EntityId)> {
         PartStolen { machine, .. } => (AlarmKind::Stolen, machine),
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_shot_animal_goes_with_the_first_list_without_it() {
+        assert!(still_there(100, 100, 120.0));
+        assert!(still_there(100, 106, 105.9), "the picture is not there yet");
+        assert!(!still_there(100, 106, 106.0));
+        assert!(!still_there(100, 100, 131.0), "no news at all");
+    }
 }

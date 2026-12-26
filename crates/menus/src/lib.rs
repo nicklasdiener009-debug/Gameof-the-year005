@@ -269,6 +269,8 @@ impl Screen {
 const PACE: f64 = 0.25;
 /// Seconds that a refusal stays.
 const NOTICE: f64 = 2.6;
+/// Seconds in which a page comes up over the game. Turning from page to page is at once.
+const COMES_UP: f64 = 0.14;
 
 pub struct Menus {
     pub play: Play,
@@ -282,6 +284,8 @@ pub struct Menus {
     waiting: Option<String>,
     /// A key that was just chosen turns no page yet: it may still be held down.
     chosen_at: f64,
+    /// When a page last came up over the game.
+    opened_at: f64,
     /// The size of everything, once the player lets go of its knob.
     scale: f32,
     ctx: egui::Context,
@@ -359,6 +363,7 @@ impl Menus {
             taken: vec![],
             waiting: None,
             chosen_at: f64::MIN,
+            opened_at: f64::MIN,
             scale: 1.0,
             ctx,
             kit,
@@ -405,6 +410,9 @@ impl Menus {
         if self.open != Some(screen) {
             self.wants.push(Want::Sound(screen.sound()));
         }
+        if self.open.is_none() {
+            self.opened_at = self.now;
+        }
         self.open = Some(screen);
         self.asked = f64::NEG_INFINITY;
         self.waiting = None;
@@ -433,8 +441,8 @@ impl Menus {
             Screen::Fallen => self.fallen = Fallen::opened(self.now),
             Screen::RaidReport => self.report = Report::default(),
             Screen::WallStore(entity) => self.wall_store = WallStore::about(entity),
-            Screen::Bag => self.bag = Bag::about(None),
-            Screen::Chest(entity) => self.bag = Bag::about(Some(entity)),
+            Screen::Bag => self.bag.turn_to(None),
+            Screen::Chest(entity) => self.bag.turn_to(Some(entity)),
         }
     }
 
@@ -688,6 +696,11 @@ impl Menus {
         let page = self.open.filter(|s| !self.before && rail::entry(*s).is_some());
         self.kit.rail.set(page.is_some());
         self.kit.top.set(None);
+        if self.open.is_some() {
+            // Never from nothing: the first picture already shows where the page is.
+            let come = ((self.now - self.opened_at) / COMES_UP).clamp(0.0, 1.0) as f32;
+            ui.multiply_opacity(0.3 + 0.7 * come * (2.0 - come));
+        }
         let mut next = match self.open {
             // Nothing else can be done any more.
             _ if self.link.ended() => Next::Stay,
@@ -748,6 +761,10 @@ impl Menus {
     }
 
     fn show_notice(&self, ui: &Ui) {
+        let moment = egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("moment"));
+        let key = self.play.keys.get("stage").map(String::as_str);
+        let screen = ui.ctx().content_rect();
+        self.hud.news.show_moment(&ui.ctx().layer_painter(moment), &self.kit, key, screen, self.now);
         let left = (self.notice.1 - self.now) as f32;
         if left <= 0.0 {
             return;
@@ -823,6 +840,7 @@ fn style(s: &mut egui::Style) {
     s.spacing.scroll = egui::style::ScrollStyle::solid();
     s.spacing.scroll.bar_width = 3.0;
     s.spacing.scroll.bar_inner_margin = 5.0;
+    s.spacing.scroll.fade = egui::style::ScrollFadeStyle { strength: 1.0, size: 30.0 };
     s.spacing.tooltip_width = 320.0;
     let v = &mut s.visuals;
     *v = egui::Visuals::dark();

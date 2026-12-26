@@ -5,8 +5,8 @@ use ff_base::{Rng, Section, Wire};
 use ff_save::{Head, State};
 use ff_server::Game;
 use ff_terrain::Map;
-use std::sync::atomic::Ordering::Relaxed;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::sync::{Arc, Mutex};
 
 /// Much more than any real request here, and much less than a forged length could ask for.
 const MOST_BYTES: usize = 64 << 20;
@@ -70,10 +70,12 @@ fn a_forged_save_is_refused_or_plays() {
     let mut rng = Rng::new(7, "forged saves");
     for kept in keep::all() {
         let (head, good) = kept.decode();
-        let (mut refused, mut played) = (0, 0);
-        for _ in 0..FORGED {
+        let (refused, played) = (AtomicUsize::new(0), AtomicUsize::new(0));
+        // One after the other draws from `rng`, so that the same damage is tried every time.
+        let source = Mutex::new(&mut rng);
+        crate::side_by_side(&[(); FORGED], |()| {
             let mut sections = good.clone();
-            let what = forge(&mut rng, &mut sections);
+            let what = forge(&mut source.lock().unwrap(), &mut sections);
             let result = std::panic::catch_unwind(|| {
                 let head = Head::new(head.step, head.world, head.content, &sections);
                 let Ok((_, sections)) = ff_save::decode(&ff_save::encode(&head, &sections)) else { return false };
@@ -83,11 +85,12 @@ fn a_forged_save_is_refused_or_plays() {
                 true
             });
             match result {
-                Ok(true) => played += 1,
-                Ok(false) => refused += 1,
+                Ok(true) => played.fetch_add(1, Relaxed),
+                Ok(false) => refused.fetch_add(1, Relaxed),
                 Err(_) => panic!("{}.save, {what}: it panicked, see above", kept.number),
-            }
-        }
+            };
+        });
+        let (refused, played) = (refused.into_inner(), played.into_inner());
         println!("{}.save: {refused} refused, {played} played", kept.number);
         assert!(refused > FORGED / 3 && played > 0);
     }

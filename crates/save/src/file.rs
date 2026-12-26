@@ -14,7 +14,7 @@ pub const MAX_UNPACKED: u64 = 1 << 30;
 pub const MAX_FILE: u64 = MAX_UNPACKED + (MAX_UNPACKED >> 4);
 
 const MAGIC: &[u8; 4] = b"FFSV";
-const HEADER: usize = 88;
+pub(crate) const HEADER: usize = 88;
 const ENTRY: usize = 40;
 const LEVEL: i32 = 3;
 /// The packer looks back at most this far (2 to the power of it), so a forged section
@@ -91,6 +91,13 @@ pub fn decode(bytes: &[u8]) -> Result<(Head, Vec<Section>), Error> {
 /// Reads the header and checks every checksum, without unpacking anything.
 pub(crate) fn check(bytes: &[u8]) -> Result<Head, Error> {
     Ok(parse(bytes, UPGRADES.file_version(), MAX_UNPACKED)?.1)
+}
+
+/// The step of a save whose first bytes these are. The rest isn't looked at.
+pub(crate) fn step_of(start: &[u8]) -> Option<u64> {
+    let whole = start.len() >= HEADER && start.starts_with(MAGIC);
+    let good = whole && crc32fast::hash(&start[..HEADER - 4]).to_le_bytes() == start[HEADER - 4..HEADER];
+    good.then(|| u64::from_le_bytes(array(start, 8)))
 }
 
 struct Entry<'a> {
