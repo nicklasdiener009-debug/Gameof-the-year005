@@ -43,6 +43,12 @@ const CLIMB: i64 = per_step(1200);
 /// So near in front of a ladder a body has hold of it.
 const GRIP_MM: i32 = 100;
 
+/// True for a rise of `x` and `z` across twice `SLOPE_MM` that is more than one in one.
+fn too_much(x: i64, z: i64) -> bool {
+    let across = i64::from(2 * SLOPE_MM);
+    i128::from(x).pow(2) + i128::from(z).pow(2) > i128::from(across + across / 40).pow(2)
+}
+
 const fn per_step(mm_per_second: i64) -> i64 {
     mm_per_second * PARTS / STEPS_PER_SECOND as i64
 }
@@ -119,13 +125,25 @@ impl Near<'_> {
 
     /// Steeper than 45 degrees, with a little room for rounded heights.
     fn steep(&self, pos: Pos) -> bool {
+        let [x, z] = self.rises(pos);
+        too_much(x[0] + x[1], z[0] + z[1])
+    }
+
+    /// As `steep`, but by the gentler side each way. The two differ only where the land
+    /// bends sharply, as at the bottom of a gully.
+    fn steep_both_sides(&self, pos: Pos) -> bool {
+        let [x, z] = self.rises(pos).map(|[back, on]| back.abs().min(on.abs()));
+        too_much(2 * x, 2 * z)
+    }
+
+    /// How much the land rises up to `pos` and on from it, along x and along z.
+    fn rises(&self, pos: Pos) -> [[i64; 2]; 2] {
         let h = |x, z| {
             let p = pos.plus(Pos::new(x, 0, z));
             i64::from(self.ground.height(p.x, p.z))
         };
-        let (s, across) = (SLOPE_MM, i64::from(2 * SLOPE_MM));
-        let (x, z) = (h(s, 0) - h(-s, 0), h(0, s) - h(0, -s));
-        i128::from(x).pow(2) + i128::from(z).pow(2) > i128::from(across + across / 40).pow(2)
+        let (s, here) = (SLOPE_MM, h(0, 0));
+        [[here - h(-s, 0), h(s, 0) - here], [here - h(0, -s), h(0, s) - here]]
     }
 
     /// Where a body ends up that wants to go from `from` to `to` at the same height:
@@ -135,8 +153,13 @@ impl Near<'_> {
             return None;
         }
         let land = self.ground.height(to.x, to.z);
-        if land > to.y && (land.saturating_sub(to.y) > STAIR_MM || self.steep(to)) {
-            return None;
+        if land > to.y {
+            // In the fold of a gully every way out rises a little at the foot of something
+            // steep. Who is caught there may leave by ground that is gentle on one side.
+            let climbs = self.steep(to) && (!self.steep(from) || self.steep_both_sides(to));
+            if land.saturating_sub(to.y) > STAIR_MM || climbs {
+                return None;
+            }
         }
         let there = Pos { y: to.y.max(land), ..to };
         let Some(top) = self.blocked(there) else { return Some(there) };
