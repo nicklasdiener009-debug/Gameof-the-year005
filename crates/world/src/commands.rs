@@ -9,8 +9,8 @@ use ff_api::{
 use ff_base::Pos;
 use ff_building::Shape;
 use ff_content::{
-    Amounts, ClockId, Form, ItemId, Machine, MachineId, MachineKind, RecipeId, Source, TransportId, TransportKind,
-    UnlockId,
+    Ability, Amounts, ClockId, Form, ItemId, Machine, MachineId, MachineKind, RecipeId, Source, TransportId,
+    TransportKind, UnlockId,
 };
 use ff_players::{body, Bag, Input};
 use ff_progress::{Bonus, Done, Goal};
@@ -258,7 +258,8 @@ impl World {
             | SetCrest { .. }
             | SetLook { .. } => false,
             PlayerCommand::Mark { .. } | PlayerCommand::Unmark { .. } => false,
-            Draw {} | Sheathe {} => self.fights.has_fallen(id),
+            // some skills are for whoever has a weapon in the hand
+            Draw {} | Sheathe {} | PlayerCommand::UseSkill {} => self.fights.has_fallen(id),
             // riders are in no fight, so that would be a way out of a blow that has landed
             Mount { .. } if self.fights.is_open(id) => true,
             _ => self.fights.has_fallen(id) || self.fights.is_armed(id),
@@ -295,7 +296,7 @@ impl World {
             PlayerCommand::Move { .. } if self.fights.is_armed(id) || self.fights.has_fallen(id) => return Ok(()),
             PlayerCommand::Move { right, forward, turn, jump, sprint } => {
                 let (right, forward) = (right.get(), forward.get());
-                if right != 0 || forward != 0 || jump {
+                if (right != 0 || forward != 0 || jump) && !self.able(id, Ability::SteadyTreating) {
                     self.stop_tending(id);
                 }
                 if right != 0 || forward != 0 {
@@ -311,6 +312,8 @@ impl World {
             PlayerCommand::Chop { at } => return self.chop(who, at),
             PlayerCommand::ChooseTrades { first, second } => self.choose_trades(who, [first, second]),
             PlayerCommand::Eat { item } => self.eat(who, item),
+            PlayerCommand::SetSkill { skill, on } => self.set_skill(who, skill, on),
+            PlayerCommand::UseSkill {} => self.use_skill(who),
             PlayerCommand::Treat { item, part } => self.treat(who, item, part),
             // Nor builds.
             // Nor rides, or nobody could catch them.
@@ -330,12 +333,12 @@ impl World {
             PlayerCommand::SetRank { entity, rank } => self.set(who, entity, SiteChange::SetRank { entity, rank }),
             // Speed and exit rules are part of a copy, like the recipe: as far as building goes.
             PlayerCommand::SetSpeed { entity, speed } => {
-                self.set_from(who, entity, SiteChange::SetSpeed { entity, speed }, BUILD_REACH_MM)
+                self.set_from(who, entity, SiteChange::SetSpeed { entity, speed }, self.build_reach(who.id))
             }
-            PlayerCommand::ResetPin { entity } => self.set(who, entity, SiteChange::ResetPin { entity }),
+            PlayerCommand::ResetPin { entity } => self.reset_pin(who, entity),
             PlayerCommand::SetFilter { entity, port, ref filter } => {
                 let change = SiteChange::SetFilter { entity, port, filter: filter.clone() };
-                self.set_from(who, entity, change, BUILD_REACH_MM)
+                self.set_from(who, entity, change, self.build_reach(who.id))
             }
             PlayerCommand::SetDoor { entity, shut } => self.set_door(who, entity, shut),
             PlayerCommand::SetLook { look } => self.set_look(id, look),
@@ -343,7 +346,8 @@ impl World {
             PlayerCommand::Put { entity, item, amount } => self.put(who, entity, Stack { item, amount }),
             PlayerCommand::CraftByHand { recipe, times } => {
                 self.may_make(who, recipe)?;
-                self.players.craft(&self.content, id, recipe, times)
+                let skilled = self.skills_of(id).any(|s| s.by_hand.binary_search(&recipe).is_ok());
+                self.players.craft(&self.content, id, recipe, times, skilled)
             }
             // Says nothing about what the hands do now, so gathering goes on.
             PlayerCommand::StopCrafting {} => {
@@ -394,6 +398,7 @@ impl World {
             PlayerCommand::RobStore { store } => self.rob_store(who, store),
         }?;
         self.mark_craft(id, command, built);
+        self.practise_by(id, command);
         self.players.stop_mining(id);
         if !matches!(command, PlayerCommand::Treat { .. }) {
             self.stop_tending(id); // the hands do something else now
@@ -435,7 +440,7 @@ impl World {
 
     fn place(&mut self, who: Who, kind: &BuildKind, pos: Pos, turn: u8) -> Result<(), Refusal> {
         let content = Arc::clone(&self.content);
-        if self.is_trap(kind) && !self.room_for_trap(who.team, self.map.site_at(pos.x, pos.z)) {
+        if self.is_trap(kind) && !self.room_for_trap(who, self.map.site_at(pos.x, pos.z)) {
             return Err(Refusal::NotPossibleHere {});
         }
         self.may_work_vein(who.team, kind, pos)?;
@@ -452,7 +457,7 @@ impl World {
         };
         let size = size.ok_or(Refusal::NoSuchThing {})?;
         let space = Box3::standing(pos, size, turn);
-        if space.distance(who.pos) > BUILD_REACH_MM {
+        if space.distance(who.pos) > self.build_reach(who.id) {
             return Err(Refusal::TooFar {});
         }
         if !unlocked {
@@ -613,7 +618,7 @@ impl World {
         }
         let plan = self.building.plan_line(&content, &*self.map, who.team, kind, from, to, via)?;
         let ends = [from, to].map(|end| self.building.port(&content, end).map(|p| p.pos));
-        let Some(near) = ends.into_iter().flatten().find(|p| p.within(who.pos, BUILD_REACH_MM)) else {
+        let Some(near) = ends.into_iter().flatten().find(|p| p.within(who.pos, self.build_reach(who.id))) else {
             return Err(Refusal::TooFar {});
         };
         // Both ends stand on the own site; the way between them must not lead over another's.
@@ -653,7 +658,7 @@ impl World {
     /// the new one is paid in one go.
     fn replace(&mut self, who: Who, entity: EntityId, kind: TransportId) -> Result<(), Refusal> {
         let content = Arc::clone(&self.content);
-        let site = self.own(who, entity, BUILD_REACH_MM)?;
+        let site = self.own(who, entity, self.build_reach(who.id))?;
         if !self.progress.team(who.team).is_some_and(|t| t.may_build_transport(kind)) {
             return Err(Refusal::NotUnlocked {});
         }
@@ -689,7 +694,7 @@ impl World {
     /// difference of all prices changes hands.
     fn refit(&mut self, who: Who, entity: EntityId, kind: MachineId) -> Result<(), Refusal> {
         let content = Arc::clone(&self.content);
-        let site = self.own(who, entity, BUILD_REACH_MM)?;
+        let site = self.own(who, entity, self.build_reach(who.id))?;
         if !self.progress.team(who.team).is_some_and(|t| t.may_build_machine(kind)) {
             return Err(Refusal::NotUnlocked {});
         }
@@ -800,7 +805,7 @@ impl World {
 
     /// Adds to `going` what goes when this player takes down `entity`, if they may.
     pub(crate) fn goes(&self, who: Who, entity: EntityId, going: &mut Going) -> Result<(), Refusal> {
-        let site = self.own(who, entity, BUILD_REACH_MM)?;
+        let site = self.own(who, entity, self.build_reach(who.id))?;
         if self.carts.stops_at(entity, who.team) {
             return Err(Refusal::Busy {}); // a route goes there
         }
@@ -905,7 +910,7 @@ impl World {
 
     fn set_recipe(&mut self, who: Who, entity: EntityId, recipe: Option<RecipeId>) -> Result<(), Refusal> {
         // Part of building: a copied row of machines gets its recipes from where it was built.
-        let site = self.own(who, entity, BUILD_REACH_MM)?;
+        let site = self.own(who, entity, self.build_reach(who.id))?;
         if let Some(recipe) = recipe {
             self.may_make(who, recipe)?;
         }
@@ -921,7 +926,7 @@ impl World {
     }
 
     /// Everything that costs nothing and gives nothing back.
-    fn set(&mut self, who: Who, entity: EntityId, change: SiteChange) -> Result<(), Refusal> {
+    pub(crate) fn set(&mut self, who: Who, entity: EntityId, change: SiteChange) -> Result<(), Refusal> {
         self.set_from(who, entity, change, HAND_REACH_MM)
     }
 

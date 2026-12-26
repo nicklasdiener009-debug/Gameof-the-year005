@@ -102,6 +102,8 @@ fn two_players_answer_a_call_together() {
         let ids = c.parts.iter().map(|p| c.item(p.item).unwrap().id.as_str());
         ids.map(|id| s.players[who].has(id)).sum::<u32>()
     };
+    // The last parts can still be on their way to a bag when the call says that none are left.
+    s.until(10, "every part in a bag", |s| got(s, ada) + got(s, bob) >= kind.parts + kind.gift_parts);
     let (mine, theirs) = (got(&s, ada), got(&s, bob));
     assert!(mine + theirs >= kind.parts + kind.gift_parts, "{mine} and {theirs}");
     assert!(mine > 0 && theirs > 0, "both have some");

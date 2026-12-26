@@ -78,8 +78,8 @@ int main()
 			for (int A = 0; A < Count(Kind); ++A)
 			{
 				const Clothes One = ClothesOf(Place, uint32_t(A));
-				// Nothing under a hood's cape, and no beard on the soft face.
-				Alike += One.bSoft && One.Chin >= 0;
+				// Nothing under a hood's cape, and no beard on a woman.
+				Alike += One.Looks == Face::Woman && One.Chin >= 0;
 				Alike += One.Head == int(Folk::Hood) && One.Back >= 0 && One.Back != int(Folk::Bundle);
 				for (int B = 0; B < A; ++B)
 				{

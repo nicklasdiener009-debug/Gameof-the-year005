@@ -255,11 +255,9 @@ impl World {
         self.events.push((Audience::Team { team }, Event::Vein { entity, sign }));
     }
 
-    /// After loading: what no longer stands is forgotten, and no time may lie further off than anything waits.
+    /// After loading: no time may lie further off than anything waits. What no longer stands is forgotten with the
+    /// next second, as it would have been without a save.
     pub(crate) fn veins_fit(&mut self) -> bool {
-        let building = &self.building;
-        self.veins.fires.retain(|id, _| building.get(*id).is_some());
-        self.veins.stakes.retain(|id, _| building.get(*id).is_some());
         let map = &self.map;
         self.veins.found.retain(|id, _| map.deposit(*id).is_some());
         let late = self.step + 24 * 3600 * STEPS_PER_SECOND;

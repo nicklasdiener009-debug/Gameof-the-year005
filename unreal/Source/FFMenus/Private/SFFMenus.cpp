@@ -29,7 +29,7 @@ namespace
 			return *Found;
 		}
 		const uint32 Letter = Event.GetCharacter();
-		return Letter >= 'A' && Letter <= 'Z' ? Letter : 0;
+		return (Letter >= 'A' && Letter <= 'Z') || (Letter >= '0' && Letter <= '9') ? Letter : 0;
 	}
 
 	uint32 WithOf(const FInputEvent& Event)
