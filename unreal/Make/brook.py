@@ -21,8 +21,6 @@ KINDS = unreal.MaterialSamplerType
 SHARED = unreal.SamplerSourceMode.SSM_WRAP_WORLD_GROUP_SETTINGS
 # Up to how many metres small growth is drawn.
 REACH = {"grass_medium_01": 60, "grass_medium_02": 110, "fern_02": 90, "celandine_01": 30, "nettle_plant": 40, "fallen_leaf": 25, "bark_debris_01": 40}
-# The shapes of these follow every blade: the picture leaves out only a fifth of them, which nobody misses.
-FILLED = ("grass", "celandine", "nettle")
 SHADOWLESS = ("grass", "celandine", "fallen_leaf", "bark_debris")
 # The same for the plants of FFGrowth.h.
 UNSHADED = ("turf", "turf_high", "celandine", "blossom", "pebble", "wool", "spring", "seep", "tuft", "grit", "straw", "chips", "mushroom", "daisy", "molehill", "feathers", "nest", "roots", "rope", "scrap", "hoofprints", "litter", "weed", "rut", *numbers.FLIES)
@@ -628,7 +626,7 @@ def make():
     parents, looks, taken = {}, {}, {}
     for name in sorted(set(about["scans"].values())):
         plant = name in about["cut"]
-        kind = "M_Scan" if not plant else "M_Grass" if name in numbers.MIDDLE else "M_Blade" if name.startswith(FILLED) else "M_Plant"
+        kind = "M_Scan" if not plant else "M_Grass" if name in numbers.MIDDLE else "M_Blade" if name.startswith(numbers.FILLED) else "M_Plant"
         got = taken[name] = pictures(name, plant)
         if kind not in parents:
             parents[kind] = grass(got) if kind == "M_Grass" else scan(kind, got, plant, kind == "M_Plant")
@@ -665,7 +663,7 @@ def make():
 
     shapes = {}
     # What is cut out by a picture is dear with Nanite, and has few triangles anyway.
-    cut_out = lambda name: about["scans"].get(name) in about["cut"] and not about["scans"][name].startswith(FILLED)
+    cut_out = lambda name: about["scans"].get(name) in about["cut"] and not about["scans"][name].startswith(numbers.FILLED)
     lighter = [f"{name}_far{k}" for name, many in about["steps"].items() for k in range(1, len(many))]
     for name in [*about["shapes"], *lighter, "ground", "far", "water"]:
         # Nanite leaves out what it thinks is out of sight, and an insect is far from the foot of its shape.

@@ -175,3 +175,8 @@ eyes, only when something changed or the eyes went 12 m), and M_Soil lays bare e
 with a ragged edge. One more picture read for each point of the ground, whatever stands there. Grass is thinner and
 shorter towards it, and now and then a stone, straw or a chip lies in its place. Not taken: a decal for each machine, which
 costs more with each machine, and laying the ground anew, which stops the game whenever somebody builds.
+
+**2026-12-26, seed heads of grass are spikes.** The game draws scanned grass whole, without cutting what its picture leaves out,
+because that costs half. A seed head is a flat piece that is nearly all cut, so over every meadow stood pale rags. The test
+pictures cut them and hid it; now they draw like the game (`FILLED` in land_numbers.py). `brook_files.slender` finds the
+pieces that are more than half empty and presses them to a sixth of their width.

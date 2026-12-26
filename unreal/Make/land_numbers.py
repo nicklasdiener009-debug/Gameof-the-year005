@@ -69,6 +69,9 @@ TONES = {
 LEAF_DULL, LEAF_SHINE = .8, .03
 # The colour of the light that comes through a leaf, as parts of its own.
 THROUGH = (1.2, 1.3, .6)
+# The shapes of these scans follow every blade, so they are drawn whole and what their picture leaves out is not cut: about
+# a fifth. Seed heads, which are nearly all cut, brook_files.py presses to spikes.
+FILLED = ("grass", "celandine", "nettle")
 # Leafy branches (world/unreal/sprays.py): whose colours they have, and which picture. Then what evens out that the
 # picture is not white, and how light the inside of a crown is.
 SPRAYS = {"Twig": ("Leaf", "oak"), "Sprig": ("Gold", "birch"), "Bough": ("Needle", "fir"), "Bush": ("Leaf", "hazel")}

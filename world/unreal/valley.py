@@ -226,7 +226,9 @@ def scanned(name):
     k.join(k.split(k.picture(f"{name}_arm.jpg", True).outputs[0])[1], k.b.inputs["Roughness"])
     relief = k.add("NormalMap")
     k.join(k.picture(f"{name}_normal.jpg", True).outputs[0], relief.inputs["Color"]), k.join(relief.outputs[0], k.b.inputs["Normal"])
-    if name in about["cut"]:
+    if name.startswith(looks.FILLED):
+        leafy(k, c, .30)
+    elif name in about["cut"]:
         k.join(colour.outputs[1], k.b.inputs["Alpha"])
         leafy(k, c, .30)
     return k.m

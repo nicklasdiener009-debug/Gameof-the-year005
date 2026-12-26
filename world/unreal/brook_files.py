@@ -45,6 +45,39 @@ BARKS = {"Bark": BARK, "Pine": PINE, "Birch": "birch"}       # the picture of ea
 CELL, FINE, SHADED, FREE = 128, 4, .50, 3
 VIEWS_OF_CARD = 4        # a quarter of the sheet each; brook.py shows the one that faces the eye
 CENTRED = ("rock", "bark", "dead", "dry", "tree")
+SPIKE = .16        # how wide a seed head of grass stays
+
+
+def slender(p, uv, i, mask):
+    """The points of a scanned grass with its seed heads pressed to spikes. A head is one flat piece with a picture of itself, and
+    mostly empty; the game draws blades filled, for speed, and then heads are pale rags over the whole meadow."""
+    _, same = np.unique(p.round(5), axis=0, return_inverse=True)
+    same = same.ravel()
+    # Which points hang together: each takes the lowest number among its neighbours until nothing changes.
+    part, before = np.arange(same.max() + 1), None
+    while before is None or (part != before).any():
+        before = part.copy()
+        low = part[same[i]].min(1)
+        for k in range(3):
+            np.minimum.at(part, same[i[:, k]], low)
+    part = part[same]
+    inside = np.random.default_rng(1).dirichlet((1, 1, 1), 24)
+    at = np.mod(np.einsum("sk,tkc->tsc", inside, uv[i]), 1)
+    high, wide = mask.shape
+    full = (mask[np.minimum((at[..., 1] * high).astype(int), high - 1), np.minimum((at[..., 0] * wide).astype(int), wide - 1)] > 100).mean(1)
+    area = np.linalg.norm(np.cross(p[i[:, 1]] - p[i[:, 0]], p[i[:, 2]] - p[i[:, 0]]), axis=1)
+    p = p.copy()
+    for one in np.unique(part[i[:, 0]]):
+        its = part[i[:, 0]] == one
+        if (area[its] * full[its]).sum() >= .5 * area[its].sum():
+            continue
+        points = np.unique(i[its])
+        middle = p[points].mean(0)
+        along = np.linalg.svd(p[points] - middle, full_matrices=False)[2][0]
+        away = p[points] - middle
+        length = np.outer(away @ along, along)
+        p[points] = middle + length + (away - length) * SPIKE
+    return p
 
 
 def scanned(name):
@@ -62,7 +95,10 @@ def scanned(name):
         p, n = p @ turn.T, n @ np.linalg.inv(turn)
         if name.startswith(CENTRED):
             p = p - [p[:, 0].mean(), p[:, 1].min(), p[:, 2].mean()]
-        out[node["name"].replace("_LOD0", "")] = (p, trees.unit(n), uv, stage.table(head, body, part["indices"]).reshape(-1, 3).astype(int))
+        i = stage.table(head, body, part["indices"]).reshape(-1, 3).astype(int)
+        if name.startswith("grass"):
+            p = slender(p, uv, i, np.asarray(Image.open(SCANS / name / "textures/alpha.png")).astype("f4") / 257)
+        out[node["name"].replace("_LOD0", "")] = (p, trees.unit(n), uv, i)
     return out
 
 
