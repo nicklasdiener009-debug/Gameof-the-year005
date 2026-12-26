@@ -19,8 +19,8 @@ PLAIN = {"linen": ((0.36, 0.30, 0.21), 0.9, 0.0), "quilt": ((0.30, 0.23, 0.14), 
          "leather": ((0.11, 0.055, 0.025), 0.6, 0.0), "hide": ((0.16, 0.09, 0.045), 0.7, 0.0), "hide_dark": ((0.07, 0.04, 0.022), 0.7, 0.0),
          "wood": ((0.22, 0.12, 0.05), 0.7, 0.0), "steel": ((0.45, 0.45, 0.46), 0.42, 1.0), "mail": ((0.22, 0.22, 0.23), 0.55, 1.0),
          "plate": ((0.30, 0.30, 0.32), 0.4, 1.0), "black": ((0.035, 0.035, 0.04), 0.35, 1.0), "iron_cast": ((0.07, 0.07, 0.075), 0.6, 1.0),
-         "brass": ((0.65, 0.45, 0.17), 0.35, 1.0), "void": ((0.002, 0.002, 0.002), 1.0, 0.0),
-         "beast_eye": ((0.02, 0.012, 0.008), 0.08, 0.0)}
+         "brass": ((0.65, 0.45, 0.17), 0.35, 1.0), "void": ((0.002, 0.002, 0.002), 1.0, 0.0)}
+SHINE = {"beast_eye": 0.06, "beast_horn": 0.45}  # how rough, the colours are on the points
 SAMPLES = {"colour": "COLOR", "normal": "NORMAL", "orm": "MASKS"}
 
 
@@ -161,6 +161,15 @@ float wide = .5 + .5 * sin(q.x * 1.1 + q.y * 1.9 + 1.4 * sin(q.y * .7)) * sin(q.
 float fine = .45;"""
 
 
+STROKES = """float3 q = P.yxz;
+float w = 1.4 * sin(q.x * .11 + q.y * .13) + .9 * sin(q.x * .23 - q.z * .17 + 1.3);
+float a = sin(q.y * 1.3 + q.z * .5 + w * 1.4) * sin(q.z * 1.1 - q.y * .6 + w + 1.1 * sin(q.x * .3 + 2));
+float b = sin(q.y * 2.9 + w * 2.1) * sin(q.z * 2.5 + w * 1.7 + 1);
+float high = .5 + .32 * a + .18 * b;
+float wide = .5 + .5 * sin(q.x * .16 + q.y * .21 + 1.4 * sin(q.y * .11)) * sin(q.x * .09 - q.y * .17 + q.z * .13);
+float fine = 2.2;"""
+
+
 def grained(name, tex, colour, pattern, dark, deep):
     """`colour` with threads or hairs in it that catch the light, and fade before they get finer than a pixel."""
     look = Look(name, tex)
@@ -183,8 +192,15 @@ return normalize(abs(much) * V - sign(much) * (ddx(high) * u + ddy(high) * v));"
 
 
 def coat(name, tex):
-    """Animals: the colours are on the points, the hairs lie along the body."""
-    return grained(name, tex, lambda g: g.node("VertexColor"), HAIRS.replace("{0}", "yxz"), 0.34, 0.05)
+    """Animals: the colours are on the points, in broad strokes of a brush along the body. Long hair is sculpted."""
+    return grained(name, tex, lambda g: g.node("VertexColor"), STROKES, 0.16, 0.0)
+
+
+def shine(name, tex):
+    look = Look(name, tex)
+    look.g.end(look.g.node("VertexColor"), "BASE_COLOR")
+    look.number(SHINE[name], "ROUGHNESS")
+    return look.g.done()
 
 
 def folk(name, tex):
@@ -202,7 +218,13 @@ def feather():
     return look.g.done()
 
 
-KINDS = {**{name: plain for name in PLAIN}, "team": team, "coat": coat, "folk": folk, "folk_hair": folk, "head": skin, "head_soft": skin, "hand": skin, "eye": eye, "hair": hair, "lash": hair, "cloth": cloth, "glass": glass}
+KINDS = {**{name: plain for name in PLAIN}, **{name: shine for name in SHINE}, "team": team, "coat": coat, "folk": folk, "folk_hair": folk, "head": skin, "head_soft": skin, "hand": skin, "eye": eye, "hair": hair, "lash": hair, "cloth": cloth, "glass": glass}
+
+
+def farther(name, mesh):
+    """An animal has up to 50,000 triangles close by; from afar Unreal takes one of these, made of the same skin."""
+    if not unreal.get_editor_subsystem(unreal.SkeletalMeshEditorSubsystem).regenerate_lod(mesh, 4, True, False):
+        unreal.log_warning(f"People: {name} is drawn whole from afar")
 
 
 def imported(name, kind):
@@ -244,6 +266,8 @@ def make():
         for slot in slots:
             slot.set_editor_property("material_interface", look(slot))
         mesh.set_editor_property("materials", slots)
+        if name.startswith("beast_"):
+            farther(name, mesh)
         unreal.log(f"People: {name}, {len(slots)} materials")
     for name in (n for n in things if n not in worn):
         mesh = imported(name, unreal.StaticMesh)
