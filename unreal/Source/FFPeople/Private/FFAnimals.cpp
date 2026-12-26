@@ -338,7 +338,7 @@ void AFFAnimals::Remove(FBeast& Beast)
 	}
 }
 
-void AFFAnimals::Move(FBeast& Beast, const FVector& At, double Yaw, float Time, float Graze, bool bAlert, double LookAt, bool bFalls, bool bOnLand)
+void AFFAnimals::Move(FBeast& Beast, const FVector& At, double Yaw, float Time, float Graze, bool bAlert, double LookAt, bool bFalls, bool bOnLand, float Rest)
 {
 	if (!Beast.Moves)
 	{
@@ -365,6 +365,7 @@ void AFFAnimals::Move(FBeast& Beast, const FVector& At, double Yaw, float Time, 
 	Now.bAlert = bAlert;
 	Now.LookAt = FFPerson::Wrap(float(FMath::DegreesToRadians(Yaw - LookAt)));
 	Now.bFalls = bFalls;
+	Now.Rest = Rest;
 	Beast.Waited = 0.f;
 	const UFFLinkSubsystem* Link = GetGameInstance()->GetSubsystem<UFFLinkSubsystem>();
 	const auto Land = [Link, Size](double North, double East)
@@ -555,8 +556,8 @@ void AFFAnimals::Tick(float DeltaTime)
 			// Dogs and geese mind who comes; sheep go on feeding.
 			const FVector Way = Eyes - Stands;
 			const bool bAlert = Yard.What != Kind::Sheep && Is.Gait < 0.05 && Way.Size() < 700.0;
-			Move(Yard.All[Index], Stands, FMath::RadiansToDegrees(Is.Heading), DeltaTime, float(Yard.What == Kind::Dog ? 0.0 : Is.Head), bAlert,
-				FMath::RadiansToDegrees(FMath::Atan2(Way.Y, Way.X)), false, Yard.bOpen);
+			Move(Yard.All[Index], Stands, FMath::RadiansToDegrees(Is.Heading), DeltaTime, float(Is.Head), bAlert,
+				FMath::RadiansToDegrees(FMath::Atan2(Way.Y, Way.X)), false, Yard.bOpen, float(bAlert && Yard.What == Kind::Dog ? FMath::Min(Is.Rest, 0.5) : Is.Rest));
 		}
 	}
 }

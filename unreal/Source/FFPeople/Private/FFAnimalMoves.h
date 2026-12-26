@@ -35,6 +35,7 @@ namespace FFAnimal
 		double Heading;     // radians, clockwise from north
 		double Gait;        // 0 stands, 1 at its fastest
 		double Head;        // 0 up, 1 down at the ground
+		double Rest;        // 0 on its feet, 1 lies down, 0.5 a dog that sits
 	};
 
 	/// 0 to 1 out of three numbers, the same on every machine.
@@ -96,14 +97,32 @@ namespace FFAnimal
 		const int64_t Round = int64_t(std::floor(Clock));
 		const double Into = (Clock - Round) * Is.Period;
 
+		// Now and then one stays where it is for some rounds and lies down.
+		constexpr int64_t Long = 6;
+		const auto Begins = [&](int64_t N)
+		{
+			const int64_t Shift = Index * 2, Block = (N + Shift) / Long;
+			return Chance(Yard ^ 0x5bd1u, uint32_t(Index), uint32_t(Block)) < 0.4 ? Block * Long - Shift : N;
+		};
 		const auto Spot = [&](int64_t N, double& East, double& North)
 		{
+			N = Begins(N);
 			const uint32_t Seed = uint32_t(N) * 2u + 1u;
 			East = std::min(std::max(HomeEast + (Chance(Yard, Index, Seed) * 2.0 - 1.0) * Is.Roam, -In), In);
 			North = std::min(std::max(HomeNorth + (Chance(Yard, Index, Seed + 1u) * 2.0 - 1.0) * Is.Roam, -In), In);
 		};
-		double PastE, PastN, FromE, FromN, ToE, ToN;
-		Spot(Round - 1, PastE, PastN);
+		// The way it went in a round, or the last time that it went at all.
+		const auto Looks = [&](int64_t N)
+		{
+			double E0, N0, E1, N1;
+			for (int64_t Back = N;; --Back)
+			{
+				Spot(Back, E0, N0);
+				Spot(Back + 1, E1, N1);
+				if (std::hypot(E1 - E0, N1 - N0) > 1e-6 || Back <= N - Long) { return std::atan2(E1 - E0, N1 - N0); }
+			}
+		};
+		double FromE, FromN, ToE, ToN;
 		Spot(Round, FromE, FromN);
 		Spot(Round + 1, ToE, ToN);
 
@@ -119,12 +138,22 @@ namespace FFAnimal
 		Pose Now;
 		Now.East = FromE + (ToE - FromE) * S;
 		Now.North = FromN + (ToN - FromN) * S;
-		const double Old = std::atan2(FromE - PastE, FromN - PastN);
-		const double New = std::atan2(ToE - FromE, ToN - FromN);
+		const double Old = Looks(Round - 1), New = Looks(Round);
 		const double Turn = std::remainder(New - Old, 6.283185307179586);
 		Now.Heading = Old + Turn * Smooth(0.0, 1.2, Into);
 		Now.Gait = 6.0 * Part * (1.0 - Part) * Far / Lasts / Is.Speed;
 		Now.Head = Smooth(Ahead + Lasts, Ahead + Lasts + 0.8, Into) * (1.0 - Smooth(Is.Period - 0.8, Is.Period, Into));
+		Now.Rest = 0;
+		if (const int64_t First = Begins(Round); Begins(Round + 1) == First || Begins(Round - 1) == First)
+		{
+			// It is up again before it goes on.
+			const double Since = (Clock - First) * Is.Period, Left = (Long - 1) * Is.Period - Since;
+			const bool bDog = What == Kind::Dog, bSits = bDog && (Since < 6.0 || Chance(Yard, uint32_t(Index), uint32_t(First) ^ 0x77u) < 0.35);
+			Now.Rest = Since < 1.5 || Left < 3.5 ? 0.0 : bSits ? 0.5 : 1.0;
+			// A dog that lies puts its head down.
+			Now.Head = bDog && !bSits ? 0.75 * Smooth(11.0, 12.5, Since) * Smooth(5.0, 6.5, Left) : 0.0;
+		}
+		else if (What == Kind::Dog) { Now.Head = 0.0; }
 		return Now;
 	}
 }

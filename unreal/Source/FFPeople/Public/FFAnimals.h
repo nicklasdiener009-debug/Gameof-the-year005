@@ -37,7 +37,7 @@ private:
 	void Make(FBeast& Beast, int32 Kind, uint32 Seed, double Size);
 	void Remove(FBeast& Beast);
 	/// Where it is now, in centimetres and degrees.
-	void Move(FBeast& Beast, const FVector& At, double Yaw, float Time, float Graze, bool bAlert, double LookAt, bool bFalls, bool bOnLand);
+	void Move(FBeast& Beast, const FVector& At, double Yaw, float Time, float Graze, bool bAlert, double LookAt, bool bFalls, bool bOnLand, float Rest = 0.f);
 	void DrawHorses(class UFFLinkSubsystem& Link, const FfFrame& Frame, const FVector& Eyes, float Time);
 	void DrawWild(const FfFrame& Frame, const FVector& Eyes, float Time);
 

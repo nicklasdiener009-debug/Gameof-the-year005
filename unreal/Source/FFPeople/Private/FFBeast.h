@@ -48,7 +48,8 @@ namespace FFBeast
 		float Graze = 0;            // 1: it feeds while it stands
 		bool bAlert = false;        // it has seen somebody
 		float LookAt = 0;           // the way there, beside its own
-		bool bFalls = false;        // it lies, or is falling
+		bool bFalls = false;        // it lies on its side, or is falling
+		float Rest = 0;             // 1: it lies down on its legs, 0.5: halfway, which for a dog is to sit
 	};
 
 	using Ground = std::function<float(double X, double Z)>;
@@ -68,6 +69,7 @@ namespace FFBeast
 	private:
 		struct FootState
 		{
+			Vec Stood;          // where it was when the animal began to lie down
 			Vec At, From;       // the toe on the ground, or in the air without its lift
 			float Yaw = 0, FromYaw = 0;
 			float Step = -1;    // a step on the spot, 0 to 1
@@ -83,6 +85,8 @@ namespace FFBeast
 		float Reach(int Leg) const;
 		void Bend(int Leg);
 		Vec Home(int Leg) const;
+		/// What `Rest` makes of something that is `Up` on its feet, `Half` halfway and `Low` when it lies.
+		float Rested(float Up, float Half, float Low) const;
 		float Wander(uint32_t Salt, float Every) const;
 
 		const Frame& F;
@@ -97,7 +101,7 @@ namespace FFBeast
 		const Ground* Floor = nullptr;
 		bool bStarted = false, bMoves = false;
 		float Clock = 0, Phase = 0, LastYaw = 0, Turning = 0;
-		float Trot = 0, Gallop = 0, Go = 0, Down = 0, Low = 0;
+		float Trot = 0, Gallop = 0, Go = 0, Down = 0, Low = 0, Rest = 0, Shake = 0;
 		FFPerson::Follow<float> Grazes, Wakes, Looks, Slope, Level;
 	};
 }
