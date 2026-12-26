@@ -2,7 +2,9 @@
 
 Runs in the editor. The files come from people_files.py; the module FFPeople draws with the result.
 """
+import json
 import os
+import struct
 
 import unreal
 
@@ -243,6 +245,13 @@ def farther(name, mesh):
         unreal.log_warning(f"People: {name} is drawn whole from afar")
 
 
+def on_bones(name):
+    """Whether a file has a skin. The file says it, not a list here: a pack may be newer than this script."""
+    with open(os.path.join(FROM, name + ".glb"), "rb") as file:
+        size, = struct.unpack("<12xI4x", file.read(20))
+        return bool(json.loads(file.read(size)).get("skins"))
+
+
 def imported(name, kind):
     """The mesh of a file, under its own name, whatever the import calls it. Nothing else of the file is kept."""
     inside = f"{FOLDER}/_{name}"
@@ -272,7 +281,7 @@ def make():
         return looks[name]
 
     things = sorted(os.path.splitext(f)[0] for f in os.listdir(FROM) if f.endswith(".glb"))
-    worn = [n for n in things if n in BODIES or n.startswith(WORN)]
+    worn = [n for n in things if on_bones(n)]
     for name in worn:
         mesh = imported(name, unreal.SkeletalMesh)
         fine = mesh.get_editor_property("nanite_settings")
