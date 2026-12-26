@@ -703,6 +703,7 @@ impl Look {
             Ghost::Section { section, pos, turn } => {
                 (f.ghost, f.list, f.turn, f.pos) = (4, SECTION, (*turn).into(), pos.into());
                 new.pieces = Pieces::new(content, &section.parts, &section.runs);
+                new.marked = plan.goes.iter().map(|e| e.0).collect();
             }
         }
         f.ready = plan.ready.into();

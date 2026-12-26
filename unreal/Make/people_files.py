@@ -13,6 +13,8 @@ import turn
 
 BODIES = ("worker", "arms")
 FARTHER = ("worker_1", "worker_2")
+# What Source/FFPeople/Private/FFBeast can't do without, in every beast_*.glb.
+BEAST = {"root", "body", "chest", "neck_1", "neck_2", "head", *(f"hind_{step}_{side}" for step in "abcd" for side in "lr")}
 
 
 def bones(data):
@@ -41,6 +43,10 @@ def make(source, target):
         joints = {head["nodes"][i]["name"] for i in head["skins"][0]["joints"]}
         if known != joints:
             raise ValueError(f"{name}.glb: other bones than motion.bin: {', '.join(sorted(known ^ joints))}")
+    for file in sorted(source.glob("beast_*.glb")):
+        head, _ = turn.read(file)
+        if missing := BEAST - {head["nodes"][i]["name"] for i in head["skins"][0]["joints"]}:
+            raise ValueError(f"{file.name}: without the bones {', '.join(sorted(missing))}")
     shutil.rmtree(target, ignore_errors=True)
     target.mkdir(parents=True)
     for file in (*source.glob("*.glb"), source / "motion.bin", *(source / "tex").glob("*.png")):

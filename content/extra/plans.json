@@ -4336,122 +4336,6 @@
   ]
  },
  {
-  "id": "plan_road_hamper",
-  "name": "Plan: Road Hamper",
-  "stage": "walls",
-  "makes": "road_hamper",
-  "per_min": 23.33,
-  "slowest_supply_busy_pct": 52,
-  "machines": [
-   {
-    "recipe": "road_hamper",
-    "count": 7
-   },
-   {
-    "recipe": "marsh_pie",
-    "count": 5
-   },
-   {
-    "recipe": "trail_tea",
-    "count": 3
-   },
-   {
-    "recipe": "plank",
-    "count": 1
-   }
-  ],
-  "needs": [
-   {
-    "item": "trout",
-    "per_min": 31.11
-   },
-   {
-    "item": "egg",
-    "per_min": 15.56
-   },
-   {
-    "item": "barley",
-    "per_min": 31.11
-   },
-   {
-    "item": "wild_herb",
-    "per_min": 31.11
-   },
-   {
-    "item": "honey",
-    "per_min": 15.56
-   },
-   {
-    "item": "water",
-    "per_min": 622.22
-   },
-   {
-    "item": "oak_log",
-    "per_min": 15.56
-   }
-  ]
- },
- {
-  "id": "plan_ward_hamper",
-  "name": "Plan: Infirmary Hamper",
-  "stage": "walls",
-  "makes": "ward_hamper",
-  "per_min": 20.0,
-  "slowest_supply_busy_pct": 89,
-  "machines": [
-   {
-    "recipe": "ward_hamper",
-    "count": 6
-   },
-   {
-    "recipe": "field_bowl",
-    "count": 3
-   },
-   {
-    "recipe": "whey_cup",
-    "count": 3
-   },
-   {
-    "recipe": "linen_cloth",
-    "count": 1
-   }
-  ],
-  "needs": [
-   {
-    "item": "squash",
-    "per_min": 26.67
-   },
-   {
-    "item": "pea",
-    "per_min": 26.67
-   },
-   {
-    "item": "curd",
-    "per_min": 13.33
-   },
-   {
-    "item": "water",
-    "per_min": 400.0
-   },
-   {
-    "item": "whey",
-    "per_min": 40.0
-   },
-   {
-    "item": "honey",
-    "per_min": 20.0
-   },
-   {
-    "item": "linen_thread",
-    "per_min": 53.33
-   },
-   {
-    "item": "peg",
-    "per_min": 6.67
-   }
-  ]
- },
- {
   "id": "plan_snare_lure",
   "name": "Plan: Sweet Root Bait",
   "stage": "walls",
@@ -10140,6 +10024,122 @@
    {
     "item": "glass_batch",
     "per_min": 24.0
+   }
+  ]
+ },
+ {
+  "id": "plan_road_hamper",
+  "name": "Plan: Road Hamper",
+  "stage": "voices",
+  "makes": "road_hamper",
+  "per_min": 23.33,
+  "slowest_supply_busy_pct": 52,
+  "machines": [
+   {
+    "recipe": "road_hamper",
+    "count": 7
+   },
+   {
+    "recipe": "marsh_pie",
+    "count": 5
+   },
+   {
+    "recipe": "trail_tea",
+    "count": 3
+   },
+   {
+    "recipe": "plank",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "trout",
+    "per_min": 31.11
+   },
+   {
+    "item": "egg",
+    "per_min": 15.56
+   },
+   {
+    "item": "barley",
+    "per_min": 31.11
+   },
+   {
+    "item": "wild_herb",
+    "per_min": 31.11
+   },
+   {
+    "item": "honey",
+    "per_min": 15.56
+   },
+   {
+    "item": "water",
+    "per_min": 622.22
+   },
+   {
+    "item": "oak_log",
+    "per_min": 15.56
+   }
+  ]
+ },
+ {
+  "id": "plan_ward_hamper",
+  "name": "Plan: Infirmary Hamper",
+  "stage": "voices",
+  "makes": "ward_hamper",
+  "per_min": 20.0,
+  "slowest_supply_busy_pct": 89,
+  "machines": [
+   {
+    "recipe": "ward_hamper",
+    "count": 6
+   },
+   {
+    "recipe": "field_bowl",
+    "count": 3
+   },
+   {
+    "recipe": "whey_cup",
+    "count": 3
+   },
+   {
+    "recipe": "linen_cloth",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "squash",
+    "per_min": 26.67
+   },
+   {
+    "item": "pea",
+    "per_min": 26.67
+   },
+   {
+    "item": "curd",
+    "per_min": 13.33
+   },
+   {
+    "item": "water",
+    "per_min": 400.0
+   },
+   {
+    "item": "whey",
+    "per_min": 40.0
+   },
+   {
+    "item": "honey",
+    "per_min": 20.0
+   },
+   {
+    "item": "linen_thread",
+    "per_min": 53.33
+   },
+   {
+    "item": "peg",
+    "per_min": 6.67
    }
   ]
  },

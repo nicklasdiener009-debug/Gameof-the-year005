@@ -811,8 +811,8 @@
      "amount": 60
     },
     {
-     "item": "woven_belting",
-     "amount": 40
+     "item": "linen_cloth",
+     "amount": 60
     },
     {
      "item": "braced_frame",
@@ -892,7 +892,7 @@
      "amount": 60
     },
     {
-     "item": "woven_belting",
+     "item": "rope",
      "amount": 40
     },
     {
@@ -1392,36 +1392,11 @@
      "bellows",
      "raw_meat",
      "smoked_meat",
-     "seed_tray",
-     "compost",
-     "pea",
-     "squash",
-     "turnip",
-     "mulch_pea",
-     "mulch_squash",
-     "mulch_turnip",
-     "egg",
-     "milk",
-     "honey",
-     "trout",
-     "curd",
-     "whey_cup",
-     "trail_tea",
-     "marsh_pie",
-     "field_bowl",
-     "game_pasties",
-     "road_hamper",
-     "ward_hamper",
-     "rain_pea",
-     "pea_feed",
-     "snare_lure",
-     "snare_run"
+     "egg"
     ],
     "machines": [
      "pasture",
-     "stock_pen",
-     "seed_field",
-     "kitchen"
+     "stock_pen"
     ],
     "transports": [
      "pump_1"
@@ -1640,6 +1615,72 @@
    ]
   },
   {
+   "unlock": "the_kitchen_garden",
+   "lesson": "unlock.the_kitchen_garden.lesson",
+   "story": "unlock.the_kitchen_garden.story",
+   "cost": [
+    {
+     "item": "plank",
+     "amount": 300
+    },
+    {
+     "item": "leather",
+     "amount": 60
+    },
+    {
+     "item": "copper_foil",
+     "amount": 90
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "seed_tray",
+     "compost",
+     "pea",
+     "squash",
+     "turnip",
+     "mulch_pea",
+     "mulch_squash",
+     "mulch_turnip",
+     "rain_pea",
+     "pea_feed",
+     "milk",
+     "honey",
+     "trout"
+    ],
+    "machines": [
+     "seed_field"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.the_kitchen_garden.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "seed_tray",
+       "amount": 6
+      },
+      {
+       "kind": "make",
+       "item": "pea",
+       "amount": 6
+      }
+     ]
+    },
+    {
+     "text": "unlock.the_kitchen_garden.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "compost",
+       "amount": 6
+      }
+     ]
+    }
+   ]
+  },
+  {
    "unlock": "gears_to_choose",
    "lesson": "unlock.gears_to_choose.lesson",
    "story": "unlock.gears_to_choose.story",
@@ -1700,6 +1741,62 @@
    ]
   },
   {
+   "unlock": "the_copper_kitchen",
+   "lesson": "unlock.the_copper_kitchen.lesson",
+   "story": "unlock.the_copper_kitchen.story",
+   "cost": [
+    {
+     "item": "leather",
+     "amount": 90
+    },
+    {
+     "item": "glass_pane",
+     "amount": 150
+    },
+    {
+     "item": "brick_panel",
+     "amount": 90
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "curd",
+     "whey_cup",
+     "trail_tea",
+     "marsh_pie",
+     "field_bowl",
+     "game_pasties",
+     "snare_lure",
+     "snare_run"
+    ],
+    "machines": [
+     "kitchen"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.the_copper_kitchen.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "trail_tea",
+       "amount": 3
+      }
+     ]
+    },
+    {
+     "text": "unlock.the_copper_kitchen.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "marsh_pie",
+       "amount": 3
+      }
+     ]
+    }
+   ]
+  },
+  {
    "unlock": "heavy_frames",
    "lesson": "unlock.heavy_frames.lesson",
    "story": "unlock.heavy_frames.story",
@@ -1709,8 +1806,8 @@
      "amount": 450
     },
     {
-     "item": "paper",
-     "amount": 600
+     "item": "roof_tile",
+     "amount": 300
     },
     {
      "item": "leather_belting",
@@ -1810,19 +1907,7 @@
      "fine_sieve",
      "quick_paddle",
      "choke_plate",
-     "forced_draught",
-     "oven_brick",
-     "oven_coke",
-     "oven_roof_tile",
-     "heat_nail",
-     "heat_strap",
-     "heat_axle",
-     "heat_shaft",
-     "heat_chain"
-    ],
-    "machines": [
-     "tunnel_oven",
-     "waste_heat_forge"
+     "forced_draught"
     ]
    },
    "tasks": [
@@ -1910,19 +1995,19 @@
    "cost": [
     {
      "item": "gearbox",
-     "amount": 150
+     "amount": 120
     },
     {
      "item": "steel_frame",
-     "amount": 150
+     "amount": 120
     },
     {
      "item": "lead_sheet",
-     "amount": 450
+     "amount": 360
     },
     {
      "item": "barrel",
-     "amount": 150
+     "amount": 120
     }
    ],
    "gives": {
@@ -1994,15 +2079,15 @@
    "cost": [
     {
      "item": "rock_wax",
-     "amount": 300
+     "amount": 240
     },
     {
      "item": "gearbox",
-     "amount": 180
+     "amount": 140
     },
     {
      "item": "bronze_bar",
-     "amount": 600
+     "amount": 480
     }
    ],
    "gives": {
@@ -2054,15 +2139,15 @@
    "cost": [
     {
      "item": "sealed_canvas",
-     "amount": 300
+     "amount": 240
     },
     {
      "item": "bronze_bar",
-     "amount": 900
+     "amount": 720
     },
     {
      "item": "steel_frame",
-     "amount": 150
+     "amount": 120
     }
    ],
    "gives": {
@@ -2120,15 +2205,15 @@
    "cost": [
     {
      "item": "pumped_heart",
-     "amount": 60
+     "amount": 48
     },
     {
      "item": "piston_pump",
-     "amount": 230
+     "amount": 180
     },
     {
      "item": "steel_frame",
-     "amount": 150
+     "amount": 120
     }
    ],
    "gives": {
@@ -2184,15 +2269,15 @@
    "cost": [
     {
      "item": "steel_spring",
-     "amount": 300
+     "amount": 240
     },
     {
      "item": "vault_rib",
-     "amount": 90
+     "amount": 72
     },
     {
      "item": "bronze_valve",
-     "amount": 90
+     "amount": 72
     }
    ],
    "gives": {
@@ -2244,15 +2329,15 @@
    "cost": [
     {
      "item": "sealed_canvas",
-     "amount": 300
+     "amount": 240
     },
     {
      "item": "glass_pane",
-     "amount": 600
+     "amount": 480
     },
     {
      "item": "lead_sheet",
-     "amount": 300
+     "amount": 240
     }
    ],
    "gives": {
@@ -2312,15 +2397,15 @@
    "cost": [
     {
      "item": "glass_jar",
-     "amount": 300
+     "amount": 240
     },
     {
      "item": "alum",
-     "amount": 150
+     "amount": 120
     },
     {
      "item": "boiled_bandage",
-     "amount": 90
+     "amount": 72
     }
    ],
    "gives": {
@@ -2374,15 +2459,15 @@
    "cost": [
     {
      "item": "alum",
-     "amount": 450
+     "amount": 360
     },
     {
      "item": "sealed_canvas",
-     "amount": 300
+     "amount": 240
     },
     {
      "item": "steel_frame",
-     "amount": 150
+     "amount": 120
     }
    ],
    "gives": {
@@ -2446,19 +2531,19 @@
    "cost": [
     {
      "item": "steel_frame",
-     "amount": 180
+     "amount": 140
     },
     {
      "item": "steel_shaft",
-     "amount": 750
+     "amount": 600
     },
     {
      "item": "tarred_rope",
-     "amount": 300
+     "amount": 240
     },
     {
      "item": "red_cloth",
-     "amount": 150
+     "amount": 120
     }
    ],
    "gives": {
@@ -2491,15 +2576,15 @@
    "cost": [
     {
      "item": "blue_cloth",
-     "amount": 300
+     "amount": 240
     },
     {
      "item": "glass_pane",
-     "amount": 750
+     "amount": 600
     },
     {
      "item": "lead_sheet",
-     "amount": 600
+     "amount": 480
     }
    ],
    "gives": {
@@ -2561,15 +2646,15 @@
    "cost": [
     {
      "item": "stained_panel",
-     "amount": 150
+     "amount": 120
     },
     {
      "item": "paper",
-     "amount": 1500
+     "amount": 1200
     },
     {
      "item": "silver_bar",
-     "amount": 150
+     "amount": 120
     }
    ],
    "gives": {
@@ -2635,15 +2720,15 @@
    "cost": [
     {
      "item": "printing_press",
-     "amount": 30
+     "amount": 24
     },
     {
      "item": "leather",
-     "amount": 450
+     "amount": 360
     },
     {
      "item": "linen_thread",
-     "amount": 450
+     "amount": 360
     }
    ],
    "gives": {
@@ -2702,19 +2787,19 @@
    "cost": [
     {
      "item": "printed_sheet",
-     "amount": 450
+     "amount": 360
     },
     {
      "item": "wool_cloth",
-     "amount": 900
+     "amount": 720
     },
     {
      "item": "bronze_bar",
-     "amount": 600
+     "amount": 480
     },
     {
      "item": "tapestry",
-     "amount": 60
+     "amount": 48
     }
    ],
    "gives": {
@@ -2776,15 +2861,15 @@
    "cost": [
     {
      "item": "bronze_bar",
-     "amount": 300
+     "amount": 240
     },
     {
      "item": "tarred_rope",
-     "amount": 450
+     "amount": 360
     },
     {
-     "item": "oil_lantern",
-     "amount": 90
+     "item": "steel_spring",
+     "amount": 120
     }
    ],
    "gives": {
@@ -2852,19 +2937,19 @@
    "cost": [
     {
      "item": "piston_pump",
-     "amount": 90
+     "amount": 72
     },
     {
      "item": "stained_panel",
-     "amount": 230
+     "amount": 180
     },
     {
      "item": "tapestry",
-     "amount": 150
+     "amount": 120
     },
     {
      "item": "printed_book",
-     "amount": 150
+     "amount": 120
     }
    ],
    "gives": {
@@ -2929,15 +3014,15 @@
    "cost": [
     {
      "item": "piston_pump",
-     "amount": 300
+     "amount": 200
     },
     {
      "item": "printed_book",
-     "amount": 600
+     "amount": 400
     },
     {
      "item": "stained_panel",
-     "amount": 600
+     "amount": 400
     }
    ],
    "gives": {
@@ -2987,19 +3072,19 @@
    "cost": [
     {
      "item": "gold_leaf",
-     "amount": 600
+     "amount": 400
     },
     {
      "item": "steel_frame",
-     "amount": 600
+     "amount": 400
     },
     {
      "item": "piston_pump",
-     "amount": 600
+     "amount": 400
     },
     {
      "item": "brick_panel",
-     "amount": 3000
+     "amount": 2000
     }
    ],
    "gives": {
@@ -3048,15 +3133,15 @@
    "cost": [
     {
      "item": "crucible_steel",
-     "amount": 2400
+     "amount": 1600
     },
     {
      "item": "bell_metal",
-     "amount": 2400
+     "amount": 1600
     },
     {
      "item": "oil_lantern",
-     "amount": 600
+     "amount": 400
     }
    ],
    "gives": {
@@ -3109,15 +3194,15 @@
    "cost": [
     {
      "item": "crucible_steel",
-     "amount": 1200
+     "amount": 800
     },
     {
      "item": "bell_metal",
-     "amount": 1200
+     "amount": 800
     },
     {
      "item": "tarred_rope",
-     "amount": 600
+     "amount": 400
     }
    ],
    "gives": {
@@ -3173,15 +3258,15 @@
    "cost": [
     {
      "item": "hung_bell",
-     "amount": 150
+     "amount": 100
     },
     {
      "item": "gold_leaf",
-     "amount": 1800
+     "amount": 1200
     },
     {
      "item": "tapestry",
-     "amount": 600
+     "amount": 400
     }
    ],
    "gives": {
@@ -3241,15 +3326,15 @@
    "cost": [
     {
      "item": "gilded_panel",
-     "amount": 300
+     "amount": 200
     },
     {
      "item": "crucible_steel",
-     "amount": 1200
+     "amount": 800
     },
     {
      "item": "poppy_brew",
-     "amount": 180
+     "amount": 120
     }
    ],
    "gives": {
@@ -3258,7 +3343,8 @@
      "steel_needle",
      "silk_suture",
      "surgeon_tools",
-     "surgeon_kit"
+     "surgeon_kit",
+     "ward_hamper"
     ]
    },
    "tasks": [
@@ -3321,15 +3407,15 @@
    "cost": [
     {
      "item": "gilded_panel",
-     "amount": 900
+     "amount": 600
     },
     {
      "item": "brass_sheet",
-     "amount": 2700
+     "amount": 1800
     },
     {
      "item": "gold_leaf",
-     "amount": 1800
+     "amount": 1200
     }
    ],
    "gives": {
@@ -3371,22 +3457,25 @@
    "cost": [
     {
      "item": "gilded_panel",
-     "amount": 300
+     "amount": 200
     },
     {
      "item": "sealed_canvas",
-     "amount": 900
+     "amount": 600
     },
     {
      "item": "crucible_steel",
-     "amount": 900
+     "amount": 600
     },
     {
      "item": "tarred_rope",
-     "amount": 600
+     "amount": 400
     }
    ],
    "gives": {
+    "recipes": [
+     "road_hamper"
+    ],
     "machines": [
      "river_dock"
     ],
@@ -3414,15 +3503,15 @@
    "cost": [
     {
      "item": "gilt_brass",
-     "amount": 600
+     "amount": 400
     },
     {
      "item": "gilded_panel",
-     "amount": 600
+     "amount": 400
     },
     {
      "item": "oil_lantern",
-     "amount": 600
+     "amount": 400
     }
    ],
    "gives": {
@@ -3485,15 +3574,15 @@
    "cost": [
     {
      "item": "gilded_panel",
-     "amount": 300
+     "amount": 200
     },
     {
      "item": "crucible_steel",
-     "amount": 1500
+     "amount": 1000
     },
     {
      "item": "bronze_bar",
-     "amount": 3000
+     "amount": 2000
     }
    ],
    "gives": {
@@ -3553,15 +3642,15 @@
    "cost": [
     {
      "item": "clock_movement",
-     "amount": 150
+     "amount": 100
     },
     {
      "item": "gilded_panel",
-     "amount": 600
+     "amount": 400
     },
     {
      "item": "bronze_valve",
-     "amount": 1200
+     "amount": 800
     }
    ],
    "gives": {
@@ -3627,19 +3716,19 @@
    "cost": [
     {
      "item": "clock_movement",
-     "amount": 300
+     "amount": 200
     },
     {
      "item": "pipe_rank",
-     "amount": 180
+     "amount": 120
     },
     {
      "item": "piston_pump",
-     "amount": 600
+     "amount": 400
     },
     {
      "item": "crucible_steel",
-     "amount": 3000
+     "amount": 2000
     }
    ],
    "gives": {
@@ -3701,15 +3790,15 @@
    "cost": [
     {
      "item": "clock_movement",
-     "amount": 450
+     "amount": 300
     },
     {
      "item": "gold_leaf",
-     "amount": 1200
+     "amount": 800
     },
     {
      "item": "blue_glass",
-     "amount": 1500
+     "amount": 1000
     }
    ],
    "gives": {
@@ -3786,15 +3875,15 @@
    "cost": [
     {
      "item": "brass_screw",
-     "amount": 900
+     "amount": 600
     },
     {
      "item": "crucible_steel",
-     "amount": 900
+     "amount": 600
     },
     {
      "item": "brisk_gears",
-     "amount": 120
+     "amount": 80
     }
    ],
    "gives": {
@@ -3845,15 +3934,15 @@
    "cost": [
     {
      "item": "hung_bell",
-     "amount": 120
+     "amount": 80
     },
     {
      "item": "brass_sheet",
-     "amount": 600
+     "amount": 400
     },
     {
      "item": "strike_train",
-     "amount": 180
+     "amount": 120
     }
    ],
    "gives": {
@@ -3922,19 +4011,19 @@
    "cost": [
     {
      "item": "mechanical_clock",
-     "amount": 180
+     "amount": 120
     },
     {
      "item": "carillon",
-     "amount": 60
+     "amount": 40
     },
     {
      "item": "pipe_rank",
-     "amount": 300
+     "amount": 200
     },
     {
      "item": "wind_chest",
-     "amount": 120
+     "amount": 80
     }
    ],
    "gives": {
@@ -3992,15 +4081,15 @@
    "cost": [
     {
      "item": "mechanical_clock",
-     "amount": 700
+     "amount": 500
     },
     {
      "item": "crucible_steel",
-     "amount": 11000
+     "amount": 7500
     },
     {
      "item": "church_organ",
-     "amount": 7
+     "amount": 5
     }
    ],
    "gives": {
@@ -4043,15 +4132,15 @@
    "cost": [
     {
      "item": "damask_steel",
-     "amount": 2100
+     "amount": 1500
     },
     {
      "item": "mechanical_clock",
-     "amount": 700
+     "amount": 500
     },
     {
      "item": "gold_bar",
-     "amount": 2100
+     "amount": 1500
     }
    ],
    "gives": {
@@ -4103,15 +4192,15 @@
    "cost": [
     {
      "item": "electrum",
-     "amount": 2800
+     "amount": 2000
     },
     {
      "item": "glass_pane",
-     "amount": 7000
+     "amount": 5000
     },
     {
      "item": "clock_movement",
-     "amount": 700
+     "amount": 500
     }
    ],
    "gives": {
@@ -4167,15 +4256,15 @@
    "cost": [
     {
      "item": "electrum",
-     "amount": 2100
+     "amount": 1500
     },
     {
      "item": "damask_steel",
-     "amount": 3500
+     "amount": 2500
     },
     {
      "item": "leather_belting",
-     "amount": 2100
+     "amount": 1500
     }
    ],
    "gives": {
@@ -4214,15 +4303,15 @@
    "cost": [
     {
      "item": "jewel_bearing",
-     "amount": 2800
+     "amount": 2000
     },
     {
      "item": "damask_pinion",
-     "amount": 2100
+     "amount": 1500
     },
     {
      "item": "polished_lens",
-     "amount": 1400
+     "amount": 1000
     }
    ],
    "gives": {
@@ -4272,19 +4361,19 @@
    "cost": [
     {
      "item": "jewel_bearing",
-     "amount": 3500
+     "amount": 2500
     },
     {
      "item": "damask_pinion",
-     "amount": 3500
+     "amount": 2500
     },
     {
      "item": "printed_book",
-     "amount": 2100
+     "amount": 1500
     },
     {
      "item": "whey_cup",
-     "amount": 70
+     "amount": 50
     }
    ],
    "gives": {
@@ -4323,15 +4412,15 @@
    "cost": [
     {
      "item": "astrolabe",
-     "amount": 350
+     "amount": 250
     },
     {
      "item": "sky_steel",
-     "amount": 2100
+     "amount": 1500
     },
     {
      "item": "marble_column",
-     "amount": 420
+     "amount": 300
     }
    ],
    "gives": {
@@ -4387,15 +4476,15 @@
    "cost": [
     {
      "item": "astrolabe",
-     "amount": 350
+     "amount": 250
     },
     {
      "item": "jewel_bearing",
-     "amount": 2800
+     "amount": 2000
     },
     {
      "item": "electrum",
-     "amount": 2100
+     "amount": 1500
     }
    ],
    "gives": {
@@ -4453,15 +4542,15 @@
    "cost": [
     {
      "item": "planet_arm",
-     "amount": 420
+     "amount": 300
     },
     {
      "item": "observatory_frame",
-     "amount": 70
+     "amount": 50
     },
     {
      "item": "mirror_glass",
-     "amount": 1400
+     "amount": 1000
     }
    ],
    "gives": {
@@ -4518,15 +4607,15 @@
    "cost": [
     {
      "item": "jewel_bearing",
-     "amount": 2800
+     "amount": 2000
     },
     {
      "item": "damask_steel",
-     "amount": 1400
+     "amount": 1000
     },
     {
      "item": "greased_drive",
-     "amount": 280
+     "amount": 200
     }
    ],
    "gives": {
@@ -4565,15 +4654,15 @@
    "cost": [
     {
      "item": "sun_lamp",
-     "amount": 280
+     "amount": 200
     },
     {
      "item": "deferent_arm",
-     "amount": 700
+     "amount": 500
     },
     {
      "item": "gilt_brass",
-     "amount": 2100
+     "amount": 1500
     }
    ],
    "gives": {
@@ -4629,19 +4718,19 @@
    "cost": [
     {
      "item": "sun_sphere",
-     "amount": 210
+     "amount": 150
     },
     {
      "item": "moon_sphere",
-     "amount": 210
+     "amount": 150
     },
     {
      "item": "clock_dial",
-     "amount": 700
+     "amount": 500
     },
     {
      "item": "star_chart",
-     "amount": 700
+     "amount": 500
     }
    ],
    "gives": {
@@ -4702,15 +4791,15 @@
    "cost": [
     {
      "item": "moon_dial",
-     "amount": 350
+     "amount": 250
     },
     {
      "item": "calendar_wheel",
-     "amount": 280
+     "amount": 200
     },
     {
      "item": "damask_pinion",
-     "amount": 2800
+     "amount": 2000
     }
    ],
    "gives": {
@@ -4776,15 +4865,15 @@
    "cost": [
     {
      "item": "automaton_figure",
-     "amount": 280
+     "amount": 200
     },
     {
      "item": "zodiac_tile",
-     "amount": 420
+     "amount": 300
     },
     {
      "item": "astrolabe",
-     "amount": 420
+     "amount": 300
     }
    ],
    "gives": {
@@ -4838,15 +4927,15 @@
    "cost": [
     {
      "item": "crowing_cock",
-     "amount": 140
+     "amount": 100
     },
     {
      "item": "lodestone_needle",
-     "amount": 700
+     "amount": 500
     },
     {
      "item": "balance_rod",
-     "amount": 280
+     "amount": 200
     }
    ],
    "gives": {
@@ -4902,19 +4991,19 @@
    "cost": [
     {
      "item": "master_regulator",
-     "amount": 280
+     "amount": 200
     },
     {
      "item": "inner_heavens",
-     "amount": 70
+     "amount": 50
     },
     {
      "item": "electrum",
-     "amount": 3500
+     "amount": 2500
     },
     {
      "item": "star_heart",
-     "amount": 70
+     "amount": 50
     }
    ],
    "gives": {
