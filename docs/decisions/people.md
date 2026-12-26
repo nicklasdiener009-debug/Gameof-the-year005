@@ -86,3 +86,8 @@ clips (`PersonPose::Gesture`), so they fit any pose.
 
 **2026-12-25, nobody jumps aside for a new wall.** The rounds and the server still put an animal or a villager on the new
 way at once, which keeps them the same for everybody; the picture lets them walk over there (`FFAnimal::Aside`).
+
+2026-12-26: Animals in yards rest. Out of the number and the clock, as with their walks, one stays where it is for five
+rounds and lies down: a sheep on its knees first, a goose straight down, a dog sits, then lies and lays its head down. A dog
+that lies sits up when somebody comes near. `FFBeast::Seen::Rest` is 0 on its feet, 0.5 halfway and 1 down; `LiesOf` holds
+the two poses of each kind, and getting up is the same way back. Up again, sheep and dogs shake themselves.
