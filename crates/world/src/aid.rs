@@ -77,7 +77,8 @@ impl World {
     }
 
     /// Beds and animal pens of one team that stand side by side, with room for a path between them, share their
-    /// ground from now on. Also in worlds from before they did.
+    /// ground from now on. Also in worlds from before they did. Around a bed is room for no more than eight others,
+    /// which is as many as it takes.
     fn set_beside(&mut self, entity: EntityId, fields: [Option<MachineId>; 2]) {
         let of = |entity: EntityId| {
             let b = self.building.get(entity)?;

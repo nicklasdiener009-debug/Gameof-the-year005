@@ -106,6 +106,11 @@ fn is(content: &Content, kind: Kind, name: &str) -> bool {
     matches!(kind, Kind::Machine(id) if content.machine(id).is_some_and(|m| m.id == name))
 }
 
+/// Ticks between two field days, 0 where the ground never changes.
+fn day_length(content: &Content) -> u64 {
+    number(content, "field_day_seconds").map_or(0, |s| u64::from(s.unsigned_abs()) * 20)
+}
+
 fn number(content: &Content, name: &str) -> Option<i32> {
     content.balance.get(name).and_then(|v| i32::try_from(*v).ok())
 }
@@ -152,6 +157,9 @@ fn calendar(content: &Content, crop: ItemId, now: u64) -> u32 {
 impl Site {
     /// A run has ended in a bed or in a pen beside one.
     pub(crate) fn harvested(&mut self, content: &Content, n: u32, recipe: RecipeId) {
+        if day_length(content) == 0 {
+            return;
+        }
         if self.nodes[n].bed.is_some() {
             let Some(crop) = crop(content, recipe) else { return };
             let mut does = ground(content, crop);
@@ -180,7 +188,7 @@ impl Site {
     /// Before the tick with which a field day begins, all beds change together.
     pub(crate) fn field_day(&mut self, content: &Content) {
         let next = self.floor.clock.now + 1;
-        let long = number(content, "field_day_seconds").map_or(0, |s| u64::from(s.unsigned_abs()) * 20);
+        let long = day_length(content);
         if long == 0 || !next.is_multiple_of(long) {
             return;
         }
@@ -188,6 +196,10 @@ impl Site {
         let beds = self.built.values().filter_map(node).filter(|n| self.nodes[*n].bed.is_some());
         let new: Vec<(u32, Bed)> = beds.map(|n| (n, self.next_day(content, &self.nodes[n], next))).collect();
         for (n, bed) in new {
+            // Ground at rest, as in a farm nobody uses.
+            if self.nodes[n].bed.as_deref() == Some(&bed) {
+                continue;
+            }
             self.nodes[n].bed = Some(Box::new(bed));
             self.nodes[n].fit(content, next);
             self.repace(n);
@@ -317,7 +329,7 @@ impl Bed {
 
     pub(crate) fn is_possible(&self) -> bool {
         self.soil.iter().all(|s| *s <= MOST)
-            && self.owed.iter().all(|o| o.abs() <= MOST_OWED)
+            && self.owed.iter().all(|o| (-MOST_OWED..=MOST_OWED).contains(o))
             && self.lines.values().all(|l| l.is_possible())
     }
 }

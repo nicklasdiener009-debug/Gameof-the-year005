@@ -24,6 +24,8 @@
   {"id": "dung_egg", "value": 4, "unit": "points", "min": 0, "max": 100, "note": "What each run of egg in a Stock Pen gives to every strength of the beds beside the pen."},
   {"id": "dung_milk", "value": 6, "unit": "points", "min": 0, "max": 100, "note": "What each run of milk in a Stock Pen gives to every strength of the beds beside the pen."},
   {"id": "dung_trout", "value": 3, "unit": "points", "min": 0, "max": 100, "note": "What each run of trout in a Stock Pen gives to every strength of the beds beside the pen."},
+  {"id": "dung_wool", "value": 6, "unit": "points", "min": 0, "max": 100, "note": "What each run of wool in a Stock Pen gives to every strength of the beds beside the pen."},
+  {"id": "dung_raw_meat", "value": 5, "unit": "points", "min": 0, "max": 100, "note": "What each run of raw meat in a Stock Pen gives to every strength of the beds beside the pen."},
   {"id": "bees_honey", "value": 1, "unit": "yes", "min": 0, "max": 1, "note": "Hives in a Stock Pen make the beds beside it learn twice as fast."},
   {"id": "speed_pct_without_parts", "value": 100, "unit": "percent", "min": 100, "max": 250, "note": "The highest speed a player can set at a machine without speed parts."},
   {"id": "speed_pct_per_part", "value": 50, "unit": "percent", "min": 10, "max": 150, "note": "What each Winding Spring in a machine adds to that; a machine takes three."},

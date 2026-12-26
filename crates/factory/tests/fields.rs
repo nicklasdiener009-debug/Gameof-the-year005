@@ -134,11 +134,39 @@ fn a_bed_nothing_happened_to_is_saved_as_before_and_a_used_one_goes_on_the_same(
     let before = bytes(&farm.f, 0);
     assert_eq!(load(&farm, &before).bed(0).soil, [500; 3]);
     farm.change(&SiteChange::Beside { entity: EntityId(0), others: vec![EntityId(1)] });
-    assert!(bytes(&farm.f, 0).len() > before.len());
+    let beside = bytes(&farm.f, 0);
+    // The beds come last, and only once there is something to tell of them.
+    assert!(beside.len() > before.len() && beside.starts_with(&before[..before.len() - 1]), "{before:?} {beside:?}");
     farm.days(2, 2);
     farm.days(1, 1);
     let mut again = load(&farm, &bytes(&farm.f, 0));
     farm.days(2, 3);
     again.days(2, 3);
     assert_eq!(bytes(&farm.f, 0), bytes(&again.f, 0));
+}
+
+#[test]
+fn damaged_beds_are_refused_or_go_on() {
+    let mut farm = Farm::new(&[("seed_field", "pea"), ("seed_field", "pea"), ("stock_pen", "honey")]);
+    farm.change(&SiteChange::Beside { entity: EntityId(0), others: vec![EntityId(1), EntityId(2)] });
+    farm.days(3, 3);
+    let good = bytes(&farm.f, 0);
+    let mut accepted = 0;
+    // The beds are at the end.
+    for at in good.len() - 60..good.len() {
+        for with in [&[0][..], &[1], &[2], &[3], &[100], &[255, 255, 255, 255, 15], &[254, 255, 255, 255, 15]] {
+            let mut bad = good.clone();
+            bad.splice(at..=at, with.iter().copied());
+            let mut f = Factory::new(&farm.c, 1);
+            if f.read_site(&farm.c, SiteId(0), &mut Reader::new(&bad)).is_ok() {
+                accepted += 1;
+                (0..DAY + 1).for_each(|_| f.tick(&farm.c));
+                for e in (0..3).map(EntityId) {
+                    f.view(&farm.c, e);
+                    _ = f.change(&farm.c, SiteId(0), &SiteChange::Remove { entity: e });
+                }
+            }
+        }
+    }
+    assert!(accepted > 20, "{accepted}");
 }
