@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -30,6 +31,9 @@ def place(tmp_path, monkeypatch):
     (source / "unreal").mkdir(parents=True)
     (source / "world").mkdir()
     (source / "unreal/make.py").write_text(MAKE)
+    (source / "world/unreal").mkdir()
+    for name in ("scans.py", "brook_files.py"):
+        (source / "world/unreal" / name).write_text("")
     (source / "world/build_map.py").write_text("import sys; open(sys.argv[1], 'wb').write(b'land')")
     (source / "world/map.json").write_text(json.dumps({"sha256": hashlib.sha256(b"land").hexdigest()}))
     subprocess.run(["git", "init", "-q", "-b", "main"], cwd=source, check=True)
@@ -167,3 +171,20 @@ def test_packaging_keeps_the_newest_two_builds(tmp_path, monkeypatch):
     make.package()
     left = sorted(f.name for f in (tmp_path / "game").iterdir())
     assert len(left) == 2 and left[0] == "20000102-000000-b"
+
+
+def test_the_art_branch_fills_the_packs(place, tmp_path):
+    packed = tmp_path / "one.zip"
+    with zipfile.ZipFile(packed, "w") as inside:
+        inside.writestr("a.glb", "model")
+    data = packed.read_bytes()
+    source = place.source
+    for words in (["checkout", "-q", "--orphan", "art"], ["rm", "-rqf", "."]):
+        subprocess.run(["git", *words], cwd=source, check=True)
+    (source / "p0").write_bytes(data[:10])
+    (source / "p1").write_bytes(data[10:])
+    (source / "manifest").write_text(f"models-3 {hashlib.sha256(data).hexdigest()} p0 p1\n")
+    place.commit()
+    subprocess.run(["git", "checkout", "-q", "main"], cwd=source, check=True)
+    assert place.once() == 0
+    assert (place.work / "packs/art/models-3/a.glb").read_text() == "model"

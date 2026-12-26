@@ -10,12 +10,14 @@ Does one round and ends; windows/start.cmd calls it again and again, with the ne
 An order's steps are names from ROUND, or steps of its own in the same form: {"name": "roofs", "make": ["look",
 "--job={jobs}/roofs", "--out={out}"], "minutes": 60}. {jobs} is FOLDER/jobs, where whoever orders leaves files first.
 
-FOLDER/packs/models and packs/fighters hold the models that are too large for the repository.
+The models that are too large for the repository come from its branch `art` into packs/art, by themselves. Without that
+branch, packs/models and packs/fighters can be filled by hand.
 FOLDER/results/NAME holds result.json, a log for each step and the pictures and films; the oldest go when there are many.
 FOLDER/status.json says what happens now. A file FOLDER/stop ends everything at once, and only what we started.
 Ends with 0 after a round, 1 when something is wrong with the computer, 3 when it was told to stop.
 """
 import argparse
+import hashlib
 import json
 import os
 import platform
@@ -24,6 +26,7 @@ import shutil
 import subprocess
 import sys
 import time
+import zipfile
 from pathlib import Path
 
 import station
@@ -35,6 +38,9 @@ TRIES = 3
 ROUND = [
     {"name": "map", "python": ["{code}/world/build_map.py", "{map}"], "minutes": 30},
     {"name": "models", "make": ["models"], "minutes": 40, "needs": ["map"]},
+    # The trees and ground by the brook, from free scans. Without them that piece is missing; nothing else waits.
+    {"name": "scans", "python": ["{code}/world/unreal/scans.py"], "minutes": 60},
+    {"name": "brook", "python": ["{code}/world/unreal/brook_files.py"], "minutes": 20, "needs": ["models", "scans"]},
     {"name": "library", "make": ["library"], "minutes": 40},
     {"name": "compile", "make": ["compile"], "minutes": 80, "needs": ["library"]},
     # The first time everything is new: hours, not minutes.
@@ -105,9 +111,15 @@ class Watch:
                "CARGO_TARGET_DIR": str(self.work / "target")}
         for name in ("FF_ONLY", "FF_AREAS", "FF_STYLE", "FF_CORE", "FF_MODELS", "FF_FIGHTERS"):
             env.pop(name, None)
-        for name, folder in (("FF_MODELS", "models"), ("FF_FIGHTERS", "fighters")):
-            if (self.work / "packs" / folder).is_dir():
-                env[name] = str(self.work / "packs" / folder)
+        env.pop("FF_PEOPLE", None)
+        for name, folders in (("FF_MODELS", ("models-3", "models-4-goods", "models-4-machines")),
+                              ("FF_FIGHTERS", ("fighters-1",)), ("FF_PEOPLE", ("people-1",))):
+            found = [str(self.work / "packs/art" / f) for f in folders if (self.work / "packs/art" / f).is_dir()]
+            by_hand = self.work / "packs" / {"FF_MODELS": "models", "FF_FIGHTERS": "fighters", "FF_PEOPLE": "people"}[name]
+            if not found and by_hand.is_dir():
+                found = [str(by_hand)]
+            if found:
+                env[name] = os.pathsep.join(found)
         if self.engine:
             env["UE_ROOT"] = str(self.engine)
         with open(log, "wb") as file:
@@ -152,6 +164,38 @@ class Watch:
             station.git("clone", "--quiet", "-c", "core.autocrlf=false", "-c", "core.longpaths=true", self.repository, self.code)
         station.git("fetch", "--quiet", "--prune", "origin", folder=self.code)
 
+    def art(self):
+        """Brings packs/art up to the branch `art`: its manifest names each pack, its sum and the pieces of its zip."""
+        try:
+            manifest = station.git("show", "origin/art:manifest", folder=self.code)
+        except subprocess.CalledProcessError:
+            return
+        art = self.work / "packs/art"
+        (art / "have").mkdir(parents=True, exist_ok=True)
+        for line in manifest.splitlines():
+            name, sha, *parts = line.split()
+            have = art / "have" / name
+            if name.startswith("brook-") or not re.fullmatch(r"[\w-]+", name) or text_of(have) == sha:
+                continue
+            self.say(f"art: gets {name}")
+            pack = art / "new.zip"
+            with open(pack, "wb") as file:
+                for part in parts:
+                    file.flush()
+                    subprocess.run(["git", "cat-file", "blob", f"origin/art:{part}"], cwd=self.code, stdout=file, check=True)
+            with open(pack, "rb") as file:
+                if hashlib.file_digest(file, "sha256").hexdigest() != sha:
+                    self.say(f"art: {name} is damaged, the old one stays")
+                    continue
+            shutil.rmtree(art / name, ignore_errors=True)
+            with zipfile.ZipFile(pack) as inside:
+                inside.extractall(art / name)
+            pack.unlink()
+            have.write_text(sha, "utf-8")
+        # The abbey's models lie where the game looks for them.
+        if (art / "abbey-models").is_dir():
+            shutil.copytree(art / "abbey-models", self.code / "unreal/Data/Made/abbey", dirs_exist_ok=True)
+
     def ready(self):
         """Whether the engine is there and whole. While it is still being installed, the disk keeps filling."""
         if self.engine is None:
@@ -184,6 +228,7 @@ class Watch:
                   "steps": {step["name"]: {"state": "not run"} for step in steps}}
         states = result["steps"]
         try:
+            self.art()
             for step in steps:
                 state = states[step["name"]]
                 missing = [need for need in step.get("needs", ()) if need in states and states[need]["state"] != "passed"]
@@ -235,7 +280,6 @@ class Watch:
 
     def map_is_right(self):
         """The one map lies outside the checkout, and make.py looks for it in there."""
-        import hashlib
         wanted = get(self.code / "world/map.json", {}).get("sha256")
         if not self.map.exists() or hashlib.sha256(self.map.read_bytes()).hexdigest() != wanted:
             return False
@@ -331,6 +375,10 @@ def unreal_make():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def text_of(file):
+    return file.read_text("utf-8").strip() if file.exists() else ""
 
 
 def steps_of(asked):
