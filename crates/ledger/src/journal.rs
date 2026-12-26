@@ -95,6 +95,8 @@ impl Copied for File {
 pub struct Ledger {
     book: Book,
     copies: [Box<dyn Copied + Send>; 2],
+    /// Where the journals themselves aren't locked, the files that are.
+    _locks: [Option<File>; 2],
     /// Hash of the last entry.
     end: [u8; HASH],
     broken: bool,
@@ -163,8 +165,10 @@ impl Ledger {
             copy.write(at.pos - last.len() as u64, &last)?;
             copy.file.sync_all()?;
         }
-        let copies = copies.map(|c| Box::new(c.file) as Box<dyn Copied + Send>);
-        Ok((Self { book, copies, end: at.end, broken: false }, repaired))
+        let [a, b] = copies;
+        let _locks = [a.lock, b.lock];
+        let copies = [a.file, b.file].map(|file| Box::new(file) as Box<dyn Copied + Send>);
+        Ok((Self { book, copies, _locks, end: at.end, broken: false }, repaired))
     }
 
     /// Only for an operator, when the disk of one copy is lost for good: makes that copy
@@ -221,17 +225,37 @@ fn put(folder: &Path, from: &mut dyn Read) -> Result<(), OpenError> {
     io::copy(from, &mut file)?;
     file.sync_all()?;
     fs::rename(&new, folder.join(NAME))?;
-    Ok(File::open(folder)?.sync_all()?)
+    Ok(sync_names(folder)?)
 }
 
-fn take(folder: &Path) -> Result<File, OpenError> {
+#[cfg(unix)]
+fn sync_names(folder: &Path) -> io::Result<()> {
+    File::open(folder)?.sync_all()
+}
+
+/// Windows has no way to flush a folder; NTFS writes names through its journal (as in `ff-save`).
+#[cfg(not(unix))]
+fn sync_names(_folder: &Path) -> io::Result<()> {
+    Ok(())
+}
+
+/// Opens a copy and keeps every other writer out: the copy, and what has to stay open so that
+/// the others stay out.
+fn take(folder: &Path) -> Result<(File, Option<File>), OpenError> {
     let path = folder.join(NAME);
     let file = match OpenOptions::new().read(true).write(true).open(&path) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Err(OpenError::Missing(path)),
         other => other?,
     };
-    match file.try_lock() {
-        Ok(()) => Ok(file),
+    // Windows lets nobody else even read a locked file, so there a backup of a running server
+    // would miss the ledger. A file beside it is locked instead, as in `ff-save`.
+    let lock = if cfg!(unix) {
+        None
+    } else {
+        Some(OpenOptions::new().create(true).truncate(false).write(true).open(folder.join(format!("{NAME}.lock")))?)
+    };
+    match lock.as_ref().unwrap_or(&file).try_lock() {
+        Ok(()) => Ok((file, lock)),
         Err(fs::TryLockError::WouldBlock) => Err(OpenError::InUse(path)),
         Err(fs::TryLockError::Error(e)) => Err(e.into()),
     }
@@ -260,6 +284,7 @@ impl At {
 /// One of the two files while it is read, entry by entry: a year of trips needn't fit in memory twice.
 struct Copy {
     file: File,
+    lock: Option<File>,
     len: u64,
     head: [u8; HEAD],
     ahead: Vec<u8>,
@@ -269,9 +294,9 @@ struct Copy {
 
 impl Copy {
     fn open(folder: &Path) -> Result<Self, OpenError> {
-        let file = take(folder)?;
+        let (file, lock) = take(folder)?;
         let len = file.metadata()?.len();
-        let mut copy = Self { file, len, head: [0; HEAD], ahead: Vec::new(), from: 0 };
+        let mut copy = Self { file, lock, len, head: [0; HEAD], ahead: Vec::new(), from: 0 };
         let first = copy.read(0, HEAD)?;
         let Some(head) = first.first_chunk::<HEAD>().filter(|h| h.starts_with(MAGIC)) else {
             return Err(OpenError::NotALedger(folder.join(NAME)));

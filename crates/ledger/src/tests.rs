@@ -47,6 +47,11 @@ impl Disks {
         fs::write(self.file(copy), bytes).unwrap();
     }
 
+    /// Also while a ledger is open: Windows lets nobody else read a locked file.
+    fn len(&self, copy: usize) -> usize {
+        fs::metadata(self.file(copy)).unwrap().len() as usize
+    }
+
     fn read(&self, copy: usize) -> Vec<u8> {
         fs::read(self.file(copy)).unwrap()
     }
@@ -286,10 +291,10 @@ fn story(disks: &Disks) -> Vec<(usize, crate::Book)> {
         (HOST, hand(1, a, Some(b), &[("sword", 1)])),
         (HOST, close(b, &[("sword", 1)])),
     ];
-    let mut after = vec![(disks.read(0).len(), ledger.book().clone())];
+    let mut after = vec![(disks.len(0), ledger.book().clone())];
     for (world, request) in requests {
         ledger.handle(Asker::World { id: world }, &request).unwrap();
-        after.push((disks.read(0).len(), ledger.book().clone()));
+        after.push((disks.len(0), ledger.book().clone()));
     }
     after
 }
@@ -331,6 +336,7 @@ fn one_bad_disk_is_mended_from_the_other() {
             let (ledger, repaired) = disks.open().unwrap();
             assert_eq!(ledger.book(), &after[4].1);
             assert!(repaired.mended > 0);
+            drop(ledger);
             assert_eq!(disks.read(copy), whole);
         }
     }
@@ -349,6 +355,7 @@ fn different_bad_places_are_mended_from_each_other() {
         }
         let (ledger, repaired) = disks.open().unwrap();
         assert_eq!((ledger.book(), repaired), (&after[4].1, Repaired { mended: 2, cut: false }));
+        drop(ledger);
         assert_eq!((disks.read(0), disks.read(1)), (whole.clone(), whole.clone()));
     }
     // An old copy and a new one that is bad further back.

@@ -18,7 +18,7 @@ import zlib
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
-from scipy.ndimage import binary_dilation, binary_erosion, distance_transform_edt, gaussian_filter, gaussian_filter1d, label
+from scipy.ndimage import binary_dilation, binary_erosion, distance_transform_edt, label
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import dijkstra, minimum_spanning_tree
 from scipy.spatial import cKDTree
@@ -257,7 +257,7 @@ def shape(d, noise):
     h = h + hills
     # Hillsides break into steps of rock with ledges; where the rock is soft the slope stays whole.
     tall = d["crags"]
-    gz, gx = np.gradient(gaussian_filter(h, 4), CELL)
+    gz, gx = np.gradient(pack.gaussian_filter(h, 4), CELL)
     step = h / tall + .4 * noise(130) + .1 * noise(28)
     cut = (np.floor(step) + smooth(.66, .94, step - np.floor(step)) - step) * tall
     h = h + cut * smooth(.12, .28, np.hypot(gx, gz)) * smooth(-.8, 0, noise(190))
@@ -463,7 +463,7 @@ def grade(h, water, lines):
         points, levels = [], []
         for line in lines:
             r, c = index(line)
-            ground = gaussian_filter1d(h[r, c].astype(float), 3, mode="nearest")
+            ground = pack.gaussian_filter1d(h[r, c].astype(float), 3, mode="nearest")
             ford = water[r, c] - .35
             ground = np.where(np.isfinite(ford), np.maximum(ford, np.minimum(ground, ford + .1)), ground)
             far = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
@@ -1096,7 +1096,7 @@ def tunnels(d, path):
 
 def Noise_(rng, n):
     """Mottle for the rock in the tunnel pictures."""
-    return gaussian_filter(rng.standard_normal((n, n)), 6) * 8
+    return pack.gaussian_filter(rng.standard_normal((n, n)), 6) * 8
 
 
 # What a thing of the draft is in a map pack: a tree or rock of the pack's own kinds, or boxes that stop a body.
