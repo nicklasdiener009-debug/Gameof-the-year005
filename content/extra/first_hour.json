@@ -228,6 +228,7 @@
      "hearth"
     ],
     "structures": [
+     "bedroll",
      "brazier",
      "rain_barrel"
     ]
@@ -5142,6 +5143,7 @@
   "structures": [
    "banner",
    "battlement",
+   "bedroll",
    "bench",
    "boardwalk",
    "brazier",

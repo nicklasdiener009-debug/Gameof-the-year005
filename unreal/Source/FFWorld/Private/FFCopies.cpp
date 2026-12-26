@@ -58,11 +58,15 @@ void FFFCopies::SwitchShades(const AActor* Owner, bool Simple)
 	});
 }
 
-UInstancedStaticMeshComponent* FFFCopies::PutUp(AActor* Owner, UStaticMesh* Shape) const
+UInstancedStaticMeshComponent* FFFCopies::PutUp(AActor* Owner, UStaticMesh* Shape, UInstancedStaticMeshComponent** Throws) const
 {
 	if (Shade && Shadow)
 	{
-		Add(Owner, Shade, true);
+		UInstancedStaticMeshComponent* Copies = Add(Owner, Shade, true);
+		if (Throws)
+		{
+			*Throws = Copies;
+		}
 	}
 	return Add(Owner, Shape, false);
 }

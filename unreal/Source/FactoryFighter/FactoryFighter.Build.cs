@@ -6,6 +6,6 @@ public class FactoryFighter : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine" });
-		PrivateDependencyModuleNames.AddRange(new[] { "FFLink", "FFMenus", "FFPlayer", "FFSound", "InputCore" });
+		PrivateDependencyModuleNames.AddRange(new[] { "FFLink", "FFMenus", "FFPlayer", "FFSound", "InputCore", "MoviePlayer", "Slate", "SlateCore" });
 	}
 }

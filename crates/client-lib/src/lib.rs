@@ -9,6 +9,7 @@ pub mod c;
 mod clock;
 mod cover;
 mod draw;
+mod fallen;
 mod glance;
 mod host;
 mod lobby;

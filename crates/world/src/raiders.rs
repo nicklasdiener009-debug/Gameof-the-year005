@@ -312,7 +312,7 @@ impl World {
         self.fights.send_off(player);
         let Some(team) = self.players.get(player).map(|p| p.team) else { return };
         self.animals.leave(player);
-        let _ = self.animals.dismount(player, &*self.map, &(&*self.map, &self.building));
+        let _ = self.animals.dismount(player, &*self.map, &(&self.woods.cleared(&self.map), &self.building));
         self.players.put(player, self.map.start(team));
         self.stand_free(player);
     }

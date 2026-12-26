@@ -183,8 +183,10 @@ mod tests {
         assert_eq!(folder.read("file", 100).unwrap().len(), 100);
         assert_eq!(folder.read("file", 99).unwrap_err().kind(), io::ErrorKind::FileTooLarge);
         // Reading this one would take all memory.
-        File::create(base.join("huge")).unwrap().set_len(1 << 42).unwrap();
-        assert_eq!(folder.read("huge", 1 << 30).unwrap_err().kind(), io::ErrorKind::FileTooLarge);
+        // Windows gives a file all its room at once, so there a smaller one.
+        let (size, limit) = if cfg!(unix) { (1 << 42, 1 << 30) } else { (1 << 24, 1 << 20) };
+        File::create(base.join("huge")).unwrap().set_len(size).unwrap();
+        assert_eq!(folder.read("huge", limit).unwrap_err().kind(), io::ErrorKind::FileTooLarge);
         fs::remove_dir_all(&base).unwrap();
     }
 }

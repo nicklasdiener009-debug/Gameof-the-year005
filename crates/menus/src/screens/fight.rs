@@ -238,6 +238,15 @@ impl FightHud {
         self.fight = fight;
     }
 
+    pub fn lies(&self) -> bool {
+        self.fight.lies
+    }
+
+    /// Seconds until whoever lies on the ground stands again.
+    pub fn gets_up_in(&self) -> f32 {
+        self.fight.gets_up_in
+    }
+
     /// The ring, the marks of blows and the time on the ground.
     pub fn show(&self, p: &Painter, kit: &Kit, screen: Rect, now: f64) {
         let f = &self.fight;

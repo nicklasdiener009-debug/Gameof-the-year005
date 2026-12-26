@@ -7,7 +7,7 @@ use ff_building::Building;
 use ff_combat::{reached, Contact, Field, Fighter, Gear, Ghost, Input, Kind, Pairs, Rules, SWING, WIND};
 use ff_content::Content;
 use ff_protocol::{Blade, OwnFighter, Swing, SwordDoing, PARTS};
-use ff_terrain::Map;
+use ff_terrain::Cleared;
 use std::collections::{BTreeMap, VecDeque};
 
 /// Where a blade rests when nobody says anything else, in 1/1000 degree.
@@ -234,7 +234,7 @@ impl Own {
         &mut self,
         rules: &Rules,
         others: &BTreeMap<PlayerId, VecDeque<(u64, Blade)>>,
-        (land, building): (&Map, &Building),
+        (land, building): (Cleared, &Building),
         swing: &Swing,
     ) -> Vec<(PlayerId, Contact)> {
         let whole = Fighter::new(rules, 0);
@@ -253,7 +253,7 @@ impl Own {
         self.before = self.now;
         let solids = Around { land, building, body: ff_players::body(me) };
         let input = Self::input(swing);
-        let met = self.field.foresee(&mut self.now, &mut self.pairs, rules, land, &solids, &ghosts, &input);
+        let met = self.field.foresee(&mut self.now, &mut self.pairs, rules, land.map, &solids, &ghosts, &input);
         // the own fighter is the first of the list
         let other = |c: &Contact| names.get(c.by.max(c.on).checked_sub(1)?).copied();
         let mut met: Vec<_> = met.into_iter().filter_map(|c| Some((other(&c)?, c))).collect();
@@ -397,7 +397,7 @@ impl Fights {
 
     /// Lets the own fighter go one step, and the body in `walker` with it. `me`: the player, if this step is a new one and
     /// not one that is gone through again.
-    pub fn step(&mut self, walker: &mut Walker, around: (&Map, &Building), swing: &Swing, me: Option<PlayerId>) {
+    pub fn step(&mut self, walker: &mut Walker, around: (Cleared, &Building), swing: &Swing, me: Option<PlayerId>) {
         let Some(own) = &mut self.own else { return };
         own.now.breath_more = i64::from(walker.knack.breath_pct) - 100;
         own.now.knock_more = i64::from(walker.knack.knock_pct) - 100;

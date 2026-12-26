@@ -13,6 +13,7 @@ Steps:
     assets    materials, meshes and levels, with every area's script in Make/
     test      the automatic tests named FactoryFighter
     walk, pictures, editor
+    package   the game as one program, and the icon for it on the desktop (Windows)
     play      the game itself, for a person: the main menu, their own worlds and settings, on the real land.
               --script=FILE --out=FOLDER films it instead: past the menu into a new world of its own, in Saved/Runs; --screens saves a few pictures
               with the menus and the bar on them instead of a film
@@ -50,6 +51,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 PROJECT = HERE / "FactoryFighter.uproject"
+# Windows reads text files in its own old encoding unless told: so for every Python that we start.
+os.environ.setdefault("PYTHONUTF8", "1")
 SYSTEM = {"Darwin": "Mac", "Windows": "Win64", "Linux": "Linux"}[platform.system()]
 # On a computer that belongs to somebody. First guesses; FF_LIMIT_GB sets another limit where there is more room.
 LIMIT_GB = int(os.environ.get("FF_LIMIT_GB", 20))
@@ -275,6 +278,45 @@ def test():
     print(f"{found['succeeded']} good, {found['failed']} failed")
     if found["failed"] or not found["succeeded"]:
         stop("tests")
+
+
+def package():
+    """The game as one program that needs no editor. Each build goes into a folder of its own, FF_HOME/game/TIME-VERSION,
+    so a game that is running stays whole; the shortcut on the desktop then points at the newest one."""
+    home = Path(os.environ["FF_HOME"]).resolve() if "FF_HOME" in os.environ else HERE / "Saved"
+    games = home / "game"
+    version = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    new = games / "unfinished"
+    shutil.rmtree(new, ignore_errors=True)
+    batch = engine() / "Build/BatchFiles"
+    run(batch / ("RunUAT.bat" if SYSTEM == "Win64" else "RunUAT.sh"), "BuildCookRun", f"-project={PROJECT}", "-noP4",
+        f"-platform={SYSTEM}", "-clientconfig=Development", "-build", "-cook", "-stage", "-pak", "-archive",
+        f"-archivedirectory={new}", "-nocompileeditor", "-utf8output")
+    built = games / f"{time.strftime('%Y%m%d-%H%M%S')}-{version}"
+    new.rename(built)
+    # The one before stays. Windows refuses to rename a folder with a running game in it: that one stays for next time.
+    for old in sorted(f for f in games.iterdir() if f.is_dir())[:-2]:
+        try:
+            gone = old.rename(old.with_name(old.name + ".old"))
+        except OSError:
+            continue
+        shutil.rmtree(gone, ignore_errors=True)
+    if SYSTEM == "Win64":
+        program = next(built.glob("*/FactoryFighter.exe"), None) or stop(f"no FactoryFighter.exe in {built}")
+        shortcut(program, home / "player")
+
+
+def shortcut(program, player):
+    """The one icon on the desktop. Worlds, settings and reports stay in `player`, outside every build."""
+    kept = player / "GameUserSettings.ini"
+    if not kept.exists():
+        player.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(HERE / "Config/DefaultGameUserSettings.ini", kept)
+    words = f'"-UserDir={player}" "-FFWorlds={player / "worlds"}" "-GameUserSettingsINI={kept}"'
+    script = ("$link = (New-Object -ComObject WScript.Shell).CreateShortcut("
+              "[Environment]::GetFolderPath('Desktop') + '\\Factory fighter.lnk'); "
+              "$link.TargetPath = $env:FF_LINK_PROGRAM; $link.Arguments = $env:FF_LINK_WORDS; $link.Save()")
+    run("powershell", "-NoProfile", "-Command", script, env={**os.environ, "FF_LINK_PROGRAM": str(program), "FF_LINK_WORDS": words})
 
 
 def settings():
@@ -577,7 +619,7 @@ def open_editor():
 
 
 STEPS = {"models": models, "library": library, "compile": compile_, "assets": assets, "test": test,
-         "space": space, "walk": walk, "act": act, "duel": duel, "pictures": pictures, "play": play, "menu": menu, "look": look, "land": land, "costs": costs, "looks": looks, "editor": open_editor}
+         "space": space, "walk": walk, "act": act, "duel": duel, "pictures": pictures, "play": play, "menu": menu, "look": look, "land": land, "costs": costs, "looks": looks, "editor": open_editor, "package": package}
 
 if __name__ == "__main__":
     chosen = [a for a in sys.argv[1:] if not a.startswith("--")] or FIRST

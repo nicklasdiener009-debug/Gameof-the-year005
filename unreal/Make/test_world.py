@@ -155,6 +155,9 @@ class World(unittest.TestCase):
     def test_what_grows_is_the_same_everywhere_and_stands_on_the_ground(self):
         self.runs("growth")
 
+    def test_trees_fall_and_rocks_break_as_they_sound(self):
+        self.runs("fall")
+
     def runs(self, name):
         with tempfile.TemporaryDirectory() as folder:
             program = Path(folder) / name
