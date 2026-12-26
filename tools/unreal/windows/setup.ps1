@@ -103,6 +103,7 @@ Invoke-Checked git @("-C", "$Folder\tool", "checkout", "--quiet", "--force", "--
 if (-not (Test-Path "$Folder\python\Scripts\python.exe")) { Invoke-Checked (Find-Python) @("-m", "venv", "$Folder\python") }
 Invoke-Checked "$Folder\python\Scripts\python.exe" @("-m", "pip", "install", "--quiet", "--disable-pip-version-check", "-r", "$Folder\tool\tools\unreal\requirements.txt")
 Copy-Item "$Folder\tool\tools\unreal\windows\start.cmd" "$Folder\start.cmd" -Force
+Copy-Item "$Folder\tool\tools\unreal\windows\play.cmd" "$Folder\play.cmd" -Force
 
 powercfg /change standby-timeout-ac 0
 powercfg /change hibernate-timeout-ac 0

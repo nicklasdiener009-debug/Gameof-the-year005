@@ -54,7 +54,7 @@ namespace
 
 	bool Three(const TSharedPtr<FJsonObject>& From, const TCHAR* Name, FFMood::FThree& Out)
 	{
-		const TArray<TSharedPtr<FJsonValue>>* C;
+		const TArray<TSharedPtr<FJsonValue>>* C = nullptr;
 		if (!From->TryGetArrayField(Name, C) || C->Num() != 3)
 		{
 			return false;

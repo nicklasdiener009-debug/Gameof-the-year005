@@ -471,7 +471,7 @@ fn any_tree_gives_wood_and_a_grove_does_so_all_over() {
     g.walk(foot.x, foot.z - 9000);
     assert_eq!(g.attempt(PlayerCommand::Chop { at: foot }), Err(Refusal::TooFar {}));
     g.walk(foot.x, foot.z - 2000);
-    for at in [map.land().on_ground(30_000, 20_000), foot.plus(ff_base::Pos::new(10, 0, 0))] {
+    for at in [map.land().on_ground(35_000, 20_000), foot.plus(ff_base::Pos::new(10, 0, 0))] {
         assert_eq!(g.attempt(PlayerCommand::Chop { at }), Err(Refusal::NoSuchThing {}));
     }
     g.act(PlayerCommand::Chop { at: foot });
