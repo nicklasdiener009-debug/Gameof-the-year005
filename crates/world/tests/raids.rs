@@ -489,6 +489,10 @@ mod here {
         g.conjure(&["plank"]);
         let item = g.item("plank");
         g.act(PlayerCommand::Put { entity: chest, item, amount: 60 });
+        // One keepsake weighs as much as the goods that were given for it: more than this sack holds.
+        g.conjure(&["keepsake"]);
+        let keepsake = g.item("keepsake");
+        g.act(PlayerCommand::Put { entity: chest, item: keepsake, amount: 1 });
         from_outside(&mut g, &all, 700);
         let zed = visits(&mut g, 700, 1, 5);
         let rob = PlayerCommand::RobStore { store: chest };
@@ -499,7 +503,7 @@ mod here {
         seconds(&mut g, 1);
         g.try_as(zed, rob.clone()).unwrap();
         // The sack holds forty planks.
-        assert_eq!(g.inside(chest, "plank"), 20);
+        assert_eq!((g.inside(chest, "plank"), g.inside(chest, "keepsake")), (20, 1));
         assert_eq!(g.try_as(zed, rob), Err(Refusal::NoRoom {}));
         g.assert_balanced();
 
@@ -1080,7 +1084,7 @@ mod here {
         g.conjure(&["oak_log", "plank"]);
         let map = g.w.map();
         let mine = |p: &Pos| map.site_at(p.x, p.z) == map.site_at(home(&g, 0).x, home(&g, 0).z);
-        let works = |p: &Pos| map.vein_to_work(g.w.content(), *p).is_some();
+        let works = |p: &Pos| map.vein_to_work(g.w.content(), ff_terrain::VeinWork::Fire, *p).is_some();
         let vein = map.deposits().map(|(_, d)| d.pos).find(|p| mine(p) && works(p)).unwrap();
         g.walk(vein.x, vein.z - 6000);
         hour_ahead(&mut g);

@@ -44,6 +44,10 @@ NODES = {
     "leaf_light": {"in": {"Corner": "float2", "Kind": "float", "Seen": "float", "Shade": "float", "Turned": "float",
                           "Sun": "float3", "Sky": "float3"},
                    "out": {"Cover": "float"}},
+    "ripple": {"in": {"Corner": "float2", "I": "float4", "Time": "float", "Lasts": "float"},
+               "out": {"Old": "float", "Strong": "float", "Own": "float"}},
+    "ripple_light": {"in": {"Corner": "float2", "Old": "float", "Strong": "float", "Own": "float", "Sun": "float3", "Sky": "float3"},
+                     "out": {"Cover": "float"}},
 }
 
 

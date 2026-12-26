@@ -778,6 +778,10 @@ impl Content {
                 max_in_w: e.or("max_in_w")?,
                 max_out_w: e.or("max_out_w")?,
                 upkeep_range_mm: e.or::<u32>("upkeep_range_cm")?.saturating_mul(10),
+                gives_for_worth: e
+                    .maybe::<String>("gives_for_worth")?
+                    .map(|i| n.find(&e.at, "items", &i).map(ItemId))
+                    .transpose()?,
                 pattern: e.or("pattern")?,
                 farm: e.or("farm")?,
                 tiers,
@@ -788,6 +792,12 @@ impl Content {
             complete(&machine, &e)?;
             if (machine.warms.is_some() || machine.neighbours.is_some()) && machine.kind != MachineKind::Crafter {
                 return e.wrong("warms, neighbours: only for a crafter");
+            }
+            if let Some(gift) = machine.gives_for_worth {
+                let solid = items.get(usize::from(gift.0)).is_some_and(|i| i.form == Form::Solid);
+                if machine.kind != MachineKind::Storage || machine.slots == 0 || !solid {
+                    return e.wrong("gives_for_worth: only a storage with slots, and a solid");
+                }
             }
             if let Some(flood) = &machine.floods {
                 let form = |i: ItemId| items.get(usize::from(i.0)).map(|i| i.form);
@@ -888,6 +898,7 @@ impl Content {
                 health: e.or("health")?,
                 upkeep: all_solid(&e.at, n.amounts(&e.at, upkeep)?)?,
                 climb: kind == "ladder",
+                raised: matches!(kind.as_str(), "floor" | "stairs" | "wall" | "gate" | "roof"),
                 defends: ["wall", "gate", "trap", "alarm"].contains(&kind.as_str()),
             });
             e.skip(&["name", "description"]);

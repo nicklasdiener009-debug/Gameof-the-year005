@@ -5,7 +5,7 @@
 //! belt for its machines, and everything for the player to be near enough and to have the
 //! materials. Nothing here can do more than a player who clicks fast.
 
-use crate::view::{Note, View};
+use crate::view::{Note, Outline, View};
 use ff_api::{BuildKind, EntityId, Filter, Marked, PlayerCommand, PortRef, QuarterTurn, Refusal};
 use ff_base::Pos;
 use ff_content::{Amounts, TransportId};
@@ -66,6 +66,8 @@ enum State {
         left: f64,
         sure: bool,
     },
+    /// Its outline is there, and somebody has to raise it.
+    Raises,
     Done(EntityId),
     Failed,
 }
@@ -211,11 +213,19 @@ impl Work {
     }
 
     fn start_taking(&mut self, view: &View, game: &dyn Game, entities: &[EntityId], how: How, number: u64) {
-        let ours = |e: &EntityId| view.building.get(*e).is_some_and(|b| b.team == view.team);
+        let raised = |e: &EntityId| view.outlines.contains_key(e);
+        let ours = |e: &EntityId| raised(e) || view.building.get(*e).is_some_and(|b| b.team == view.team);
         let mut order: Vec<EntityId> = entities.iter().copied().filter(ours).collect();
         let all: BTreeSet<EntityId> = order.iter().flat_map(|e| view.building.removal(*e)).collect();
         let setting = |e| game.setting(view, e);
-        let Some(section) = Section::of(&view.hands.scene, &all, &setting) else { return };
+        let mut section = Section::of(&view.hands.scene, &all, &setting).unwrap_or_default();
+        section.parts.extend(order.iter().filter_map(|e| {
+            let o = view.outlines.get(e)?;
+            Some(Part { kind: o.kind.clone(), pos: o.pos, turn: o.turn, set: Setting::default(), was: Some(*e) })
+        }));
+        if section.is_empty() {
+            return;
+        }
         // Lines first: they would go with their machine, and then be missing. What stands
         // on something else goes before it.
         let height = |e: &EntityId| match view.hands.scene.get(*e).map(|t| &t.what) {
@@ -335,7 +345,7 @@ impl Work {
     /// Takes the last step back, or does it again. False when there is none.
     pub fn back(&mut self, again: bool) -> bool {
         // One that can't go on must not hold up the next one.
-        for job in self.jobs.iter_mut().filter(|j| j.how != How::New && j.still > STUCK) {
+        for job in self.jobs.iter_mut().filter(|j| j.how != How::New && j.still > STUCK && !j.raises()) {
             job.stops = true;
         }
         let open = |new: bool| self.jobs.iter().filter(|j| (j.how == How::New) == new).count();
@@ -351,13 +361,20 @@ impl Work {
     /// Begins the next step back that is wanted, when the one before it is over.
     fn go_back(&mut self, view: &mut View, game: &mut dyn Game) {
         let Some((again, rest_of)) = self.wanted.first().copied() else { return };
-        if self.jobs.iter().any(|j| j.stops || j.how != How::New) {
+        if self.jobs.iter().any(|j| j.stops || j.how != How::New && !j.raises()) {
             return;
+        }
+        if again && rest_of.is_none() {
+            // What was given back as an outline goes again, the latest first.
+            if let Some(job) = self.jobs.iter_mut().rev().find(|j| j.how == How::Undo) {
+                job.stops = true;
+                return;
+            }
         }
         if !again && rest_of.is_none() {
             // What is still being built may be the last step: it ends here, and then goes back.
             let last = self.past.last().map_or(0, |s| s.number);
-            let open = self.jobs.iter_mut().filter(|j| j.number >= last).max_by_key(|j| j.number);
+            let open = self.jobs.iter_mut().filter(|j| j.how != How::Undo && j.number >= last).max_by_key(|j| j.number);
             if let Some(job) = open {
                 job.stops = true;
                 return;
@@ -445,7 +462,7 @@ impl Work {
         let is = |e: EntityId| view.hands.scene.get(e).map(|t| &t.what);
         let parts = s.parts.iter().filter_map(|p| {
             let same = |w: &What| matches!(w, What::Block { kind, pos, turn } if (kind, pos, turn) == (&p.kind, &p.pos, &p.turn));
-            p.was.filter(|e| is(*e).is_some_and(same))
+            p.was.filter(|e| is(*e).is_some_and(same)).or_else(|| set_out(view, p))
         });
         let runs = s.runs.iter().filter_map(|r| {
             let same =
@@ -471,6 +488,11 @@ impl Work {
         let Some(task) = tasks.find(|t| t.state == State::Asked(*number)) else { return };
         match note {
             Note::Refused { why, .. } if task.leaves_a_parcel(why) => task.state = State::Waits(0.0),
+            // As many outlines as there may be: this one waits for its turn.
+            Note::Refused { why: why @ Refusal::NoRoom {}, .. } if matches!(task.what, Do::Part(_)) => {
+                task.why = Some(why.clone());
+                task.state = State::Waits(4.0 * AGAIN);
+            }
             Note::Refused { why, .. } => {
                 task.tries += 1;
                 task.why = Some(why.clone());
@@ -491,7 +513,7 @@ impl Work {
         let mut names = vec![];
         let mut swapped = vec![];
         for job in &mut self.jobs {
-            let new = watch(view, &job.section, job.cut.as_ref(), &mut job.tasks, seconds);
+            let new = watch(view, &job.section, job.cut.as_ref(), &mut job.tasks, job.stops, seconds);
             if job.was.is_some() {
                 let kind = job.section.runs.first().map(|r| r.kind);
                 swapped.extend(new.iter().filter_map(|(old, _)| Some((*old, kind?))));
@@ -718,7 +740,9 @@ impl Work {
         let mut left = Left::default();
         let mut reasons: Vec<(&Refusal, usize)> = vec![];
         for job in self.jobs.iter().filter(|j| !j.stops) {
-            for task in job.tasks.iter().filter(|t| !t.state.over() && !matches!(t.state, State::Shows { .. })) {
+            for task in
+                job.tasks.iter().filter(|t| !t.state.over() && !matches!(t.state, State::Shows { .. } | State::Raises))
+            {
                 match task.what {
                     Do::Part(i) => left.parts.push(job.section.parts[i].clone()),
                     Do::Run(i) => left.runs.push(job.section.runs[i].clone()),
@@ -755,19 +779,38 @@ fn watch(
     section: &Section,
     cut: Option<&Run>,
     tasks: &mut [Task],
+    stops: bool,
     seconds: f64,
 ) -> Vec<(EntityId, EntityId)> {
     let mut names = vec![];
     for i in 0..tasks.len() {
+        if tasks[i].state == State::Raises {
+            let Do::Part(n) = tasks[i].what else { continue };
+            let part = &section.parts[n];
+            // Out of sight nobody can say how it goes on.
+            let far = !part.pos.within(view.walker.pos, SURELY_SEEN_MM);
+            if !stops && (set_out(view, part).is_some() || far) {
+                continue;
+            }
+            tasks[i].state = State::Shows { left: SHOWS_WITHIN, sure: true };
+        }
         let State::Shows { left, sure } = tasks[i].state else { continue };
         let found = match tasks[i].what {
-            Do::Part(n) => stands(view, &section.parts[n]),
+            Do::Part(n) => {
+                let outline = set_out(view, &section.parts[n]);
+                // While somebody still has to raise it, what hangs on it waits.
+                if outline.is_some() && !stops {
+                    tasks[i].state = State::Raises;
+                    continue;
+                }
+                stands(view, &section.parts[n]).or(outline)
+            }
             Do::Run(n) => {
                 let run = &section.runs[n];
                 ends(tasks, run).and_then(|(from, to)| lies(view, run, from, to))
             }
             Do::Recipe(n) | Do::Speed(n) | Do::Filter(n, _) => entity_of(tasks, n),
-            Do::Take(e) => view.building.get(e).is_none().then_some(e),
+            Do::Take(e) => (view.building.get(e).is_none() && !view.outlines.contains_key(&e)).then_some(e),
             Do::Swap(n) => again(view, &section.runs[n]),
             Do::Heal => cut.and_then(|run| again(view, run)),
         };
@@ -818,6 +861,12 @@ fn ends(tasks: &[Task], run: &Run) -> Option<(PortRef, PortRef)> {
     Some((end(run.from)?, end(run.to)?))
 }
 
+/// The outline that is exactly this part.
+fn set_out(view: &View, part: &Part) -> Option<EntityId> {
+    let same = |o: &Outline| (&o.kind, o.pos, o.turn) == (&part.kind, part.pos, part.turn);
+    view.outlines.iter().find(|(_, o)| same(o)).map(|(e, _)| *e)
+}
+
 /// The own thing that is exactly this part.
 fn stands(view: &View, part: &Part) -> Option<EntityId> {
     let around = ff_api::Box3 { low: part.pos, high: part.pos };
@@ -859,6 +908,11 @@ fn passes(why: &Refusal) -> bool {
 }
 
 impl Job {
+    /// Whether it only waits for somebody to raise something. That holds nothing else up.
+    fn raises(&self) -> bool {
+        self.still > STUCK && self.tasks.iter().any(|t| t.state == State::Raises)
+    }
+
     fn price(&self, view: &View, what: Do) -> Amounts {
         match what {
             Do::Part(i) => view.block_price(&self.section.parts[i].kind).unwrap_or_default(),
@@ -908,7 +962,9 @@ impl Job {
                     continue;
                 }
             };
-            let price = self.price(view, what);
+            // An outline is set out without them.
+            let raised = matches!(&command, PlayerCommand::Place { kind, .. } if view.raises(kind));
+            let price = if raised { Default::default() } else { self.price(view, what) };
             let can = view.can(&command).and_then(|_| {
                 let enough = |(item, n): &(_, u32)| view.count(*item) >= n + owed.get(item).copied().unwrap_or(0);
                 price.iter().all(enough).then_some(()).ok_or(Refusal::NotEnoughItems {})

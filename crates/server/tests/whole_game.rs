@@ -126,7 +126,7 @@ impl Two {
                 break;
             }
             for turn in (0..8).map(|i| i * 8192) {
-                let input = ff_players::Input { forward: 127, turn, jump: true, sprint: true, right: 0 };
+                let input = ff_players::Input { forward: 127, turn, jump: true, sprint: true, right: 0, crouch: false };
                 let (mut p, mut m) = (at, motion);
                 for _ in 0..30 {
                     let solid = (&*self.s.map, world.building());

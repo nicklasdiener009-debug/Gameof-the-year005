@@ -307,3 +307,70 @@ fn copies_join_and_a_chest_pays_for_them() {
     s.until(20, "all cog wheels back", |s| cogs(s) == had);
     assert_eq!([ada, bob].map(|p| s.players[p].client.differences()), [0, 0]);
 }
+
+/// Where things are raised by hand: a floor larger than a team may set out at once, raised with the key held, and
+/// steps back that never wait for somebody's hammer.
+#[test]
+fn a_plan_of_outlines_loses_nothing_and_goes_back() {
+    let mut content = easy_content();
+    content.balance.insert("raise_by_hand".into(), 1);
+    content.balance.insert("raise_most".into(), 2);
+    let mut s = Stage::with("outlines", REAL, content).on_the_clock();
+    let ada = s.join("Ada", 0);
+    let floor = StructureId(s.content.structures.iter().position(|f| f.id == "plank_floor").unwrap() as u16);
+    let outlines = |s: &Stage| s.server().game().world.outlines().len();
+    let mut hands = Hands::new(&s, ada);
+    s.players[ada].client.hold(Some(Choice::Block(BuildKind::Structure { id: floor })));
+    hands.pull(&mut s, [0.0, 3000.0], [0.0, 13_000.0]);
+    s.until(20, "as many outlines as there may be", |s| outlines(s) == 2);
+    let waits = 2;
+    // Long enough for a wish that fails to be given up.
+    s.run(60 * 12);
+    let left = s.players[ada].client.left();
+    assert_eq!((left.parts.len(), left.why), (waits, Some(Refusal::NoRoom {})), "{:?}", s.players[ada].notes);
+
+    // Raised with the key held: the ones that wait come after it.
+    s.players[ada].client.hold(None);
+    s.conjure(ada, &["plank", "peg", "nail", "oak_log"]);
+    hands.at = [0.0, 3000.0];
+    for _ in 0..60 * 4 {
+        hands.frame(&mut s, key::USE);
+    }
+    hands.frame(&mut s, 0);
+    assert!(!floors(&s).is_empty(), "one stands");
+    s.until(20, "the next outline", |s| outlines(s) == 2 && s.players[ada].client.left().parts.len() < waits);
+
+    // One key takes the whole plan back, what stands and what doesn't.
+    hands.press(&mut s, key::UNDO);
+    s.until(20, "all of it gone", |s| outlines(s) == 0 && floors(s).is_empty() && quiet(s, ada));
+
+    // Two chests stand and are taken away one after the other. Both come back as outlines, though nobody raises them.
+    s.conjure(ada, &["plank", "peg"]);
+    let at = s.players[ada].client.me().pos;
+    for x in [-4000, 4000] {
+        let place = s.players[ada].placing("chest", at.x + x, at.z);
+        s.act(ada, place);
+        let &outline = s.server().game().world.outlines().keys().next().unwrap();
+        while outlines(&s) > 0 {
+            s.act(ada, PlayerCommand::Raise { outline });
+        }
+    }
+    s.players[ada].client.hold(Some(Choice::Remove));
+    for x in [-4000.0, 4000.0] {
+        hands.at = [x, 0.0];
+        hands.frame(&mut s, 0);
+        let left = floors(&s).len();
+        for _ in 0..90 {
+            hands.frame(&mut s, key::PLACE);
+        }
+        hands.frame(&mut s, 0);
+        s.until(10, "a chest gone", |s| floors(s).len() < left);
+    }
+    hands.press(&mut s, key::UNDO);
+    hands.press(&mut s, key::UNDO);
+    s.until(20, "both outlines", |s| outlines(s) == 2);
+    // And forth again: they are taken away.
+    hands.press(&mut s, key::REDO);
+    hands.press(&mut s, key::REDO);
+    s.until(20, "none", |s| outlines(s) == 0);
+}

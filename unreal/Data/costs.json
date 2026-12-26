@@ -75,6 +75,26 @@
 		]
 	},
 	"places": {
+		"caves": {
+			"map": "client/world/maps/world.ffmap",
+			"prepare": "factory.json",
+			"settle": 20,
+			"measure": 20,
+			"views": [
+				{"name": "cave1-outside", "eye": [2596.0, 323.2, -1962.0], "on": [2602.0, 323.5, -1992.0]},
+				{"name": "cave1-door", "eye": [2600.0, 322.7, -1975.0], "on": [2602.0, 322.8, -1986.0]},
+				{"name": "cave1-inside", "eye": [2602.0, 322.7, -1995.6], "on": [2598.0, 322.6, -2001.0]},
+				{"name": "cave2-outside", "eye": [-133.0, 111.8, 3309.0], "on": [-127.0, 112.1, 3279.0]},
+				{"name": "cave2-door", "eye": [-129.0, 111.3, 3296.0], "on": [-127.0, 111.4, 3285.0]},
+				{"name": "cave2-inside", "eye": [-127.0, 111.3, 3275.4], "on": [-131.0, 111.2, 3270.0]},
+				{"name": "cave3-outside", "eye": [-1316.0, 135.7, 2528.0], "on": [-1310.0, 136.0, 2498.0]},
+				{"name": "cave3-door", "eye": [-1312.0, 135.2, 2515.0], "on": [-1310.0, 135.3, 2504.0]},
+				{"name": "cave3-inside", "eye": [-1310.0, 135.2, 2494.4], "on": [-1314.0, 135.1, 2489.0]},
+				{"name": "cave4-outside", "eye": [2981.0, 89.9, -725.0], "on": [2987.0, 90.2, -755.0]},
+				{"name": "cave4-door", "eye": [2985.0, 89.4, -738.0], "on": [2987.0, 89.5, -749.0]},
+				{"name": "cave4-inside", "eye": [2987.0, 89.4, -758.6], "on": [2983.0, 89.3, -764.0]}
+			]
+		},
 		"brook": { "level": "/Game/Made/Brook/L_Brook", "bare": true, "settle": 12, "measure": 10, "always": { "r.Shadow.Virtual.Enable": 1 }, "views": "brook/stage.json", "light": "brook/light.json", "whole": [
 			{"name": "as it is", "set": {"r.Shadow.Virtual.Enable": 1, "r.Nanite.MaxPixelsPerEdge": 1, "foliage.LODDistanceScale": 1, "ff.Land.SimpleShades": 0, "ff.Land.Plants": 1, "ff.Land.Reach": 1, "ff.Land.PlantShadows": 1, "ff.Land.Clutter": 1, "ff.Land.PlainWater": 0, "ff.Land.Wind": 1, "r.Water.SingleLayer": 1}},
 			{"name": "no clutter", "set": {"r.Shadow.Virtual.Enable": 1, "r.Nanite.MaxPixelsPerEdge": 1, "foliage.LODDistanceScale": 1, "ff.Land.SimpleShades": 0, "ff.Land.Plants": 1, "ff.Land.Reach": 1, "ff.Land.PlantShadows": 1, "ff.Land.Clutter": 0, "ff.Land.PlainWater": 0, "ff.Land.Wind": 1, "r.Water.SingleLayer": 1}},

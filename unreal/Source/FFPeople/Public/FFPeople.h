@@ -10,6 +10,7 @@ class UMaterialInterface;
 class USkeletalMesh;
 class USkeletalMeshComponent;
 class UStaticMesh;
+class UInstancedStaticMeshComponent;
 class UStaticMeshComponent;
 class UPointLightComponent;
 class UFFLinkSubsystem;
@@ -82,6 +83,8 @@ private:
 	void Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float Time);
 	void AddVillagers(const UFFLinkSubsystem& Link, const FfFrame& Frame, const FVector& From, TArray<FfBody>& To) const;
 	void DrawArms(const UFFLinkSubsystem& Link, const FfFrame& Frame, float Time);
+	void MakeRipples();
+	void DrawRipples(const FfFrame& Frame, const FVector& From, float Time);
 
 	/// Near, farther, far.
 	UPROPERTY() TArray<TObjectPtr<USkeletalMesh>> Meshes;
@@ -123,6 +126,8 @@ private:
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> ArmsExtra;
 	/// The gleam of a stolen key part: whoever carries one is seen from afar, also in the dark.
 	UPROPERTY() TObjectPtr<UPointLightComponent> Gleam;
+	/// Rings on the water, or null when the effects are not made.
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Ripples;
 	TWeakObjectPtr<UCameraComponent> Eyes;
 	TSharedPtr<FInside> In;
 	TSet<uint32> Hidden;
