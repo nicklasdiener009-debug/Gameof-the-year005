@@ -233,6 +233,11 @@ impl Factory {
         self.site_of(entity)?.view(content, entity)
     }
 
+    /// What a machine does, without all that [`Self::view`] tells besides.
+    pub fn glimpse<'a>(&'a self, content: &'a Content, entity: EntityId) -> Option<MachineLook<'a>> {
+        self.site_of(entity)?.glimpse(content, entity)
+    }
+
     /// Whether this machine is at work now, at whatever pace.
     pub fn is_at_work(&self, entity: EntityId) -> bool {
         self.site_of(entity).is_some_and(|site| site.is_at_work(entity))

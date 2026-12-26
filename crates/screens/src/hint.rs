@@ -122,7 +122,8 @@ impl Screens {
     fn lead(&self, mut hint: Value, item: &str) -> Value {
         let me = &self.game.around.me;
         let free = |o: &&Ore| {
-            !self.game.machines.iter().any(|m| m.at.is_some_and(|at| (at[0] - o.x).hypot(at[1] - o.z) < TAKEN_M))
+            let mut stand = self.game.machines.iter().filter_map(|m| m.at).chain(self.game.stores_at.iter().copied());
+            !stand.any(|at| (at[0] - o.x).hypot(at[1] - o.z) < TAKEN_M)
         };
         let away = |o: &Ore| (o.x - me.x).hypot(o.z - me.z);
         let ore = self.game.land.ore.iter().filter(|o| o.item == item).filter(free);

@@ -55,6 +55,7 @@ commands (`crates/api`), in fixed steps.
 | Shared rounds on the live server (gate availability, team admission, ledger, crossing) | `crates/server/src/rounds.rs`, one world each: `place.rs`; the ledger on its own thread: `clerk.rs`; test `crates/server/tests/expedition.rs` |
 | How play feels on bad lines and slow disks (dead lines, rejoining, trips, traffic) | `crates/server/tests/feel.rs`, `crates/server/tests/slow_disk.rs`, `crates/server/tests/waits/`; lines of the tests: `crates/net/src/clockwork.rs` |
 | Saves: writing, recovery, older saves to go back to | `crates/save/src/store.rs` (explained at its top), upgrades `upgrade.rs`, kept old worlds `tests/saves/`, what the content must keep `tools/ci/old_worlds.py`; the player's list of worlds, "Rescue the world" and "Older saves": `crates/client-lib/src/lobby.rs` |
+| What the game itself computes for a picture in a very large factory, measured | `crates/client-lib/tests/large.rs` (by hand, in release) |
 | C interface for engines | `crates/client-core/include/ff_client.h`, `src/c.rs` |
 | The bar beside every page, its tabs and keys | `crates/menus/src/screens/rail.rs` |
 | Recipe book: what makes and uses a thing | `crates/menus/src/screens/book.rs`, a tab of the planner; answered by `book` in `crates/screens/src/answers.rs` |

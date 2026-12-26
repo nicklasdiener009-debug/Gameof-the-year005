@@ -482,11 +482,14 @@ fn power_at(curve: &[(u32, u32)], watts: u32, speed: u8) -> u32 {
 pub fn fastest(content: &Content, kind: Kind, boosts: u32) -> Option<u8> {
     let Kind::Machine(id) = kind else { return None };
     let machine = content.machine(id)?;
+    if !matches!(machine.kind, MachineKind::Crafter | MachineKind::Extractor) {
+        return None;
+    }
     let number = |name, without: u32| balance(content, name).unwrap_or(without);
     let most = number("speed_pct_most", 100).min(machine.speed_curve.last()?.0).min(MOST_SPEED);
     let with_parts = number("speed_pct_per_part", 0).saturating_mul(boosts);
     let speed = number("speed_pct_without_parts", 100).saturating_add(with_parts).min(most);
-    matches!(machine.kind, MachineKind::Crafter | MachineKind::Extractor).then_some(speed.max(1) as u8)
+    Some(speed.max(1) as u8)
 }
 
 /// A number of the balance files. A rule whose number is missing doesn't exist.
