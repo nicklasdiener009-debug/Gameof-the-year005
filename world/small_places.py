@@ -9,6 +9,7 @@ import math
 import numpy as np
 from scipy.spatial import cKDTree
 
+import pack
 import places_blocks
 from yard_blocks import cart, cask, crate, sack
 
@@ -294,7 +295,7 @@ def choose(plan, h, water, index, roads, rivers, taken, yard):
             river = rivers.query((x, z))[0]
             if not (32 <= river <= 44 if kind == "fishing_hut" else river >= 45 + REACH[kind]):
                 continue
-            if (np.hypot(others[:, 0] - x, others[:, 1] - z) < others[:, 2] + REACH[kind]).any():
+            if (pack.hypot(others[:, 0] - x, others[:, 1] - z) < others[:, 2] + REACH[kind]).any():
                 continue
             if math.hypot(x - yard["x"], z - yard["z"]) < 200:
                 continue

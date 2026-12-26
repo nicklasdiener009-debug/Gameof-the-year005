@@ -27,6 +27,14 @@ def weights(sigma):
     return found / found.sum()
 
 
+def hypot(a, b):
+    """np.hypot asks the C library, and Windows rounds its last bit otherwise. A square root is exact everywhere."""
+    a, b = np.asarray(a), np.asarray(b)
+    if a.dtype.kind in "iu" and b.dtype.kind in "iu":
+        a, b = a.astype(np.float64), b.astype(np.float64)
+    return np.sqrt(a * a + b * b)
+
+
 def gaussian_filter(a, sigma, mode="reflect", axes=None):
     """scipy's gaussian_filter with the weights above."""
     out = np.asarray(a)
