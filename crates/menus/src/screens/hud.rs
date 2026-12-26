@@ -37,6 +37,8 @@ pub struct Hud {
     talk: Value,
     /// Where the eye is and looks, and what of the team is marked or pointed at.
     pub sights: Value,
+    /// Who speaks right now.
+    pub voices: Value,
     season: Value,
     /// When the season shown last turned, or was first seen.
     turned: f64,
@@ -97,6 +99,7 @@ impl Hud {
         self.signs(&p, kit, screen, wide.unwrap_or(USUAL_WIDE) as f32);
         self.news.show(&p, &self.talk, self.looked, screen, now);
         self.leaf(&p, kit, play, screen, now);
+        self.voices(&p, kit, screen, now);
         self.season(&p, kit, screen, now);
         self.expedition(&p, kit, screen);
         let raid = self.raid.show(&p, kit, play, screen, now);
@@ -110,6 +113,34 @@ impl Hud {
         }
         if !self.call(&p, kit, screen) {
             self.find(&p, kit, screen);
+        }
+    }
+
+    /// Who speaks: names on the right edge, with a little sound that moves beside each.
+    fn voices(&self, p: &Painter, kit: &Kit, screen: Rect, now: f64) {
+        let own = match text_of(&self.voices["own"]) {
+            "deaf" => Some((kit.say("chat.deaf"), BAD)),
+            "yes" => Some((kit.say("chat.you_speak"), GOLD)),
+            _ => None,
+        };
+        let others = list(&self.voices["who"]).iter().map(|who| {
+            let colour = if yes(&who["mate"]) { CALM } else { TEXT };
+            (text_of(&who["name"]).to_owned(), colour)
+        });
+        let mut top = screen.center().y + 0.12 * screen.height();
+        for (n, (name, colour)) in own.into_iter().chain(others).enumerate() {
+            let galley = p.layout_no_wrap(name, Weight::Medium.font(SMALL), TEXT);
+            let size = vec2(galley.size().x + 44.0, 26.0);
+            let on = Rect::from_min_size(pos2(screen.right() - 16.0 - size.x, top), size);
+            p.rect_filled(on, 0.0, fine::DEEP.gamma_multiply(0.8));
+            for bar in 0..3 {
+                let swing = (now * 9.0 + f64::from(bar) * 1.9 + n as f64).sin().abs() as f32;
+                let tall = if colour == BAD { 3.0 } else { 4.0 + 11.0 * swing };
+                let at = pos2(on.left() + 12.0 + bar as f32 * 6.0, on.center().y);
+                p.rect_filled(Rect::from_center_size(at, vec2(3.0, tall)), 0.0, colour);
+            }
+            p.galley(pos2(on.left() + 34.0, on.center().y - galley.size().y / 2.0), galley, TEXT);
+            top = on.bottom() + 5.0;
         }
     }
 

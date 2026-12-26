@@ -73,7 +73,7 @@ class Guest(unittest.TestCase):
         text = (UNREAL / "make.py").read_text("utf-8")
         runs = re.findall(r"^    game\((.*)", text, re.M)
         self.assertEqual([r for r in runs if "settings()" not in r],
-                         ['"-FFMenu", f"-FFWorlds={player / \'worlds\'}", f"-GameUserSettingsINI={kept}", *the_land(), wide=1600, high=900, person=True)'])
+                         ['"-FFMenu", f"-FFWorlds={player / \'worlds\'}", f"-GameUserSettingsINI={kept}", *the_land(), "-ForceRes", wide=1600 * times, high=900 * times, person=True)'])
 
     def test_a_person_plays_with_their_own_settings_and_worlds(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(make, "HERE", Path(folder)), \

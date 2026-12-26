@@ -1,9 +1,9 @@
-# Handover: people and animals (2026-12-25)
+# Handover: people and animals (2026-12-26)
 
 Bodies, own arms, fighters with weapon, armour and team cloth, villagers and animals are in `unreal/Source/FFPeople` and
 `unreal/Make/people.py`. The pack `people-1` (shared folder `packs/people-1/`) holds all models. The scripts that make armour
 and weapons are in `characters/person/src/gear/`, those for animals in `characters/person/src/beasts/` (`beasts.py` makes
-the models, `look.py` pictures of them). After changing the pack run `builds/art/publish.py`.
+the models and with `--bones` the test's `beasts.txt`; `flesh.py` holds legs, eyes and locks; `look.py` pictures of them). After changing the pack run `builds/art/publish.py`.
 
 Animals: `FFBeast` moves the bones (walk, trot, gallop, hop, graze, look up, fall), `FFAnimals` decides which animal does
 what, in the wild and in the yards. `beasts.txt` in `unreal/Make/people_test/` holds the bones of the models for the test;
@@ -15,10 +15,11 @@ height of the saddle on to the rider in `FFPeople`.
 Not yet seen in Unreal: the animals and horses on bones. After taking them over, the people's models have to be imported anew.
 The old parts in the pack (`sheep_*`, `goose_*`, `dog_*`) can go once no version in use reads them.
 
-Clothes and hair of villagers: `folk_*` in the pack, made by `gear/folk.py` and fitted by `gear/fit.py` to the clips; order and
-choice in `FFVillagers.h`, dyes in `AFFPeople::Wear`. A new piece goes at the end of `Folk` and of the list in `AFFPeople::Load`.
-`soft.py` makes the second face. `armour.py` also takes the cap off all three bodies (`worker_bare`, `worker_1_bare`, `worker_2_bare`); without them those farther
-off keep it. Not yet seen in Unreal either, nor are the threads and hairs of `grained` in `people.py`.
+Heads and bodies: `characters/person/src/folk/` (`human.py` and `faces.py` the shapes, `skinned.py` paint and locks, `hairs.py` hair
+and beards, `bodies.py` writes the bodies). Clothes: `folk_*`, made by `gear/folk.py` on those bodies and fitted by `gear/fit.py`
+to the clips; order and choice in `FFVillagers.h`, dyes in `AFFPeople::Wear`. A new piece goes at the end of `Folk` and of the
+list in `AFFPeople::Load`. A villager's shirt is cut away under the tunic, so it never goes without one. `armour.py` takes the
+cap off the farther bodies. Not yet seen in Unreal.
 
 Villagers walk the villages and the town (`FFVillagers.h`, drawn by `AFFPeople::AddVillagers`, places from
 `ff_settlements`).

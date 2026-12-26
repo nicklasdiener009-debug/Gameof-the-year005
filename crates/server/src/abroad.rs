@@ -128,7 +128,11 @@ impl Abroad {
     pub fn open(folder: &Path, lobby: &str, address: String) -> Result<Self, String> {
         let wrong = || format!("--lobby: `{lobby}` is not ADDRESS#FINGERPRINT");
         let (at, fingerprint) = lobby.split_once('#').ok_or_else(wrong)?;
-        let at = at.to_socket_addrs().ok().and_then(|mut all| all.next()).ok_or_else(wrong)?;
+        let mut found = at.to_socket_addrs().map_err(|e| match e.kind() {
+            std::io::ErrorKind::InvalidInput => wrong(),
+            _ => format!("can't find the lobby {at}: {e}"),
+        })?;
+        let at = found.next().ok_or_else(wrong)?;
         let lobby = (at, fingerprint.parse().map_err(|_| wrong())?);
         Ok(Self {
             key: key(folder)?,

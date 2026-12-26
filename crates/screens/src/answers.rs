@@ -1,6 +1,6 @@
 //! Turns a question into an answer. `README.md` lists them.
 
-use crate::catalogue::Knack;
+use crate::catalogue::{Knack, BRANCHES};
 use crate::start::Start;
 use crate::{
     count, line, plan, process, Amount, Catalogue, Clock, ClockState, Game, Open, Setup, Standing, Transport, Wish,
@@ -25,6 +25,8 @@ const MARKET: &str = "market_hall";
 
 /// The first stage from which a player may join a guild; the server holds to the same.
 const GUILDS_FROM: u32 = 2;
+/// What skills give that waits for the skill key.
+const ON_KEY: [&str; 5] = ["cry", "hurl", "raise_wall", "hold_walls", "scan"];
 
 impl Screens {
     pub fn new(all: Catalogue, game: Game) -> Self {
@@ -52,6 +54,7 @@ impl Screens {
                 "marks_taken": self.game.marks_taken, "join_code": self.game.join_code})),
             "character" => Some(json!({"look": self.game.look})),
             "trades" => Some(self.trades()),
+            "skills" => Some(self.skills()),
             "raid" => {
                 let mut answer = json!(self.game.raid);
                 answer["report"] = json!(self.game.raid_report.is_some());
@@ -111,6 +114,7 @@ impl Screens {
         names("stage", all.stages.keys().collect());
         names("guild", all.guilds.keys().collect());
         names("unlock", all.unlocks.keys().collect());
+        names("skill", all.skills.keys().collect());
         for u in all.unlocks.values() {
             let from_data = format!("unlock.{}.name", u.id);
             texts.entry(from_data).or_insert(json!(u.name));
@@ -301,6 +305,8 @@ impl Screens {
             "speed": at.setup.speed, "speed_pct": now.as_ref().map(|p| p.speed_pct), "speeds": speeds,
             "now": now, "holds": at.holds.iter().map(|s| json!({"item": s.item, "amount": s.amount})).collect::<Vec<_>>(),
             "choices": choices, "slots": slots,
+            // What can be made here with one's own hands.
+            "by_hand": self.hand(Some(&m.id)),
             "market": (m.id == MARKET).then(|| self.market()),
         }))
     }
@@ -310,13 +316,16 @@ impl Screens {
         stacks.iter().map(|s| json!({"item": s.item, "amount": s.amount, "stack": most(&s.item)})).collect()
     }
 
-    fn bag(&self) -> Value {
-        let by_hand: Vec<Value> = self
+    /// What can be made by hand, with how often what is carried reaches. With `at`, only what belongs to that station.
+    fn hand(&self, at: Option<&str>) -> Vec<Value> {
+        let mine = self.game.skills.iter().filter_map(|s| self.all.skills.get(s));
+        let skilled: Vec<&String> = mine.flat_map(|s| &s.by_hand).collect();
+        self
             .open("now")
             .recipes
             .iter()
             .filter_map(|r| self.all.recipes.get(r))
-            .filter(|r| r.by_hand)
+.filter(|r| (r.by_hand || skilled.contains(&&r.id)) && at.is_none_or(|m| r.machines.iter().any(|i| i == m)))
             .map(|r| {
                 let (inputs, _) = self.price(&r.inputs);
                 let times = r.inputs.iter().map(|i| (f64::from(self.game.carries(&i.item)) / i.amount).floor());
@@ -324,8 +333,11 @@ impl Screens {
                 json!({"recipe": r.id, "category": category, "inputs": inputs, "outputs": r.outputs, "seconds": r.duration_ms / 1000.0,
                     "times": times.fold(f64::INFINITY, f64::min)})
             })
-            .collect();
-        json!({"slots": self.game.bag_slots, "stacks": self.stacks(&self.game.bag), "by_hand": by_hand})
+            .collect()
+    }
+
+    fn bag(&self) -> Value {
+        json!({"slots": self.game.bag_slots, "stacks": self.stacks(&self.game.bag), "by_hand": self.hand(None)})
     }
 
     fn chest(&self, entity: u64) -> Option<Value> {
@@ -430,7 +442,6 @@ impl Screens {
                 "guild": self.game.guild, "guilds_open": self.guilds_open()})
     }
 
-    /// The trades and what can be eaten and drunk, and what the player has of both.
     /// Who of the team is here, with the names of their trades.
     fn members(&self) -> Value {
         let name = |id: &String| self.all.trades.get(id).map_or_else(|| id.clone(), |t| t.name.clone());
@@ -442,9 +453,57 @@ impl Screens {
         self.game.team.iter().map(one).collect()
     }
 
+    /// The branches of skills with the player's rank in each, and for every skill whether they have it, can press it,
+    /// and if not, why.
+    fn skills(&self) -> Value {
+        let (all, game) = (&self.all, &self.game);
+        let order = |stage: &str| all.stages.get(stage).map_or(0, |s| s.order);
+        let have = |id: &String| game.skills.contains(id);
+        let branches: Vec<Value> = (BRANCHES.iter().enumerate())
+            .map(|(b, branch)| {
+                let mut skills: Vec<_> = all.skills.values().filter(|s| s.branch == *branch).collect();
+                skills.sort_by_key(|s| s.number);
+                let (rank, tenths) = game.ranks.get(b).copied().unwrap_or_default();
+                let used = skills.iter().filter(|s| have(&s.knack.id)).count();
+                let open = usize::from(rank).saturating_sub(used);
+                let skills: Vec<Value> = (skills.iter())
+                    .map(|s| {
+                        let id = &s.knack.id;
+                        let mine = have(id);
+                        let why = if mine {
+                            let rests = skills.iter().any(|o| o.needs == *id && have(&o.knack.id));
+                            if rests {
+                                "carries"
+                            } else {
+                                ""
+                            }
+                        } else if order(&game.stage) < order(&s.stage) {
+                            "stage"
+                        } else if !s.needs.is_empty() && !have(&s.needs) {
+                            "needs"
+                        } else if open == 0 {
+                            "rank"
+                        } else if game.skills.len() >= game.skills_most as usize {
+                            "full"
+                        } else {
+                            ""
+                        };
+                        json!({"id": id, "name": s.knack.name, "description": s.knack.description, "mine": mine,
+                            "why": why, "key": ON_KEY.contains(&&*s.ability), "makes": s.by_hand,
+                            "new": !s.ability.is_empty() || !s.by_hand.is_empty(), "rests": game.rests.get(id), "needs": s.needs, "changes": changes(&s.knack),
+                            "needs_name": all.skills.get(&s.needs).map(|n| &n.knack.name),
+                            "stage": all.stages.get(&s.stage).map(|n| &n.name)})
+                    })
+                    .collect();
+                json!({"id": branch, "rank": rank, "tenths": tenths, "open": open, "skills": skills})
+            })
+            .collect();
+        json!({"have": game.skills.len(), "most": game.skills_most, "branches": branches})
+    }
+
+    /// The trades and what can be eaten and drunk, and what the player has of both.
     fn trades(&self) -> Value {
         let all = &self.all;
-        let changes = |k: &Knack| k.changes().iter().map(|(of, n)| json!({"of": of, "n": n})).collect::<Vec<_>>();
         let trades: Vec<Value> = (all.trades.values())
             .map(|t| {
                 json!({"id": t.id, "name": t.name, "description": t.description,
@@ -636,4 +695,9 @@ impl Screens {
     pub(crate) fn standing(&mut self, entity: u64) -> Option<&mut Standing> {
         self.game.machines.iter_mut().find(|m| m.entity == entity)
     }
+}
+
+/// What a trade, a meal or a skill changes.
+fn changes(knack: &Knack) -> Vec<Value> {
+    knack.changes().iter().map(|(of, n)| json!({"of": of, "n": n})).collect()
 }

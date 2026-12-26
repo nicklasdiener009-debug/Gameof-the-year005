@@ -21,6 +21,7 @@ YARD_CM = 4200               # a square that stays free for the chests of all li
 KIT = {"plank": 200, "rope": 200, "peg": 50}         # of this much, for the belts and shafts of a whole line
 LOAD = 28                    # slots of the bag for one trip with the price of an unlock
 AT_ONCE = 6                 # machines whose materials are fetched in one go
+BUILDS_MIN = 20             # what a long line takes to build
 CROWD_CM = 150              # every machine nearby makes a building site this much less attractive
 
 
@@ -661,12 +662,8 @@ class StageBot:
         want = delivery(self.d, self.stage, self.v["delivery_pct"])
         while self.stage not in self.v["stages_done"]:
             short = self.short(want)
-            for item, n in short.items():
-                # Enough lines side by side to deliver everything in about six hours, for a team in less.
-                hands = len(self.team.players)
-                while (self.count_lines(item) < min(3 * hands, max(1, n / self.per_minute(self.tree(item)) / 60 / 6 * hands))
-                       and self.room_for_another(item)):
-                    yield from self.build_line(item)
+            while item := self.too_few(short):
+                yield from self.build_line(item)
             short = self.short(want)
             if not short:
                 continue
@@ -741,6 +738,18 @@ class StageBot:
         got = self.v["delivered"].get(self.stage, {})
         return {i: n - got.get(i, 0) for i, n in want.items() if n > got.get(i, 0)}
 
+    def too_few(self, short):
+        """Something to deliver that is worth one more line. Side by side they make everything in about two hours, for a
+        team in less, and a line has to save more time than it takes to build."""
+        hands = len(self.team.players)
+        for item, n in short.items():
+            alone, lines = n / self.per_minute(self.tree(item)), self.count_lines(item)       # minutes of one line
+            if lines and (lines >= min(3 * hands, alone / 120 * hands) or alone / lines - alone / (lines + 1) < BUILDS_MIN):
+                continue
+            if self.room_for_another(item):
+                return item
+        return None
+
     def count_lines(self, item):
         """Lines that work, and those that somebody builds."""
         return len(self.lines.get(item, ())) + sum(j.item == item and j.owner is not None for j in self.team.jobs)
@@ -770,6 +779,11 @@ class StageBot:
                     if seconds is None or seconds > HAND_LIMIT_S:
                         yield from self.build_line(item)
                         return
+        # Then for the stage itself, so that they fill their chests meanwhile.
+        want = self.short(delivery(self.d, self.stage, self.v["delivery_pct"]))
+        if item := self.too_few({i: n for i, n in want.items() if i in self.lines}):
+            yield from self.build_line(item)
+            return
         yield from self.keep_going()
         yield from self.wait(5 * TICKS, "waiting for others")
 
