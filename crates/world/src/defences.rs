@@ -11,7 +11,7 @@ use ff_api::{
 use ff_base::{Pos, TICKS_PER_SECOND};
 use ff_building::{Built, Kind, Shape};
 use ff_content::{ItemId, MachineId, StructureId};
-use ff_players::{body, Input};
+use ff_players::body;
 use ff_raids::{Beating, Sign, Standing, Tool, Trick};
 use std::collections::BTreeSet;
 
@@ -140,6 +140,26 @@ impl World {
             _ => return None,
         };
         Some(Placed { on: Standing { id, tool, site: built.site, owner: built.team }, pos })
+    }
+
+    /// The kennels of a team whose dogs would run now: fed, and not asleep from bait.
+    pub(crate) fn kennels(&self, team: TeamId) -> Vec<(EntityId, Pos)> {
+        let Some(kind) = self.content.find_machine("kennel") else { return vec![] };
+        let all: BTreeSet<EntityId> = self.building.of_team(team, Kind::Machine(kind)).collect();
+        all.into_iter().filter_map(|id| Some((id, self.kennel(id)?))).collect()
+    }
+
+    /// Where this kennel stands, if its dogs would run now.
+    pub(crate) fn kennel(&self, id: EntityId) -> Option<Pos> {
+        let placed = self.tool(id, self.building.get(id)?, false).filter(|p| p.on.tool == Tool::Dogs {})?;
+        self.hours.raids.works(self.tick(), id).then_some(placed.pos)
+    }
+
+    pub(crate) fn block_at(&self, id: EntityId) -> Option<Pos> {
+        match self.building.get(id)?.shape {
+            Shape::Block { pos, .. } => Some(pos),
+            Shape::Line { .. } => None,
+        }
     }
 
     /// The fodder that lies in a pen or kennel.
@@ -286,24 +306,22 @@ impl World {
         match tool {
             Tool::SpikeBed {} => self.spiked(raider),
             Tool::Snare {} => {
-                self.hours.raids.stop_pulling(raider);
-                let turn = self.players.get(raider).map_or(0, |p| p.input.turn);
-                let _ = self.players.set_input(raider, Input { turn, ..Input::default() });
-                self.fights.stop_walking(raider);
+                self.stand_still(raider);
                 self.stung(raider, 0);
             }
             _ => {}
         }
     }
 
-    /// Whether a snare has this player by the ankle now. Only snares that have just gone off
+    /// Whether a snare or a hound has this player by the leg now. Only snares that have just gone off
     /// are looked at, so this is cheap enough to ask at every step a client sends.
     pub(crate) fn is_snared(&self, player: PlayerId) -> bool {
         let lasts = self.number("snare_hold_seconds", 5) * TICKS_PER_SECOND;
-        self.hours.raids.rang_within(self.tick(), lasts).any(|id| {
-            let snare = self.placed(id).is_some_and(|p| p.on.tool == Tool::Snare {});
-            snare && self.steps_on(player, id)
-        })
+        self.hounds.hold(player, self.step)
+            || self.hours.raids.rang_within(self.tick(), lasts).any(|id| {
+                let snare = self.placed(id).is_some_and(|p| p.on.tool == Tool::Snare {});
+                snare && self.steps_on(player, id)
+            })
     }
 
     /// Whether this structure is a trap, which a site holds only so many of.

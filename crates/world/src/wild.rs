@@ -109,13 +109,17 @@ impl World {
             places.iter().any(|p| at.within(Pos::new(p.0, 0, p.1), reach))
         };
         let beasts = self.beasts.all().filter_map(|(id, _)| self.beast_seen(id, step)).filter(close);
-        calm.chain(beasts).collect()
+        let hounds = self.hounds.all().filter_map(|(id, _)| self.hound_seen(id, step)).filter(close);
+        calm.chain(beasts).chain(hounds).collect()
     }
 
     /// One animal at a step, unless it is gone for now.
     pub fn game(&self, id: u16, step: u64) -> Option<Seen> {
         if self.beasts.get(id).is_some() {
             return self.beast_seen(id, step);
+        }
+        if let Some(hound) = self.hound_seen(id, step) {
+            return Some(hound);
         }
         let solids = (&*self.map, &self.building);
         self.wild.look(Land { ground: &*self.map, solids: &solids }, id, step)
@@ -156,7 +160,7 @@ impl World {
         let calm: Vec<Seen> = self
             .game_near(step, &places, farthest + ALARM_MM)
             .into_iter()
-            .filter(|a| !a.fleeing && self.beasts.get(a.id).is_none())
+            .filter(|a| a.kind < 3 && !a.fleeing && self.beasts.get(a.id).is_none())
             .collect();
         let mut scared: Vec<(u16, (i32, i32))> = calm
             .iter()
@@ -217,7 +221,7 @@ impl World {
     pub(crate) fn hit_game(&mut self, id: u16, by: PlayerId) {
         let Some(player) = self.players.get(by) else { return };
         let who = Who { id: by, team: player.team, pos: player.pos };
-        if self.arrow_in_beast(id, by) {
+        if self.hound_struck(id, by) || self.arrow_in_beast(id, by) {
             return;
         }
         let step = self.step;

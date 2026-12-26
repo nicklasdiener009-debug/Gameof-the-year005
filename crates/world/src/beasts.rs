@@ -313,6 +313,17 @@ impl World {
         self.bring_home(who, hide.into_iter().filter(|s| s.amount > 0).collect());
     }
 
+    /// Who of these is swinging a blade at something that stands here, from close by.
+    pub(crate) fn blade_at(&self, at: Pos, of: impl Fn(&Self, PlayerId) -> bool) -> Option<PlayerId> {
+        self.fights.held().filter(|p| of(self, *p)).find(|p| {
+            let swings = self.fights.fighter(*p).is_some_and(|f| f.phase == SWING);
+            let Some((pos, turn)) = self.fights.stands(*p).filter(|_| swings) else { return false };
+            let ahead = between(towards(pos, at), turn).unsigned_abs() < AHEAD;
+            let near = ahead && flat(pos, at) <= BLADE_MM && pos.y.abs_diff(at.y) <= UP_MM;
+            near && self.stray_sees(pos, at)
+        })
+    }
+
     /// A blade that is being swung at it from close by.
     fn blades_meet(&mut self, id: u16) {
         let Some(b) = self.beasts.get(id) else { return };
@@ -321,14 +332,7 @@ impl World {
         }
         let at = Pos::new(b.x, self.map.height(b.x, b.z), b.z);
         let kind = b.kind;
-        let holders: Vec<PlayerId> = self.fights.held().collect();
-        let by = holders.into_iter().find(|p| {
-            let swings = self.fights.fighter(*p).is_some_and(|f| f.phase == SWING);
-            let Some((pos, turn)) = self.fights.stands(*p).filter(|_| swings) else { return false };
-            let ahead = between(towards(pos, at), turn).unsigned_abs() < AHEAD;
-            let near = ahead && flat(pos, at) <= BLADE_MM && pos.y.abs_diff(at.y) <= UP_MM;
-            near && self.stray_sees(pos, at)
-        });
+        let by = self.blade_at(at, |_, _| true);
         let Some(by) = by else { return };
         if let Some(b) = self.beasts.all.get_mut(&id) {
             b.met = self.step;

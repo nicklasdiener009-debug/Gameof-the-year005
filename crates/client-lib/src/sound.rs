@@ -262,6 +262,7 @@ impl Listening {
             };
             let gear = |player: u32| client.swords().iter().find(|s| s.player.0 == player).map(|s| s.gear);
             let which = match b.what {
+                1 if b.by == ff_api::BEASTS + 4 => 5,
                 1 => struck(gear(b.by), gear(b.who), b.part),
                 TOUCHED if b.part >= 0 => struck(gear(b.by), gear(b.who), b.part),
                 2 | 3 | TOUCHED => blocked(gear(b.by), gear(b.who)),
@@ -932,6 +933,8 @@ fn heard(client: &Client, h: &Happened) -> Option<(String, usize, Option<Place>)
                 Event::PartDropped { pos } => {
                     return Some(("Event.PartDropped".into(), 0, Some(metres(&pos))));
                 }
+                // Wild animals and hounds are heard where they run.
+                Event::Noticed { by, .. } if by.0 > ff_api::BEASTS && by.0 < ff_api::BEASTS + 256 => return None,
                 Event::Noticed { pos, .. } => return Some(("Event.Noticed".into(), 0, Some(metres(&pos)))),
                 Event::HorseDown { entity, .. } | Event::HorseUp { entity } => {
                     let v = client.vehicles().iter().find(|v| v.entity == entity);

@@ -30,6 +30,7 @@ mod gear;
 mod guards;
 mod guests;
 mod guilds;
+mod hounds;
 mod lessons;
 mod market;
 mod marks;
@@ -114,6 +115,7 @@ pub struct World {
     animals: Animals,
     wild: ff_animals::Wild,
     beasts: beasts::Beasts,
+    hounds: hounds::Hounds,
     carts: Carts,
     fights: Fights,
     folk: folk::AllFolk,
@@ -214,6 +216,7 @@ impl World {
             sparring,
             stray_comes: None,
             beasts: Default::default(),
+            hounds: Default::default(),
             looks: BTreeMap::new(),
             travel: None,
             marks: BTreeMap::new(),
@@ -311,6 +314,8 @@ impl World {
         self.hunt_blueprints();
         self.tick_wild();
         self.beasts_step();
+        self.blades_meet_hounds();
+        self.hounds_step();
     }
 
     pub fn step(&self) -> u64 {

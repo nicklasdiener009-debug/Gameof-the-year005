@@ -93,6 +93,12 @@ pub fn news(client: &Client, event: &Event) -> Option<Value> {
         Event::Noticed { by, who, .. } if Some(*who) == client.player() && *by == PlayerId(BEASTS + 1) => {
             json!({"what": "boar"})
         }
+        Event::Noticed { by, who, .. } if Some(*who) == client.player() && *by == PlayerId(BEASTS + 4) => {
+            json!({"what": "hounds"})
+        }
+        Event::Struck { by, who, .. } if Some(*who) == client.player() && *by == PlayerId(BEASTS + 4) => {
+            json!({"what": "hound_holds"})
+        }
         Event::FindForetold { kind, pos } => {
             json!({"what": "find_foretold", "find": find(*kind)?, "at": place_at(client, *pos)})
         }

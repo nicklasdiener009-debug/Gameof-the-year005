@@ -1609,6 +1609,185 @@ mod here {
         g.assert_balanced();
     }
 
+    /// Ada's fed kennel north of her start, and Eve on her land, not yet near it.
+    fn with_hounds(more: &[(&str, i64)]) -> (Game, Vec<PlayerId>, EntityId, Pos) {
+        let (mut g, all) = at_war_with(&[("Eve", 1)], |c| {
+            for (id, value) in more {
+                assert!(c.balance.insert((*id).into(), *value).is_some(), "{id} is not in the balance files");
+            }
+        });
+        g.conjure(&["carved_oak", "iron_grate", "leather"]);
+        let a = home(&g, 0);
+        let kennel = g.place("kennel", a.x - 6000, a.z + 14_000, 0);
+        feed(&mut g, kennel, a.x - 6000, a.z + 9500);
+        begin(&mut g, &all);
+        go(&mut g, all[1], a.x - 6000, a.z - 6000);
+        assert!(g.w.hounds().is_empty(), "too far off to smell anybody");
+        (g, all, kennel, a)
+    }
+
+    /// Lets the world go on for so long, and counts how often this raider is taken hold of.
+    fn holds(g: &mut Game, raider: PlayerId, seconds: u32) -> usize {
+        let mut times = 0;
+        for _ in 0..seconds {
+            self::seconds(g, 1);
+            let grip = |e: &Event| {
+                let hound = PlayerId(BEASTS + 4);
+                matches!(e, Event::Struck { by, who, damage: 0, .. } if *by == hound && *who == raider)
+            };
+            times += g.w.take_events().iter().filter(|e| grip(e)).count();
+        }
+        times
+    }
+
+    #[test]
+    fn hounds_hold_a_raider_a_few_times_and_never_wound() {
+        let (mut g, all, _, a) = with_hounds(&[]);
+        let eve = all[1];
+        // Their own people may stand beside them.
+        go(&mut g, all[0], a.x - 6000, a.z + 8500);
+        assert!(g.w.hounds().is_empty());
+        let run =
+            PlayerCommand::Move { right: Axis::default(), forward: Axis::new(127), turn: 0, jump: false, sprint: true };
+        g.try_as(eve, run.clone()).unwrap();
+        let mut held = None;
+        for _ in 0..10 * 60 {
+            g.run(1);
+            let gripped =
+                |e: &Event| matches!(e, Event::Struck { by: PlayerId(by), who, .. } if *by > BEASTS && *who == eve);
+            if g.w.take_events().iter().any(gripped) {
+                held = Some(g.w.players().get(eve).unwrap().pos);
+                break;
+            }
+        }
+        let held = held.expect("nobody took hold of her");
+        assert_eq!(g.w.hounds().all().count(), 2);
+        let near = g.w.game_near(g.w.step(), &[(held.x, held.z)], 30_000);
+        assert_eq!(near.iter().filter(|s| s.kind == 4).count(), 2, "everybody near is told of them");
+        // Saved while one holds her, it holds her all the same, and all goes on alike.
+        let mut again = loaded(&g.w, &g.w.sections()).unwrap();
+        for _ in 0..90 {
+            g.try_as(eve, run.clone()).unwrap();
+            again.apply(&Command::Player { player: eve, command: run.clone() }).unwrap();
+            g.w.advance();
+            again.advance();
+        }
+        assert!(again.sections() == g.w.sections());
+        assert_eq!(g.w.players().get(eve).unwrap().pos, held);
+        g.run(60);
+        g.try_as(eve, run).unwrap();
+        g.run(30);
+        assert_ne!(g.w.players().get(eve).unwrap().pos, held, "let go");
+        let stand = PlayerCommand::Move {
+            right: Axis::default(),
+            forward: Axis::default(),
+            turn: 0,
+            jump: false,
+            sprint: false,
+        };
+        g.try_as(eve, stand).unwrap();
+        g.w.take_events();
+        assert_eq!(holds(&mut g, eve, 90), 3, "four times in a raid and no more");
+        assert_eq!(life(&g, eve), 100);
+        assert_eq!(life(&g, all[0]), 100);
+        // Away from the kennel they give up and go in again.
+        go(&mut g, eve, a.x - 6000, a.z - 48_000);
+        seconds(&mut g, 40);
+        assert_eq!(g.w.hounds().all().count(), 0);
+        g.assert_balanced();
+    }
+
+    #[test]
+    fn a_hound_that_is_struck_goes_home_and_stays_there() {
+        let (mut g, all, _, a) = with_hounds(&[("hound_holds_per_raid", 0), ("hound_pack", 1)]);
+        let eve = all[1];
+        go(&mut g, eve, a.x - 6000, a.z + 8500);
+        seconds(&mut g, 2);
+        let first = g.w.hounds().all().next().expect("none came out").0;
+        g.try_as(eve, PlayerCommand::Draw {}).unwrap();
+        let swing = |g: &Game, step: u64| {
+            let at = g.w.players().get(eve).unwrap().pos;
+            let (_, h) = g.w.hounds().all().find(|(id, _)| *id == first)?;
+            h.prey?;
+            let (x, z) = (i64::from(h.x - at.x), i64::from(h.z - at.z));
+            Some(PlayerCommand::Fight {
+                seen: g.w.step() + 1,
+                yaw: if step / 90 % 2 == 0 { -70_000 } else { 70_000 },
+                pitch: 30_000,
+                turn: ff_combat::Field::looks(ff_combat::maths::atan2(-x, z)),
+                reach: 0,
+                buttons: if step % 90 < 40 { ff_combat::POWER } else { 0 },
+                right: Axis::new(0),
+                forward: Axis::new(0),
+            })
+        };
+        let mut step = 0;
+        while let Some(wish) = swing(&g, step) {
+            let _ = g.try_as(eve, wish);
+            g.run(1);
+            step += 1;
+            assert!(step < 60 * 60, "never struck: {:?}", g.w.hounds());
+        }
+        // The blade comes to rest first.
+        seconds(&mut g, 15);
+        g.try_as(eve, PlayerCommand::Sheathe {}).unwrap();
+        g.w = loaded(&g.w, &g.w.sections()).unwrap();
+        seconds(&mut g, 5);
+        assert_eq!(g.w.hounds().all().count(), 0, "it stays in, though she stands before the kennel");
+        g.assert_balanced();
+    }
+
+    #[test]
+    fn bait_can_be_laid_among_hounds_and_calls_them_back() {
+        let (mut g, all, kennel, a) = with_hounds(&[("hound_rest_seconds", 5), ("hound_holds_per_raid", 50)]);
+        let eve = all[1];
+        let bait = give(&mut g, eve, "drowsy_bait");
+        g.w = loaded(&g.w, &g.w.sections()).unwrap();
+        // They do not hold whoever is at it.
+        let mut laid = false;
+        for _ in 0..60 * 60 {
+            let (x, z) = (a.x - 6000, a.z + 9500);
+            let at = g.w.players().get(eve).unwrap().pos;
+            let there = (at.x - x).abs() < 600 && (at.z - z).abs() < 600;
+            let forward = Axis::new(if there { 0 } else { 127 });
+            let walk = PlayerCommand::Move { right: Axis::new(0), forward, turn: 0, jump: false, sprint: false };
+            g.try_as(eve, walk).unwrap();
+            g.run(1);
+            laid = there && g.try_as(eve, PlayerCommand::BeatTool { structure: kennel, item: bait }).is_ok();
+            if laid {
+                break;
+            }
+        }
+        assert!(laid);
+        assert_eq!(g.w.hounds().all().count(), 2);
+        g.w.take_events();
+        assert_eq!(holds(&mut g, eve, 4), 0);
+        seconds(&mut g, 15);
+        assert_eq!(g.w.hounds().all().count(), 0, "asleep");
+        g.assert_balanced();
+    }
+
+    #[test]
+    fn hungry_hounds_stay_in_and_soft_boots_get_closer() {
+        for (boots, z, out) in [(false, 1000, 2), (true, 1000, 0), (true, 8500, 2)] {
+            let (mut g, all, _, a) = with_hounds(&[]);
+            if boots {
+                give(&mut g, all[1], "soft_boots");
+            }
+            go(&mut g, all[1], a.x - 6000, a.z + z);
+            seconds(&mut g, 1);
+            assert_eq!(g.w.hounds().all().count(), out, "soft boots: {boots}, {z}");
+        }
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        g.conjure(&["carved_oak", "iron_grate", "leather"]);
+        let a = home(&g, 0);
+        g.place("kennel", a.x - 6000, a.z + 14_000, 0);
+        begin(&mut g, &all);
+        go(&mut g, all[1], a.x - 6000, a.z + 8500);
+        seconds(&mut g, 2);
+        assert!(g.w.hounds().is_empty());
+    }
+
     #[test]
     fn the_homing_stone_takes_a_raider_home() {
         let (mut g, all) = at_war(&[("Eve", 1)]);

@@ -246,10 +246,10 @@ typedef struct FfBody {
 /* A deer, boar or hare in the wild. An arrow hunts it. */
 typedef struct FfAnimal {
     uint32_t id;      /* stays for as long as the animal lives */
-    uint32_t kind;    /* 0 a deer, 1 a boar, 2 a hare */
+    uint32_t kind;    /* 0 a deer, 1 a boar, 2 a hare, 3 a wolf, 4 a hound out of its kennel */
     FfPoint feet;
     uint32_t heading; /* 1/65536 of a turn */
-    uint32_t fleeing; /* 1: it runs */
+    uint32_t fleeing; /* 1: it runs; a hound: it is on its way home */
 } FfAnimal;
 
 /* A horse or a hand cart. FF_TAKE, FF_PUT, FF_REMOVE and ff_machine work with it, too. */
