@@ -1,6 +1,7 @@
 //! What the engine reads: filled by a server connection or by the made-up land.
 
 use crate::fights::{Health, Sword};
+use crate::floating::Drift;
 use crate::hands::Hands;
 use crate::near::{around, Index};
 use crate::walker::Walker;
@@ -155,6 +156,9 @@ pub struct Vehicle {
     pub health_pct: u8,
     /// It lies there. Everybody may open it, nobody can ride it.
     pub down: bool,
+    /// What a horse was bred to, and whether it is still a foal.
+    pub traits: ff_animals::Traits,
+    pub young: bool,
     /// `None` when it isn't ours to look into.
     pub luggage: Option<Vec<Stack>>,
 }
@@ -315,6 +319,16 @@ pub struct TeamMap {
     pub built: Vec<(i16, i16)>,
 }
 
+/// Something of the own team that is being raised by hand.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Outline {
+    pub kind: BuildKind,
+    /// The middle of its floor.
+    pub pos: Pos,
+    pub turn: u8,
+    pub fitted: BTreeMap<ItemId, u32>,
+}
+
 /// Goods on the ground that wait to be taken.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Parcel {
@@ -367,6 +381,10 @@ pub struct View {
     pub offers: BTreeMap<EntityId, OfferSeen>,
     /// Those of the own team in sight.
     pub parcels: BTreeMap<EntityId, Parcel>,
+    pub outlines: BTreeMap<EntityId, Outline>,
+    pub drifts: Vec<Drift>,
+    /// On the made-up land without a server, where everything is set up at once.
+    pub alone: bool,
     /// The old machines the team has learned from, by x and z.
     pub searched: BTreeSet<(i32, i32)>,
     /// The one the player stands at, and how far the search is in percent.
@@ -456,6 +474,9 @@ impl View {
             routes: BTreeMap::new(),
             offers: BTreeMap::new(),
             parcels: BTreeMap::new(),
+            outlines: BTreeMap::new(),
+            drifts: vec![],
+            alone: false,
             searched: BTreeSet::new(),
             searching: None,
             vehicles: vec![],
@@ -507,6 +528,8 @@ impl View {
         (self.health, self.does, self.part_lies) = (fresh.health, fresh.does, None);
         self.treating = None;
         self.parcels = fresh.parcels;
+        self.outlines = fresh.outlines;
+        self.drifts = fresh.drifts;
         (self.unlocks, self.progress) = (fresh.unlocks, fresh.progress);
         (self.party, self.round) = (None, None);
         self.empty_chests.clear();
@@ -740,8 +763,11 @@ impl View {
                     return Err(Refusal::TooFar {});
                 }
                 self.may_have(kind)?;
-                if ff_terrain::VeinWork::of(content, kind).is_some() {
-                    land.vein_to_work(content, *pos).ok_or(Refusal::NotPossibleHere {})?;
+                if let Some(work) = ff_terrain::VeinWork::of(content, kind) {
+                    land.vein_to_work(content, work, *pos).ok_or(Refusal::NotPossibleHere {})?;
+                }
+                if !land.has_its_river(content, kind, *pos) {
+                    return Err(Refusal::NotPossibleHere {});
                 }
                 let bodies = self.bodies();
                 let site = land.site_at(pos.x, pos.z);
@@ -852,7 +878,10 @@ impl View {
             Err(Refusal::NotYours {})
         } else if far {
             Err(Refusal::TooFar {})
+        } else if matches!(command, PlayerCommand::Put { .. }) && v.young {
+            Err(Refusal::NotPossibleHere {})
         } else if !hands && (v.down || v.rider.is_some() && !(mount && v.rider_away))
+            || mount && v.young
             || mount && self.walker.riding.is_some()
             || matches!(command, PlayerCommand::Remove { .. }) && v.health_pct < 100
         {
@@ -912,11 +941,44 @@ impl View {
             return Err(Refusal::Busy {});
         }
         let horse = |v: &&Vehicle| self.content.transport(v.kind).is_some_and(|t| t.kind == TransportKind::Mount);
-        let own = self.vehicles.iter().filter(horse).filter(|v| v.team == self.team && v.rider.is_none() && !v.down);
+        let own = self
+            .vehicles
+            .iter()
+            .filter(horse)
+            .filter(|v| v.team == self.team && v.rider.is_none() && !v.down && !v.young);
         let near = own.map(|v| v.pos.distance(self.walker.pos)).min().ok_or(Refusal::NoSuchThing {})?;
         let more = if self.able(Ability::LongWhistle) { self.far("skill_whistle_mm", 0) } else { 0 };
         let reach = self.far("horse_call_mm", ff_animals::CALL_MM).max(more);
         (near <= reach).then_some(()).ok_or(Refusal::TooFar {})
+    }
+
+    /// Whether placing this may only set out an outline, for which nothing is paid yet.
+    pub fn raises(&self, kind: &BuildKind) -> bool {
+        self.by_hand() && ff_building::is_raised(&self.content, kind)
+    }
+
+    pub fn by_hand(&self) -> bool {
+        !self.alone && self.content.balance.get("raise_by_hand").is_some_and(|n| *n > 0)
+    }
+
+    /// Working on an outline or taking it away. `None` if it is none.
+    fn use_outline(&self, command: &PlayerCommand) -> Option<Result<(), Refusal>> {
+        let (entity, reach) = match *command {
+            PlayerCommand::Raise { outline } => (outline, HAND_REACH_MM),
+            PlayerCommand::Remove { entity } => (entity, BUILD_REACH_MM),
+            _ => return None,
+        };
+        let Some(o) = self.outlines.get(&entity) else {
+            return matches!(command, PlayerCommand::Raise { .. }).then_some(Err(Refusal::NoSuchThing {}));
+        };
+        let space = ff_building::outline_space(&self.content, &o.kind, o.pos, o.turn);
+        if space.is_none_or(|s| s.distance(self.walker.pos) > reach) {
+            return Some(Err(Refusal::TooFar {}));
+        }
+        let missing = ff_building::still_missing(&self.content, &o.kind, &o.fitted);
+        let helps = missing.is_empty() || missing.iter().any(|(item, _)| self.count(*item) > 0);
+        let raises = matches!(command, PlayerCommand::Raise { .. });
+        Some(if raises && !helps { Err(Refusal::NotEnoughItems {}) } else { Ok(()) })
     }
 
     /// Taking out of a parcel. `None` if it is no parcel.
@@ -1268,7 +1330,24 @@ impl View {
         match (self.plan(command), command) {
             (Ok(plan), _) => {
                 let paid = plan.cost.iter().try_for_each(|(item, n)| self.hold(*item, *n));
-                (paid, Some(plan.cost))
+                // What isn't paid at once is an outline first, and its goods are fitted later.
+                let answer = match command {
+                    PlayerCommand::Place { kind, pos, turn } if self.raises(kind) => {
+                        let new = (kind, *pos, turn.get());
+                        let most = || self.content.balance.get("raise_most").map_or(100, |n| (*n).max(0) as u64);
+                        let clash =
+                            |o: &Outline| ff_building::outlines_clash(&self.content, new, (&o.kind, o.pos, o.turn));
+                        if self.outlines.values().any(clash) {
+                            Err(Refusal::Blocked {})
+                        } else if self.outlines.len() as u64 >= most() {
+                            Err(Refusal::NoRoom {})
+                        } else {
+                            Ok(())
+                        }
+                    }
+                    _ => paid,
+                };
+                (answer, Some(plan.cost))
             }
             (Err(why), PlayerCommand::Place { kind, .. }) => (Err(why), self.block_price(kind)),
             (Err(why), _) => (Err(why), None),
@@ -1306,6 +1385,9 @@ impl View {
             return answer;
         }
         if let Some(answer) = self.use_vehicle(command) {
+            return answer.map(|()| vec![]);
+        }
+        if let Some(answer) = self.use_outline(command) {
             return answer.map(|()| vec![]);
         }
         if let Some(answer) = self.use_parcel(command) {
@@ -1450,6 +1532,9 @@ impl View {
             | PlayerCommand::DropPart {}
             | PlayerCommand::Repair { .. }
             | PlayerCommand::Quench { .. }
+            | PlayerCommand::Release { .. }
+            // Answered above.
+            | PlayerCommand::Raise { .. }
             | PlayerCommand::PickUpPart {}
             | PlayerCommand::UseHomingStone {}
             | PlayerCommand::Cross { .. } => {}

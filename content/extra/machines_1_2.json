@@ -1282,6 +1282,32 @@
   "slots": []
  },
  {
+  "id": "stud_fold",
+  "name": "Stud Fold",
+  "kind": "storage",
+  "stage": "settlement",
+  "size_cm": [
+   600,
+   200,
+   600
+  ],
+  "ports": [
+   {
+    "id": "belt_in_1",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     0,
+     100,
+     -300
+    ],
+    "facing": "south"
+   }
+  ],
+  "tiers": [],
+  "slots": []
+ },
+ {
   "id": "wall_store",
   "name": "Wall Store",
   "kind": "storage",
@@ -1311,6 +1337,43 @@
      100,
      100,
      -200
+    ],
+    "facing": "south"
+   }
+  ],
+  "tiers": [],
+  "slots": []
+ },
+ {
+  "id": "keepsake_house",
+  "name": "Keepsake House",
+  "kind": "storage",
+  "stage": "settlement",
+  "size_cm": [
+   600,
+   700,
+   600
+  ],
+  "ports": [
+   {
+    "id": "belt_in_1",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     -150,
+     100,
+     -300
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_in_2",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     150,
+     100,
+     -300
     ],
     "facing": "south"
    }

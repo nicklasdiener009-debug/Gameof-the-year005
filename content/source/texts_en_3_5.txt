@@ -88,6 +88,9 @@ structure.bound_wall.description | Brick and stone held with steel. Its Wall Sto
 structure.gravel_path.description | Slag set loosely in mortar. Every step on it can be heard, and nobody has ever tiptoed over it.
 structure.battlement.description | A chest-high wall with gaps in it. Put it on a floor high up and shoot down from behind it.
 structure.spike_bed.description | Nails through boards, hidden in the grass. A raider who jumps it or lays a plank over it gets past.
+structure.street_clock.description | Everybody in the yard is late by the same clock now.
+structure.founders_statue.description | Whoever set down your first stone, cut in marble, with a wheel in one hand. Nobody agrees about the nose.
+structure.great_orrery.description | Sun, moon and planets on brass arms, each on its own road. It shows where everything is, and it wants nothing for that.
 structure.snare.description | A rope loop that catches an ankle and holds on for a moment. Wire cutters make short work of it.
 structure.tripwire.description | A wire at ankle height with bells on it. It stops no one, but you'll know they came.
 # ---- moving goods

@@ -184,6 +184,13 @@ impl Machine {
         let words = |more: &str| kit.words.with(&format!("machine.state.{state}{any}{more}"), &[("item", &name)]);
         let switch = Rect::from_center_size(place.right_center() - vec2(70.0, 0.0), vec2(112.0, 38.0));
         let left = place.left() + 88.0;
+        // Saddlebags say what the horse was bred to instead.
+        let horse = &a["horse"];
+        let bred = (!horse.is_null()).then(|| {
+            let [pace, hardy, load] = ["pace", "hardy", "load"].map(|t| percent(kit, num(&horse[t])));
+            let key = if yes(&horse["young"]) { "machine.foal" } else { "machine.horse" };
+            kit.words.with(key, &[("pace", &pace), ("hardy", &hardy), ("load", &load)])
+        });
         kit.write_in(&p, pos2(left, place.top() + 9.0), 480.0, &words(""), 27.0, TEXT, Weight::Bold);
         let because = glance::because(kit, &a["why"]);
         // An oven that is warm, or a part that got nothing to eat, says why the pace is what it is.
@@ -198,6 +205,7 @@ impl Machine {
             pos2(left, place.top() + 42.0),
             switch.left() - left - 190.0,
             &match text_of(&a["season"]["season"]) {
+                _ if bred.is_some() => bred.unwrap_or_default(),
                 // Where the trouble begins says more than that there is some.
                 _ if !because.is_empty() => because,
                 _ if state == "working" && care.is_some() => care.unwrap_or_default(),
@@ -611,6 +619,8 @@ impl Machine {
         let (key, icon, colour) = match here.cmp(&usual) {
             std::cmp::Ordering::Greater => ("machine.speed_above", "ui.warning", BAD),
             std::cmp::Ordering::Less => ("machine.speed_below", "ui.tick", SOFT),
+            // The way to more is easy to miss among the parts.
+            std::cmp::Ordering::Equal if high <= USUAL && can_be_wound(a) => ("machine.speed_wind", "ui.tick", SOFT),
             std::cmp::Ordering::Equal => ("machine.speed_usual", "ui.tick", SOFT),
         };
         let line = pos2(room.left(), room.bottom() - 9.0);
@@ -1262,6 +1272,13 @@ fn eats(a: &Value) -> impl Iterator<Item = &Value> {
     let inside = |s: &'_ Value| list(&s["choices"]).iter().position(|c| c["part"] == s["part"]);
     let parts = list(&a["slots"]).iter().filter_map(move |s| Some(&list(&s["choices"])[inside(s)?]));
     parts.flat_map(|c| list(&c["effects"]["supply"])).map(|eaten| &eaten["item"])
+}
+
+/// Whether a slot for a spring is open and empty.
+fn can_be_wound(a: &Value) -> bool {
+    list(&a["slots"])
+        .iter()
+        .any(|s| kind_of(text_of(&s["slot"])) == "boost" && yes(&s["open"]) && text_of(&s["part"]).is_empty())
 }
 
 /// `boost1` to `boost3` are three slots of one kind.

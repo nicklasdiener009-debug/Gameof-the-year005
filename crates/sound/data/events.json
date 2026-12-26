@@ -1,4 +1,10 @@
 {
+  "RaiseSign": {
+    "SetOut": "menu_done",
+    "Fitted": "build",
+    "Hammered": "tool_hammer",
+    "Stands": {"silent": "heard as Event.Placed"}
+  },
   "VeinSign": {
     "Lit": "bellows",
     "Glows": "bell_cracked",
@@ -6,7 +12,11 @@
     "Cracked": "rocks_far",
     "Rings": "tool_hammer",
     "Heart": "unlock",
-    "Silent": "menu_no"
+    "Silent": "menu_no",
+    "Full": "bell_cracked",
+    "Flooded": "rocks_far",
+    "Adrift": "splash",
+    "Landed": "menu_done"
   },
   "Event": {
     "Joined": "player_joins",
@@ -43,6 +53,7 @@
     "AlarmRang": ["alarm_wire", "alarm_geese", "alarm_bell", "alarm_mirror", "alarm_dogs", "portcullis_falls", "alarm_clockwork", "hit_spikes", "hit_snare"],
     "HorseDown": "body_falls",
     "HorseUp": "horse_snorts",
+    "Foaled": "horse_snorts",
     "RouteSet": "menu_done",
     "RouteGone": "menu_close",
     "WallStands": "build",
@@ -70,6 +81,7 @@
     "FindGone": "menu_close",
     "OrderNews": ["paper_stamp", "part_set", "market_coins", "bad_news"],
     "Noticed": "guard_call",
+    "Raised": {"silent": "heard as the sign: RaiseSign.*"},
     "Vein": {"silent": "heard as the sign: VeinSign.*"},
     "Danger": "ruin_bell",
     "Ranked": "unlock",
@@ -98,6 +110,8 @@
     "Put": {"silent": "heard as SiteChange.Put"},
     "Mine": ["tool_pick", "tool_axe", "tool_shovel", "tool_sickle", "tool_shears", "water_scoop"],
     "Quench": "splash",
+    "Release": "splash",
+    "Raise": {"silent": "heard as the sign: RaiseSign.*"},
     "Chop": {"silent": "heard as PlayerCommand.Mine, from whoever gathers"},
     "CraftByHand": "tool_hammer",
     "GiveForUnlock": "part_set",
@@ -257,6 +271,8 @@
     "Carts": {"silent": "positions of carts, not a happening"},
     "Routes": {"silent": "state; a change is Event.RouteSet or RouteGone"},
     "Doing": {"silent": "state; gathering, crafting and reaching into a chest are heard from it"},
+    "Outlines": {"silent": "state; raising has its own sounds: RaiseSign.*"},
+    "Drifts": {"silent": "state; letting go and landing have sounds of their own: VeinSign.*"},
     "Parcels": {"silent": "state; taking things down has its own sound"},
     "TradeOffers": {"silent": "state, shown on the screen of a cart yard"},
     "Party": {"silent": "state; no sound yet"},

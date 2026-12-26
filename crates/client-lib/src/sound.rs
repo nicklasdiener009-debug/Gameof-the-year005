@@ -6,7 +6,8 @@ mod voices;
 use crate::draw::{state, Drawing, SHAFT};
 use alive::{toward, Alive};
 use ff_api::{
-    Box3, BuildKind, EntityId, Event, GearCode, PlayerCommand, PlayerId, RaidSide, Solids, VeinSign, GATHER_REACH_MM,
+    Box3, BuildKind, EntityId, Event, GearCode, PlayerCommand, PlayerId, RaidSide, RaiseSign, Solids, VeinSign,
+    GATHER_REACH_MM,
 };
 use ff_base::Pos;
 use ff_client_core::c::{FfBlow, FfDoor, FfNote};
@@ -947,6 +948,15 @@ fn heard(client: &Client, h: &Happened) -> Option<(String, usize, Option<Place>)
                 Event::OrderNews { news, .. } => {
                     return Some(("Event.OrderNews".into(), usize::from(news.saturating_sub(1)), None));
                 }
+                Event::Raised { pos, sign, .. } => {
+                    let sign = match sign {
+                        RaiseSign::SetOut {} => "SetOut",
+                        RaiseSign::Fitted { .. } => "Fitted",
+                        RaiseSign::Hammered { .. } => "Hammered",
+                        RaiseSign::Stands {} => "Stands",
+                    };
+                    return Some((format!("RaiseSign.{sign}"), 0, Some(metres(&pos))));
+                }
                 Event::Vein { entity, sign } => {
                     let sign = match sign {
                         VeinSign::Lit {} => "Lit",
@@ -956,6 +966,10 @@ fn heard(client: &Client, h: &Happened) -> Option<(String, usize, Option<Place>)
                         VeinSign::Rings { .. } => "Rings",
                         VeinSign::Heart { .. } => "Heart",
                         VeinSign::Silent {} => "Silent",
+                        VeinSign::Full {} => "Full",
+                        VeinSign::Flooded { .. } => "Flooded",
+                        VeinSign::Adrift { .. } => "Adrift",
+                        VeinSign::Landed { .. } => "Landed",
                     };
                     return Some((format!("VeinSign.{sign}"), 0, place(client, entity)));
                 }

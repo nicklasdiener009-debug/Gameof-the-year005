@@ -55,6 +55,7 @@ pub fn command(content: &Content, what: &str, from: &Value) -> Read<PlayerComman
             to: port(&from["to"])?,
             via: from["via"].as_array().into_iter().flatten().map(pos).collect::<Read<_>>()?,
         },
+        "Raise" => PlayerCommand::Raise { outline: EntityId(number(from, "outline")?) },
         "Remove" => PlayerCommand::Remove { entity: entity()? },
         "RemoveMany" => {
             let one = |e: &Value| e.as_u64().and_then(|e| u32::try_from(e).ok()).map(EntityId);
@@ -98,6 +99,7 @@ pub fn command(content: &Content, what: &str, from: &Value) -> Read<PlayerComman
         "SignUp" => PlayerCommand::SignUp { hour: number(from, "hour")? },
         "Damage" => PlayerCommand::Damage { structure: entity()? },
         "Draw" => PlayerCommand::Draw {},
+        "Forge" => PlayerCommand::Forge { what: number(from, "make")?, parts: number(from, "parts")?, work: [0; 6] },
         "Sheathe" => PlayerCommand::Sheathe {},
         "GiveForUnlock" => PlayerCommand::GiveForUnlock {
             unlock: id!(find_unlock "unlock"),

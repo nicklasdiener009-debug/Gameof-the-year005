@@ -15,6 +15,7 @@ mod catalogue;
 mod doings;
 mod feel;
 mod fights;
+mod floating;
 mod grip;
 mod hands;
 mod land;
@@ -34,7 +35,7 @@ mod walker;
 mod why;
 mod work;
 
-pub use ff_animals::DECK_MM;
+pub use ff_animals::{Traits, DECK_MM};
 pub use ff_api::Guild;
 pub use ff_building::{Building, Built, Kind as BuiltKind, Shape};
 pub use ff_combat::{Shown, FINE};
@@ -51,8 +52,8 @@ pub use fights::{Health, Sword, Touch};
 pub use hands::{Planned, Sight, Use};
 pub use near::{Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore};
 pub use view::{
-    Alarm, AlarmKind, Animal, Cart, Happened, Me, Note, Other, Parcel, Party, Point, RoundNews, Said, State, TeamMap,
-    Vehicle, POINT_US,
+    Alarm, AlarmKind, Animal, Cart, Happened, Me, Note, Other, Outline, Parcel, Party, Point, RoundNews, Said, State,
+    TeamMap, Vehicle, POINT_US,
 };
 pub use voices::{Speaker, VoicePiece};
 
@@ -211,6 +212,7 @@ impl Client {
     /// The same on a land of your choice.
     pub fn offline_on(content: Arc<Content>, land: Arc<Map>) -> Self {
         let mut view = View::new(content, land);
+        view.alone = true;
         let source = Source::Offline(Box::new(Offline::new(&mut view)));
         Self {
             view,
@@ -824,6 +826,35 @@ impl Client {
         self.view.searching
     }
 
+    /// What the own team is raising, in sight. `PlayerCommand::Raise` goes on with it.
+    pub fn outlines(&self) -> &BTreeMap<EntityId, Outline> {
+        &self.view.outlines
+    }
+    /// Whether machines and parts of houses are raised by hand here, so that nobody has to pay before placing.
+    pub fn raises(&self) -> bool {
+        self.view.by_hand()
+    }
+    /// What has been fitted into the outlines: it lies side by side in them, each sort in its place.
+    pub fn fitted(&self) -> impl Iterator<Item = (Pos, ItemId, u32)> + '_ {
+        self.view.outlines.values().flat_map(|o| {
+            let price = ff_building::still_missing(&self.view.content, &o.kind, &BTreeMap::new());
+            let space = ff_building::outline_space(&self.view.content, &o.kind, o.pos, o.turn);
+            let many = price.len() as i32 + 1;
+            price.into_iter().zip(1..).filter_map(move |((item, _), i)| {
+                let (n, space) = (*o.fitted.get(&item)?, space?);
+                Some((Pos { x: space.low.x + (space.high.x - space.low.x) / many * i, ..o.pos }, item, n))
+            })
+        })
+    }
+
+    /// The own team's logs in the rivers: where each piece of a load floats now, in metres, and what it is.
+    pub fn floating(&self) -> impl Iterator<Item = ([f32; 3], ItemId)> + '_ {
+        let (tick, part) = self.moment();
+        let step = (tick as f64 + f64::from(part)) * ff_base::STEPS_PER_TICK as f64;
+        let speed = self.content().balance.get("drift_mm_s").copied().unwrap_or(2500);
+        self.view.drifts.iter().flat_map(move |d| d.pieces(step, speed as f64))
+    }
+
     /// The own team's parcels in sight. `PlayerCommand::Take` empties them.
     pub fn parcels(&self) -> &BTreeMap<EntityId, Parcel> {
         &self.view.parcels
@@ -1190,6 +1221,24 @@ impl Client {
         if let Source::Offline(_) = self.source {
             let y = ff_api::Ground::height(&*self.view.land, x, z);
             self.view.walker = walker::Walker::at(ff_base::Pos::new(x, y, z));
+        }
+    }
+
+    /// Without a server only, where everything stands at once: something half raised by hand, to film it.
+    pub fn show_outline(&mut self, outline: Outline) {
+        if let Source::Offline(_) = self.source {
+            let next = self.view.outlines.last_key_value().map_or(u32::MAX / 2, |(e, _)| e.0 + 1);
+            self.view.outlines.insert(EntityId(next), outline);
+        }
+    }
+
+    /// Without a server only: logs that float from one place to another for so many seconds, to film them.
+    pub fn show_logs(&mut self, from: Pos, to: Pos, item: ItemId, amount: u32, seconds: u64) {
+        if let Source::Offline(_) = self.source {
+            let there = self.moment().0 * ff_base::STEPS_PER_TICK + seconds * ff_base::STEPS_PER_SECOND;
+            let seen = ff_protocol::DriftSeen { from, to, item, amount, there };
+            let new = floating::Drift::all(vec![seen], &self.view.drifts, &self.view.land);
+            self.view.drifts.extend(new);
         }
     }
 

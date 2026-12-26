@@ -402,7 +402,7 @@ FINDS = {"grass": ("herbs", "poppies", "berries", "nest"), "flowers": ("herbs", 
          "rock": ("copper_bits", "stones"), "pale_rock": ("stones",), "red_rock": ("iron_bits",)}
 
 
-def scatter(plan, height, ground, names, slope, free, index, roads, blocks, many=24_000):
+def scatter(plan, height, water, ground, names, slope, free, index, roads, blocks, many=24_000):
     """Small finds all over the land, more of them near the roads: spots of the kind "forage"."""
     rng = np.random.default_rng(plan["seed"] + 7200)
     boxes = np.array([b for _, b in blocks]) / 1000
@@ -419,6 +419,8 @@ def scatter(plan, height, ground, names, slope, free, index, roads, blocks, many
         kinds = FINDS.get(names[ground[row, col]])
         lost = roads.query((x, z))[0] < 12
         if not free[row, col] or slope[row, col] > .5 or not kinds or square in at or built.query((x, z))[0] < 3:
+            continue
+        if water(x, z) > height(x, z) - .05:
             continue
         at.add(square)
         kind = "lost_bundle" if lost else kinds[rng.integers(len(kinds))]

@@ -16,6 +16,7 @@ mod aid;
 mod arrows;
 mod beasts;
 mod blueprints;
+mod breeding;
 mod caches;
 mod calls;
 mod carried;
@@ -33,6 +34,7 @@ mod guards;
 mod guests;
 mod guilds;
 mod hounds;
+mod keepsakes;
 mod lessons;
 mod market;
 mod marks;
@@ -42,7 +44,9 @@ mod parcels;
 mod raid_sight;
 mod raiders;
 mod raids;
+mod raising;
 mod reports;
+mod river;
 mod round;
 mod sites;
 mod skills;
@@ -79,6 +83,7 @@ pub use parcels::Parcel;
 pub use raid_sight::{RaidAttack, RaidSight, MOST_WALLS as MOST_DAMAGED_WALLS};
 pub use raiders::{Match, Raiders};
 pub use raids::{Bound, RaidNews};
+pub use raising::Outline;
 pub use reports::{RaidReport, Taken, MOST_LINES as MOST_REPORT_LINES, MOST_NAMES as MOST_REPORT_NAMES};
 pub use state::{Balance, SITE};
 pub use walls::StoreLook;
@@ -127,11 +132,14 @@ pub struct World {
     learners: skills::AllLearners,
     tending: tend::AllTending,
     parcels: BTreeMap<EntityId, Parcel>,
+    outlines: BTreeMap<EntityId, Outline>,
     /// Chests at places that were taken from.
     emptied: caches::Emptied,
     woods: woods::Woods,
     /// Fires and stakes at veins, and the hearts that were found.
     veins: veins::Veins,
+    /// Logs on their way down a river.
+    drifts: Vec<river::Drift>,
     /// None for a content that the market's tuning doesn't fit.
     market: Option<ff_economy::Market>,
     crests: BTreeMap<TeamId, u8>,
@@ -206,6 +214,7 @@ impl World {
             tending: Default::default(),
             aided: Default::default(),
             parcels: BTreeMap::new(),
+            outlines: BTreeMap::new(),
             market,
             crests: BTreeMap::new(),
             finds: Finds::default(),
@@ -233,6 +242,7 @@ impl World {
             emptied: BTreeMap::new(),
             woods: Default::default(),
             veins: Default::default(),
+            drifts: vec![],
             balance: BTreeMap::new(),
             left: BTreeMap::new(),
             events: vec![],
@@ -305,6 +315,7 @@ impl World {
         self.find_places();
         self.open_caches();
         self.work_veins();
+        self.drift();
         let stays = self.number("away_body_seconds", 300) * STEPS_PER_SECOND;
         let long_gone = self.left.iter().filter(|(_, left)| self.step >= **left + stays).map(|(player, _)| *player);
         let going: Vec<PlayerId> = long_gone.filter(|player| !self.body_has_to_stay(*player)).collect();
@@ -322,6 +333,7 @@ impl World {
             self.tick_market();
             self.tick_orders();
             self.tick_villages();
+            self.tick_keepsakes();
             self.watch_sites();
             self.learn();
             self.tick_raids();
@@ -334,6 +346,7 @@ impl World {
         self.beasts_step();
         self.blades_meet_hounds();
         self.hounds_step();
+        self.breed();
     }
 
     pub fn step(&self) -> u64 {

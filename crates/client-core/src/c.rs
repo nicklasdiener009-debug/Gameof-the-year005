@@ -120,7 +120,8 @@ c_structs! {
         pub rider: i64,
         pub feet: FfPoint,
         pub pos: FfPos,
-        pub reserved: u32,
+        /// 1 for a foal, drawn small.
+        pub young: u32,
     }
 
     pub struct FfAnimal {
@@ -1227,7 +1228,7 @@ impl FfClient {
             rider: v.rider.map_or(-1, |p| p.0.into()),
             feet: metres(v.feet),
             pos: (&v.pos).into(),
-            reserved: 0,
+            young: v.young.into(),
         };
         self.vehicles = self.client.vehicles().iter().map(vehicle).collect();
 
@@ -1397,6 +1398,8 @@ impl FfClient {
                 Event::OrderNews { .. } => return,
                 // So is what a fire or a stake at a vein says.
                 Event::Vein { .. } => return,
+                // And what is heard while something is being raised.
+                Event::Raised { .. } => return,
                 Event::ClockChanged { clock } => (new.what, new.item) = (13, clock.0.into()),
                 // It is in `doors`, for everybody who sees it.
                 Event::DoorMoved { .. } => return,
@@ -1464,6 +1467,7 @@ impl FfClient {
                     new.player = thrown.map_or(0, |p| p.0);
                 }
                 Event::HorseUp { entity } => (new.what, new.entity) = (41, entity.0),
+                Event::Foaled { entity } => (new.what, new.entity) = (106, entity.0),
                 Event::RouteSet { route, by } => (new.what, new.entity, new.player) = (42, route.0, by.0),
                 Event::RouteGone { route, by } => (new.what, new.entity, new.player) = (43, route.0, by.0),
                 Event::CartRobbed { cart, .. } => (new.what, new.entity) = (73, cart.0),

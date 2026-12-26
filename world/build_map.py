@@ -25,6 +25,7 @@ from scipy.spatial import cKDTree
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "world"))
 import pack
+import caves  # noqa: E402
 import places_blocks  # noqa: E402
 import small_places  # noqa: E402
 import yard_blocks  # noqa: E402
@@ -230,17 +231,19 @@ def move_off_the_ways(plan, shaped, h, water):
     roads, rivers = lines_to_keep_off(plan, shaped)
     veins = cKDTree([(v["x"], v["z"]) for v in plan["veins"]])
 
-    def good(x, z):
+    def good(x, z, aside):
         row, col = index((x, z))
-        return (roads.query((x, z))[0] >= 14 and rivers.query((x, z))[0] >= 40 and veins.query((x, z))[0] >= 45
+        return (roads.query((x, z))[0] >= aside and rivers.query((x, z))[0] >= 40 and veins.query((x, z))[0] >= 45
                 and h[row, col] > water[row, col] + 1
                 and all(math.hypot(x - s["x"], z - s["z"]) > s["pad_m"] * 1.4 for s in plan["sites"]))
 
     turns = [math.tau * k / 16 for k in range(16)]
     for p in plan["places"] + plan["raid_camps"]:
+        # A cave is wide: no road may run into its hill.
+        aside = caves.REACH + 6 if p.get("kind") == "cave" else 14
         near = [(p["x"], p["z"])] + [(round(p["x"] + d * math.sin(a)), round(p["z"] + d * math.cos(a)))
                                      for d in range(8, 160, 8) for a in turns]
-        p["x"], p["z"] = next((q for q in near if good(*q)), near[0])
+        p["x"], p["z"] = next((q for q in near if good(*q, aside)), near[0])
 
 
 def taken(plan, villages):
@@ -557,6 +560,8 @@ def build(plan_dir):
     town_at = plan["town"]
     small = small_places.choose(plan, h, water, index, *lines_to_keep_off(plan, shaped), taken(plan, villages), shaped["yard"])
     h = level_places(h, plan["places"] + plan["raid_camps"], water)
+    hollows = [p for p in plan["places"] if p.get("kind") == "cave"]
+    h = level_places(h, hollows, water, caves.REACH, caves.REACH + 24)
     for p in villages:
         h = level_places(h, [p], water, 30, 52)
     for p in small:
@@ -603,6 +608,7 @@ def build(plan_dir):
     h, cut = ways_out(h, [(p["x"], p["z"]) for p in goals], water, start)
     # Paths cut to reach one place may run over another's ledge: level what is built on again.
     h = level_places(h, plan["places"] + plan["raid_camps"], water, 11, 30)
+    h = level_places(h, hollows, water, caves.REACH - 4, caves.REACH + 20)
     h, again = ways_out(h, [(p["x"], p["z"]) for p in goals], water, start)
     cut |= again
     h = tread(h, shaped, brook_d, [(v["x"], v["z"]) for v in plan["veins"]], Noise(plan["seed"] + 5100))
@@ -694,6 +700,7 @@ def build(plan_dir):
     veins = [(v["x"], v["z"]) for v in plan["veins"]]
     free = ~(wet | pad | cut | (road_d < 6) | (river_d < 21) & inland | shore | (brook_d < 4.5))
     free &= ~discs(veins, 16) & ~discs([(p["x"], p["z"]) for p in plan["places"] + plan["raid_camps"]], 14)
+    free &= ~discs([(p["x"], p["z"]) for p in plan["places"] if p.get("kind") == "cave"], caves.REACH)
     free &= ~discs([(p["x"], p["z"]) for p in villages], 34) & ~discs([(town_at["x"], town_at["z"])], 55)
     free &= ~discs([(g["x"], g["z"]) for g in plan["lands"]["visitor_gates"]], 28)
     for p in small:
@@ -782,7 +789,9 @@ def build(plan_dir):
     spots += more_spots + lamps
     props = props[cKDTree(stood).query(props[:, 1:3] / 100 - SIZE / 2)[0] > 3.5]
     dry = ~(wet | (road_d < 4) | (river_d < 21) & inland | (brook_d < 4.5)) & (r < 3900)
-    spots += small_places.scatter(plan, ground_at, ground, {v: k for k, v in GROUND.items()}, slope, dry, index,
+    # The water at a place as the simulation reads it, from levels 8 m apart: it can reach a little past the wet squares.
+    water_at = lambda a, b: heights_at(level[::4, ::4], *((v + SIZE / 2) / 4 - SIZE / 2 for v in (a, b)))
+    spots += small_places.scatter(plan, ground_at, water_at, ground, {v: k for k, v in GROUND.items()}, slope, dry, index,
                                   cKDTree(np.concatenate(lines)), standing)
     props = props[~closes_the_way(h, water, props, start)]
 

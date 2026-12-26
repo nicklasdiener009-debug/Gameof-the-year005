@@ -299,8 +299,12 @@ impl<'a> Maker<'a> {
         // Without the pond and the shaft, what the other tests build stays as it was before
         // there were any. Pumps and shafts have a test of their own.
         let is = |m: &MachineId, name| self.c.machine(*m).unwrap().id == name;
-        let machines =
-            machines.filter(|m| !is(m, "deep_shaft") && !is(m, "stock_pen") && (self.grid || !is(m, "millpond_wheel")));
+        let machines = machines.filter(|m| {
+            !is(m, "deep_shaft")
+                && !is(m, "stock_pen")
+                && !is(m, "stud_fold")
+                && (self.grid || !is(m, "millpond_wheel"))
+        });
         let machines: Vec<MachineId> = machines.collect();
         let entity = self.new_id();
         // Two teams share the site.
