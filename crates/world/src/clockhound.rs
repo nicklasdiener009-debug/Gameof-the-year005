@@ -25,6 +25,8 @@ pub const FETCHES: u8 = 2;
 
 /// It looks around and for its way so often, in steps.
 const LOOK: u64 = STEPS_PER_SECOND / 2;
+/// Where there was no way it looks for one again so often. That costs most.
+const LOOK_AGAIN: u64 = 6 * STEPS_PER_SECOND;
 /// It passes corners this near.
 const CORNER_MM: u64 = 900;
 /// It stops this far from whom it follows, and sets off again when they are this far.
@@ -55,6 +57,8 @@ wire_struct! {
         pub way: Vec<(i32, i32)>,
         /// It walks. Without this it would start and stop with every step of its minder.
         pub goes: bool,
+        /// It found no way to its minder and goes straight on.
+        pub lost: bool,
         /// Until then it looks at `foe`.
         pub stares: u64,
         pub foe: (i32, i32),
@@ -137,6 +141,7 @@ impl World {
             wound: self.hound_spring(),
             way: vec![],
             goes: false,
+            lost: false,
             stares: 0,
             foe: (0, 0),
             quiet: 0,
@@ -212,7 +217,11 @@ impl World {
     /// A whistle: a folded hound comes out of the bag, and the own one within earshot runs for what lies around, or
     /// comes. `false`: it is not for the hound.
     pub(crate) fn whistle_hound(&mut self, who: Who) -> bool {
-        let Some(entity) = self.hound_of(who.id) else { return self.unfold_hound(who) };
+        let Some(entity) = self.hound_of(who.id) else {
+            // As for whoever builds: it takes a free hand, and whoever has a key part under the arm has none.
+            let free = !self.fights.is_armed(who.id) && self.hours.raids.carries(who.id).is_none();
+            return free && self.unfold_hound(who);
+        };
         let (Some(mount), Some(hound)) = (self.animals.get(entity), self.clock_hounds.get(&entity)) else {
             return false;
         };
@@ -324,7 +333,7 @@ impl World {
             let late = self.step > h.since + TRIES || leaving;
             let lies = if late || !looks { None } else { self.to_fetch(entity, minder) };
             match lies {
-                Some((from, pos)) if flat(at, pos) <= PICKS_MM => {
+                Some((from, pos)) if flat(at, pos) <= PICKS_MM && self.reaches(at, pos).is_ok() => {
                     self.hound_takes(entity, minder, from);
                     h.way.clear();
                 }
@@ -336,17 +345,22 @@ impl World {
         if looks {
             let away = flat(at, theirs);
             h.goes = h.order == FETCHES || away > if h.goes { NEAR_MM } else { LEAVES_MM };
-            if h.goes {
+            let again = (self.step + u64::from(entity.0)).is_multiple_of(LOOK_AGAIN);
+            if h.goes && h.lost && !again && h.order == HEELS {
+                h.way = vec![(goal.x, goal.z)];
+            } else if h.goes {
                 let solids = (&self.woods.cleared(&self.map), &self.building);
                 let land = Land { ground: &*self.map, solids: &solids };
                 let found = Ways::default().find(land, (at.x, at.z), (goal.x, goal.z));
                 if found.is_none() && h.order == FETCHES {
                     h.order = HEELS; // nobody gets there
                 }
-                h.way = found.unwrap_or_default();
+                h.lost = found.is_none();
+                h.way = found.unwrap_or_else(|| vec![(goal.x, goal.z)]);
                 h.way.truncate(MOST_CORNERS);
             } else {
                 h.way.clear();
+                h.lost = false;
             }
         }
         let to = |c: &(i32, i32)| flat(at, Pos::new(c.0, 0, c.1));

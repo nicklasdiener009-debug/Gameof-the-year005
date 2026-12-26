@@ -337,7 +337,17 @@ impl World {
         let near = self.dropped().map(|(_, p)| p.pos).filter(|p| p.within(pos, ONE_HEAP_MM));
         let pos = near.min_by_key(|p| (p.distance(pos), p.x, p.z)).unwrap_or(pos);
         let e = self.expedition.as_mut().ok_or(Refusal::NotPossibleHere {})?;
-        e.round.drop(now, player, stack.item, stack.amount, pos, &Carried(&self.players, &self.content))?;
+        if stack.amount > self.players.get(player).map_or(0, |p| p.bag.count(stack.item)) {
+            return Err(Refusal::NotEnoughItems {});
+        }
+        // What the hound has isn't used up: what was brought stays so.
+        let bags = Laden {
+            players: &self.players,
+            content: &self.content,
+            animals: &self.animals,
+            hounds: &self.clock_hounds,
+        };
+        e.round.drop(now, player, stack.item, stack.amount, pos, &bags)?;
         self.players.bag_mut(player).expect("inside").take(&vec![(stack.item, stack.amount)])?;
         self.take_off_missing(player);
         Ok(())

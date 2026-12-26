@@ -1038,10 +1038,12 @@ impl Guest {
                 down: m.down > 0,
             };
             let young = world.animals().is_young(entity);
+            // Strangers see that it stands still, not whose it is or how long it still runs.
+            let ours = m.team == self.team;
             let hound = world.clock_hounds().get(&entity).map(|h| HoundSeen {
-                minder: h.minder,
+                minder: h.minder.filter(|_| ours),
                 order: h.order,
-                wound_pct: world.hound_wound_pct(h),
+                wound_pct: if ours || h.wound == 0 { world.hound_wound_pct(h) } else { 100 },
                 growls: world.step() < h.stares,
             });
             let told = Told { place, young, luggage: open.then(|| m.luggage.items().collect()), hound };

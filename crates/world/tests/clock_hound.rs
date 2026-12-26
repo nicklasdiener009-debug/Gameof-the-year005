@@ -247,3 +247,44 @@ fn on_an_expedition_it_lies_where_its_minder_was_lost() {
     assert_eq!(g.w.heaps(eve).count(), 0, "nobody has it before the ledger has said so");
     g.assert_balanced();
 }
+
+#[test]
+fn on_an_expedition_it_blocks_no_chest_and_hides_nothing_from_the_ledger() {
+    let (mut g, eve) = round(real_content());
+    let start = g.pos();
+    let hound = set_down(&mut g, start.x + 1500, start.z).unwrap();
+    assert!(hound.0 as usize > g.w.map().blocks().spots.len(), "chests have the numbers up to there");
+    // What Ada brought is hers until her trip is over, also when it was on the hound in between.
+    let plank = g.item("plank");
+    g.act(PlayerCommand::Put { entity: hound, item: plank, amount: 9 });
+    assert_eq!(g.attempt(PlayerCommand::DropItems { item: plank, amount: 2 }), Err(Refusal::NotEnoughItems {}));
+    g.act(PlayerCommand::DropItems { item: plank, amount: 1 });
+    g.act(PlayerCommand::Take { entity: hound, item: plank, amount: 9 });
+    g.act(PlayerCommand::DropItems { item: plank, amount: 9 });
+    assert_eq!(g.w.heaps(eve).count(), 0);
+    let lies: u32 = g.w.dropped().map(|(_, p)| p.amount).sum();
+    assert_eq!((g.has("plank"), lies), (0, 10));
+    g.assert_balanced();
+}
+
+#[test]
+fn it_comes_after_whoever_is_too_far_for_a_way() {
+    let mut c = easy_content(true);
+    let slow = c.transports.iter_mut().find(|t| t.id == "clockwork_hound").unwrap();
+    slow.speed_mm_per_s = 1500;
+    let mut g = Game::new(c);
+    g.conjure(&["folded_hound"]);
+    let home = g.pos();
+    g.walk(home.x, home.z - 200_000);
+    let start = g.pos();
+    let hound = set_down(&mut g, start.x + 1500, start.z).unwrap();
+    let mut n = 0;
+    while flat(at(&g, hound), g.pos()) < 252_000.0 {
+        n += 1;
+        g.walk(start.x, start.z + 34_000 * n);
+    }
+    let from = at(&g, hound);
+    g.run(10 * STEPS_PER_SECOND as u32);
+    assert!(flat(at(&g, hound), from) > 8_000.0, "{:?}", g.w.clock_hounds());
+    same_after_loading(&mut g, 200);
+}

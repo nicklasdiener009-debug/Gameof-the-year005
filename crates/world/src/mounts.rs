@@ -72,6 +72,11 @@ impl World {
         if !ff_animals::free_way(who.pos, pos, &(&self.woods.cleared(&self.map), &self.building)) {
             return Err(Refusal::Blocked {}); // not over a wall
         }
+        if self.expedition.is_some() {
+            // The chests of the map have the first numbers there, see `spoils.rs`.
+            let spots = self.map.blocks().spots.len() as u32;
+            self.next_entity = self.next_entity.max(spots + 1);
+        }
         let (entity, next) = self.new_entity()?;
         let bag = self.bag_with(who, |bag| bag.take(cost))?;
 
