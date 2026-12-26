@@ -20,6 +20,10 @@ const THINGS: [&str; 8] = ["oak_log", "plank", "peg", "rope", "iron_bar", "nail"
 fn row() -> (Game, PlayerId) {
     let mut c = easy_content(true);
     c.balance.insert("site_lapse_hours".into(), 1);
+    // Its hours are long: no wolf or boar is to move anybody from where they build.
+    for id in ["wolf_every_seconds", "boar_charge_mm"] {
+        c.balance.insert(id.into(), 0);
+    }
     c.transports.iter_mut().filter(|t| t.max_length_mm > 0).for_each(|t| t.max_length_mm = 200_000);
     let mut pack = Pack::bare(Land::made_up(2, |_, _| 0));
     pack.site_kinds = vec!["ore".into()];

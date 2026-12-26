@@ -13,11 +13,8 @@ from graph import Graph
 
 FOLDER = "/Game/Made/People"
 FROM = os.path.join(MODELS, "people")
-BODIES = ("worker", "worker_1", "worker_2", "arms", "worker_bare", "worker_1_bare", "worker_2_bare", "worker_soft_bare", "guard", "villager", "villager_soft", "villager_old")
-# Of BODIES and WORN: those with a list of simpler ones made by Unreal, see `farther`.
+# Bodies, clothes and animals with a list of simpler ones made by Unreal, see `farther`.
 FARTHER = ("beast_", "folk_", "villager", "player_")
-# What is worn over a body hangs on its bones, too, and every animal has bones of its own.
-WORN = ("armour_", "sash", "folk_", "beast_", "player_")
 # Of one colour each: (colour, roughness, metal). The names are those of the clothes models and the weapons.
 PLAIN = {"linen": ((0.36, 0.30, 0.21), 0.9, 0.0), "quilt": ((0.30, 0.23, 0.14), 0.9, 0.0), "trouser": ((0.10, 0.08, 0.06), 0.9, 0.0),
          "leather": ((0.11, 0.055, 0.025), 0.6, 0.0), "hide": ((0.16, 0.09, 0.045), 0.7, 0.0), "hide_dark": ((0.07, 0.04, 0.022), 0.7, 0.0),

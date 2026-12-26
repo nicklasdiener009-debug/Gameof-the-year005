@@ -48,9 +48,9 @@ fn stray_of(second: u64) -> PlayerId {
 }
 
 /// Somebody outside whom strays may come for.
-struct Prey {
-    id: PlayerId,
-    pos: Pos,
+pub(crate) struct Prey {
+    pub(crate) id: PlayerId,
+    pub(crate) pos: Pos,
     turn: u16,
 }
 
@@ -78,7 +78,7 @@ impl World {
     }
 
     /// Is this place kept safe from strays by a light? Where the nearest one stands.
-    fn light_at(&self, pos: Pos, reach: u64) -> Option<Pos> {
+    pub(crate) fn light_at(&self, pos: Pos, reach: u64) -> Option<Pos> {
         let far = Pos::new(reach as i32, reach as i32, reach as i32);
         let area = Box3 { low: pos.plus(Pos::new(-far.x, -far.y, -far.z)), high: pos.plus(far) };
         let kinds = LIGHTS.map(|id| self.content.find_structure(id));
@@ -92,7 +92,7 @@ impl World {
     }
 
     /// Everybody whom strays may be after: on foot, with no part in a raid, and in a team that has played for a while.
-    fn stray_prey(&self) -> Vec<Prey> {
+    pub(crate) fn stray_prey(&self) -> Vec<Prey> {
         let raids = &self.hours.raids;
         let first = self.number("stray_first_played_minutes", 90) * 60 * TICKS_PER_SECOND;
         let riders: Vec<PlayerId> = self.animals.carried().collect();
@@ -133,7 +133,8 @@ impl World {
         let every = self.number("stray_every_seconds", 90).max(1);
         let light = self.number("stray_light_mm", 14_000);
         for p in prey {
-            let near = self.stray_guards().filter(|(_, at, _)| flat(*at, p.pos) <= LOST_MM).count();
+            let strays = self.stray_guards().filter(|(_, at, _)| flat(*at, p.pos) <= LOST_MM).count();
+            let near = strays + self.wolves_near(p.pos);
             if near >= most || !draw(p.id, self.seed ^ second).is_multiple_of(every) {
                 continue;
             }
@@ -155,7 +156,7 @@ impl World {
     }
 
     /// A place around somebody, 35 to 55 metres off.
-    fn stray_place(&self, around: Pos, drawn: u64) -> Pos {
+    pub(crate) fn stray_place(&self, around: Pos, drawn: u64) -> Pos {
         let (way, far) = (drawn as u16, 35_000 + (drawn >> 16 & 255) as i64 * 78);
         let part = |n: i32| (i64::from(n) * far / i64::from(cos(0))) as i32;
         let (x, z) = (around.x.saturating_add(part(sin(way))), around.z.saturating_add(part(cos(way))));
@@ -163,7 +164,7 @@ impl World {
     }
 
     /// On dry open land, away from light and from all that is built, and nobody looks there.
-    fn stray_fits(&self, at: Pos, prey: &[Prey], light: u64) -> bool {
+    pub(crate) fn stray_fits(&self, at: Pos, prey: &[Prey], light: u64) -> bool {
         let land = self.map.land();
         let around = Pos::new(BUILT_MM, BUILT_MM, BUILT_MM);
         let area = Box3 { low: at.plus(Pos::new(-around.x, -around.y, -around.z)), high: at.plus(around) };
@@ -271,7 +272,7 @@ impl World {
     }
 
     /// Neither land nor a wall between the eyes of the two.
-    fn stray_sees(&self, from: Pos, to: Pos) -> bool {
+    pub(crate) fn stray_sees(&self, from: Pos, to: Pos) -> bool {
         let eyes = Pos::new(0, EYES_MM, 0);
         self.sees(from, to) && !self.building.wall_between(from.plus(eyes), to.plus(eyes), EntityId(0))
     }

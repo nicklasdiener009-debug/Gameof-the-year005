@@ -14,6 +14,7 @@ mod abbey;
 mod abilities;
 mod aid;
 mod arrows;
+mod beasts;
 mod blueprints;
 mod breeding;
 mod caches;
@@ -32,6 +33,7 @@ mod gear;
 mod guards;
 mod guests;
 mod guilds;
+mod hounds;
 mod keepsakes;
 mod lessons;
 mod market;
@@ -122,6 +124,8 @@ pub struct World {
     factory: Factory,
     animals: Animals,
     wild: ff_animals::Wild,
+    beasts: beasts::Beasts,
+    hounds: hounds::Hounds,
     carts: Carts,
     fights: Fights,
     folk: folk::AllFolk,
@@ -230,6 +234,8 @@ impl World {
             expedition: None,
             sparring,
             stray_comes: None,
+            beasts: Default::default(),
+            hounds: Default::default(),
             looks: BTreeMap::new(),
             travel: None,
             marks: BTreeMap::new(),
@@ -351,6 +357,9 @@ impl World {
         }
         self.hunt_blueprints();
         self.tick_wild();
+        self.beasts_step();
+        self.blades_meet_hounds();
+        self.hounds_step();
         self.breed();
     }
 

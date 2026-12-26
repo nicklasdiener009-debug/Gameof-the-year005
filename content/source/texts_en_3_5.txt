@@ -251,7 +251,7 @@ machine.masters_hall.description | The greatest works are made here, slowly. The
 machine.mine_head_3.description | Digs deeper and faster than any winch. For the veins you can't get enough from.
 machine.great_engine.description | Burns blackfire, drinks a small river and turns half a town. Keep the clinker moving out.
 machine.river_dock.description | Barges load and unload here. Build one at each end of the water.
-machine.kennel.description | Dogs that follow whoever carries a key part. Until then, they have excellent manners.
+machine.kennel.description | Two hounds that run out at raiders and hold them by the leg, without a scratch, and smell a stolen key part from afar. Feed them, or they stay in bed.
 # ---- walls and alarms
 structure.bastion_wall.description | The thickest wall you can build. Its Wall Store must be fed with dressed stone and crucible steel.
 structure.portcullis.description | An iron gate that drops from above. It eats a little iron, and it settles most arguments.

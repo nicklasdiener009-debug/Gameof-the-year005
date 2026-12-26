@@ -40,7 +40,8 @@ namespace
 	const FPlain Plain[] = {
 		{{150.0, 45.0, 130.0}, {.32f, .17f, .06f}}, {{150.0, 45.0, 120.0}, {.32f, .17f, .06f}}, {{120.0, 45.0, 80.0}, {.08f, .05f, .035f}}, {{45.0, 18.0, 28.0}, {.45f, .36f, .24f}},
 		{{110.0, 50.0, 80.0}, {.62f, .58f, .48f}}, {{100.0, 32.0, 65.0}, {.30f, .18f, .08f}}, {{55.0, 26.0, 50.0}, {.40f, .37f, .33f}},
-		{{230.0, 65.0, 160.0}, {.13f, .05f, .02f}}, {{230.0, 70.0, 160.0}, {.05f, .025f, .015f}}};
+		{{230.0, 65.0, 160.0}, {.13f, .05f, .02f}}, {{230.0, 70.0, 160.0}, {.05f, .025f, .015f}},
+		{{140.0, 36.0, 90.0}, {.20f, .19f, .17f}}};
 	static_assert(UE_ARRAY_COUNT(Plain) == int32(FFBeast::Kind::Many));
 
 	int32 InYard(Kind What) { return int32(What == Kind::Sheep ? FFBeast::Kind::Sheep : What == Kind::Goose ? FFBeast::Kind::Goose : FFBeast::Kind::Dog); }
@@ -64,6 +65,9 @@ struct AFFAnimals::FWild
 	double Yaw = 0.0;
 	FFAnimal::Aside Beside;
 	bool bAlert = false;
+	bool bHound = false;
+	/// Where a hound has come from; 0 for the game.
+	uint32 Kennel = 0;
 	/// Seconds since it was shot, or below 0.
 	float Gone = -1.f;
 };
@@ -399,6 +403,23 @@ void AFFAnimals::Empty(FYard& Yard)
 	Yard.All.Reset();
 }
 
+/// The number of the built kennel that is nearest to a place, or 0.
+uint32 AFFAnimals::NearestKennel(const FVector& At) const
+{
+	uint32 Best = 0;
+	double Least = 0.0;
+	for (const TPair<uint32, FYard>& One : In->Yards)
+	{
+		const double Away = FVector::DistSquared2D(One.Value.Middle, At);
+		if (One.Value.What == Kind::Dog && !One.Value.bOpen && (Best == 0 || Away < Least))
+		{
+			Best = One.Key;
+			Least = Away;
+		}
+	}
+	return Best;
+}
+
 /// The game is where the server says it is; which way it looks follows from its way.
 void AFFAnimals::DrawWild(const FfFrame& Frame, const FVector& Eyes, float Time)
 {
@@ -417,8 +438,12 @@ void AFFAnimals::DrawWild(const FfFrame& Frame, const FVector& Eyes, float Time)
 			// Of fifteen in a row six deer are a herd and three boar a family (crates/world/src/wild.rs): one stag, and young ones.
 			const uint32 Place = Is.id % 15;
 			const bool bYoung = Place == 6 || Place == 11 || Place == 12;
-			const FFBeast::Kind Which = Is.kind == 1 ? FFBeast::Kind::Boar : Is.kind == 2 ? FFBeast::Kind::Hare : Place == 0 ? FFBeast::Kind::Stag : FFBeast::Kind::Hind;
-			Make(One.Beast, int32(Which), Is.id, (bYoung ? 0.76 : 0.94) + 0.12 * FFAnimal::Chance(Is.id, 3, 7));
+			const bool bHound = Is.kind == 4;
+			const FFBeast::Kind Which = Is.kind == 1 ? FFBeast::Kind::Boar : Is.kind == 2 ? FFBeast::Kind::Hare : Is.kind == 3 ? FFBeast::Kind::Wolf : bHound ? FFBeast::Kind::Dog : Place == 0 ? FFBeast::Kind::Stag : FFBeast::Kind::Hind;
+			Make(One.Beast, int32(Which), Is.id, (bHound || Is.kind == 3 ? 0.96 : bYoung ? 0.76 : 0.94) + 0.12 * FFAnimal::Chance(Is.id, 3, 7));
+			// A hound has just left the nearest kennel, and one dog fewer lies there.
+			One.bHound = bHound;
+			One.Kennel = bHound ? NearestKennel(At) : 0;
 			One.At = At;
 			One.Yaw = 360.0 * FFAnimal::Chance(Is.id, 5, 7);
 		}
@@ -433,13 +458,15 @@ void AFFAnimals::DrawWild(const FfFrame& Frame, const FVector& Eyes, float Time)
 		}
 		const double Away = FVector::Dist(At, Eyes);
 		One.bAlert = !bMoves && Away < Notices * (One.bAlert ? 1.15 : 1.0);
-		Move(One.Beast, At, One.Yaw, Time, bMoves || Is.fleeing ? 0.f : 1.f, One.bAlert, Yaw(FVector2D(Eyes - At)), false, true);
+		// Whoever hunts does not graze.
+		Move(One.Beast, At, One.Yaw, Time, bMoves || Is.fleeing || Is.kind >= 3 ? 0.f : 1.f, One.bAlert, Yaw(FVector2D(Eyes - At)), false, true);
 	}
 	for (auto One = In->Wild.CreateIterator(); One; ++One)
 	{
 		if (!There.Contains(One.Key()))
 		{
-			if (FVector::Dist(One.Value().At, Eyes) < Shot)
+			// A hound that is gone is in its kennel again.
+			if (!One.Value().bHound && FVector::Dist(One.Value().At, Eyes) < Shot)
 			{
 				One.Value().Gone = 0.f;
 				In->Shot.Add(MoveTemp(One.Value()));
@@ -530,6 +557,14 @@ void AFFAnimals::Tick(float DeltaTime)
 	DrawWild(*Frame, Eyes, DeltaTime);
 	DrawHorses(*Link, *Frame, Eyes, DeltaTime);
 	const double Time = (double(Frame->tick) + Frame->tick_part) * 0.05;
+	TMap<uint32, int32> Out;
+	for (const TPair<uint32, FWild>& One : In->Wild)
+	{
+		if (One.Value.Kennel != 0)
+		{
+			++Out.FindOrAdd(One.Value.Kennel);
+		}
+	}
 	for (TPair<uint32, FYard>& One : In->Yards)
 	{
 		FYard& Yard = One.Value;
@@ -551,8 +586,15 @@ void AFFAnimals::Tick(float DeltaTime)
 		{
 			continue;
 		}
+		const int32 Stay = Yard.All.Num() - Out.FindRef(One.Key);
 		for (int32 Index = 0; Index < Yard.All.Num(); ++Index)
 		{
+			// Those that are out after raiders are drawn with the game.
+			Yard.All[Index].Body->SetVisibility(Index < Stay, true);
+			if (Index >= Stay)
+			{
+				continue;
+			}
 			const FFAnimal::Pose Is = FFAnimal::At(Yard.What, One.Key, Index, Yard.Half, Time);
 			// Unreal: X north, Y east, yaw clockwise from north.
 			FVector Stands = Yard.Middle + FVector(Is.North * 100.0, Is.East * 100.0, 0.0);

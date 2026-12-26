@@ -39,6 +39,7 @@ private:
 	/// Where it is now, in centimetres and degrees.
 	void Move(FBeast& Beast, const FVector& At, double Yaw, float Time, float Graze, bool bAlert, double LookAt, bool bFalls, bool bOnLand, float Rest = 0.f);
 	void DrawHorses(class UFFLinkSubsystem& Link, const FfFrame& Frame, const FVector& Eyes, float Time);
+	uint32 NearestKennel(const FVector& At) const;
 	void DrawWild(const FfFrame& Frame, const FVector& Eyes, float Time);
 
 	UPROPERTY() TObjectPtr<UStaticMesh> Ball;
