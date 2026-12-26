@@ -596,16 +596,7 @@ void AFFHands::Follow(UFFLinkSubsystem& Game, const FVector& Eyes, const FVector
 	Tell(Game, *Hands, bAway);
 	if (Hands->use_would == FF_USE_GATHER)
 	{
-		if (const FfLand* Land = Game.Library().land(Game.Client()))
-		{
-			for (const FfOre& Ore : MakeArrayView(Land->ores, Land->ore_count))
-			{
-				if (Ore.number == Hands->look->ore)
-				{
-					Dug = Ore.item;
-				}
-			}
-		}
+		Dug = Hands->gathers;
 	}
 	Help(Game, *Frame, *Hands);
 	Draw(*Hands, Seconds);

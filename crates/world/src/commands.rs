@@ -4,7 +4,7 @@
 use crate::{stacks, World};
 use ff_api::{
     Audience, Box3, BuildKind, Command, Deposit, DepositId, EntityId, Event, Look, PlayerCommand, PlayerId, PortRef,
-    Refusal, ServerCommand, SiteChange, SiteId, Solids, Stack, TeamId,
+    Refusal, ServerCommand, SiteChange, SiteId, Solids, Stack, TeamId, GATHER_REACH_MM,
 };
 use ff_base::Pos;
 use ff_building::Shape;
@@ -305,6 +305,7 @@ impl World {
                 return self.players.set_input(id, Input { right, forward, turn, jump, sprint });
             }
             PlayerCommand::Mine { deposit } => return self.mine(who, deposit),
+            PlayerCommand::Chop { at } => return self.chop(who, at),
             PlayerCommand::ChooseTrades { first, second } => self.choose_trades(who, [first, second]),
             PlayerCommand::Eat { item } => self.eat(who, item),
             PlayerCommand::Treat { item, part } => self.treat(who, item, part),
@@ -399,10 +400,28 @@ impl World {
 
     fn mine(&mut self, who: Who, deposit: DepositId) -> Result<(), Refusal> {
         let ore = self.map.deposit(deposit).ok_or(Refusal::NoSuchThing {})?;
-        if !who.pos.within(ore.pos, HAND_REACH_MM) {
+        if !who.pos.within(ore.pos, GATHER_REACH_MM) {
             return Err(Refusal::TooFar {});
         }
         let item = self.content.resource(ore.resource).ok_or(Refusal::NoSuchThing {})?.item;
+        self.gather(who, item)
+    }
+
+    fn chop(&mut self, who: Who, at: Pos) -> Result<(), Refusal> {
+        let mut item = None;
+        self.map.land().standing(&Box3 { low: at, high: at }, &mut |kind, foot, _| {
+            if foot == at {
+                item = item.or(self.content.felled(&kind.name));
+            }
+        });
+        let item = item.ok_or(Refusal::NoSuchThing {})?;
+        if !who.pos.within(at, HAND_REACH_MM) {
+            return Err(Refusal::TooFar {});
+        }
+        self.gather(who, item)
+    }
+
+    fn gather(&mut self, who: Who, item: ItemId) -> Result<(), Refusal> {
         if self.content.item(item).is_none_or(|i| i.form != Form::Solid) {
             return Err(Refusal::NotPossibleHere {});
         }
