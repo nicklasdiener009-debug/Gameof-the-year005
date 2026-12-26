@@ -332,6 +332,8 @@ pub struct View {
     /// Those of the own team in sight.
     pub parcels: BTreeMap<EntityId, Parcel>,
     pub outlines: BTreeMap<EntityId, Outline>,
+    /// On the made-up land without a server, where everything is set up at once.
+    pub alone: bool,
     /// The old machines the team has learned from, by x and z.
     pub searched: BTreeSet<(i32, i32)>,
     /// The one the player stands at, and how far the search is in percent.
@@ -410,6 +412,7 @@ impl View {
             offers: BTreeMap::new(),
             parcels: BTreeMap::new(),
             outlines: BTreeMap::new(),
+            alone: false,
             searched: BTreeSet::new(),
             searching: None,
             vehicles: vec![],
@@ -808,7 +811,9 @@ impl View {
 
     /// Whether placing this may only set out an outline, for which nothing is paid yet.
     pub fn raises(&self, kind: &BuildKind) -> bool {
-        self.content.balance.get("raise_by_hand").is_some_and(|n| *n > 0) && ff_building::is_raised(&self.content, kind)
+        !self.alone
+            && self.content.balance.get("raise_by_hand").is_some_and(|n| *n > 0)
+            && ff_building::is_raised(&self.content, kind)
     }
 
     /// Working on an outline or taking it away. `None` if it is none.
@@ -1145,8 +1150,23 @@ impl View {
             (Ok(plan), _) => {
                 let paid = plan.cost.iter().try_for_each(|(item, n)| self.hold(*item, *n));
                 // What isn't paid at once is an outline first, and its goods are fitted later.
-                let raised = matches!(command, PlayerCommand::Place { kind, .. } if self.raises(kind));
-                (if raised { Ok(()) } else { paid }, Some(plan.cost))
+                let answer = match command {
+                    PlayerCommand::Place { kind, pos, turn } if self.raises(kind) => {
+                        let new = (kind, *pos, turn.get());
+                        let most = || self.content.balance.get("raise_most").map_or(100, |n| (*n).max(0) as u64);
+                        let clash =
+                            |o: &Outline| ff_building::outlines_clash(&self.content, new, (&o.kind, o.pos, o.turn));
+                        if self.outlines.values().any(clash) {
+                            Err(Refusal::Blocked {})
+                        } else if self.outlines.len() as u64 >= most() {
+                            Err(Refusal::NoRoom {})
+                        } else {
+                            Ok(())
+                        }
+                    }
+                    _ => paid,
+                };
+                (answer, Some(plan.cost))
             }
             (Err(why), PlayerCommand::Place { kind, .. }) => (Err(why), self.block_price(kind)),
             (Err(why), _) => (Err(why), None),

@@ -193,6 +193,7 @@ impl Client {
     /// The same on a land of your choice.
     pub fn offline_on(content: Arc<Content>, land: Arc<Map>) -> Self {
         let mut view = View::new(content, land);
+        view.alone = true;
         let source = Source::Offline(Box::new(Offline::new(&mut view)));
         Self {
             view,

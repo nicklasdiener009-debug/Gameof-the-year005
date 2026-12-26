@@ -306,7 +306,7 @@ impl World {
             }
             PlayerCommand::Mine { deposit } => return self.mine(who, deposit),
             PlayerCommand::Quench { fire } => return self.quench(who, fire),
-            PlayerCommand::Raise { outline } => return self.raise_outline(who, outline),
+            PlayerCommand::Raise { outline } => self.raise_outline(who, outline),
             PlayerCommand::Chop { at } => return self.chop(who, at),
             PlayerCommand::ChooseTrades { first, second } => self.choose_trades(who, [first, second]),
             PlayerCommand::Eat { item } => self.eat(who, item),
@@ -516,7 +516,7 @@ impl World {
         }
         match raised {
             Some(outline) => self.outline_stands(outline),
-            None if self.is_raised(who, kind, pos, &plan.cost) => return self.set_out(who, kind, pos, turn),
+            None if self.is_raised(who, kind, pos, turn, &plan.cost)? => return self.set_out(who, kind, pos, turn),
             None => {
                 let bag = self.bag_with(who, |bag| bag.take(&plan.cost))?;
                 self.set_bag(who, bag);

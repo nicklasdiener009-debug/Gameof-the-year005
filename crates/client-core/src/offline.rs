@@ -384,8 +384,6 @@ impl Offline {
 
     fn build(&mut self, view: &mut View, command: &PlayerCommand) -> Result<(), Refusal> {
         let plan = view.plan(command)?;
-        // Without a server everything stands at once.
-        plan.cost.iter().try_for_each(|(item, n)| view.hold(*item, *n))?;
         if let PlayerCommand::Place { kind: BuildKind::Junction { id }, pos, turn } = *command {
             let clear = view.building.plan_block(
                 &view.content,

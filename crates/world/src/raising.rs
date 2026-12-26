@@ -9,7 +9,7 @@ use crate::commands::{Going, Who, BUILD_REACH_MM, HAND_REACH_MM};
 use crate::{LoadError, World};
 use ff_api::{Audience, BuildKind, EntityId, Event, QuarterTurn, RaiseSign, Refusal, Stack, TeamId};
 use ff_base::{wire_struct, Pos};
-use ff_building::{is_raised, outline_space, still_missing, Shape};
+use ff_building::{is_raised, outline_space, outlines_clash, still_missing, Shape};
 use ff_content::{Amounts, ItemId};
 use std::collections::BTreeMap;
 
@@ -38,12 +38,24 @@ impl World {
     }
 
     /// Whether placing this only sets out an outline: what a crane can't copy, or what can't be paid yet.
-    pub(crate) fn is_raised(&self, who: Who, kind: &BuildKind, pos: Pos, cost: &Amounts) -> bool {
+    pub(crate) fn is_raised(
+        &self,
+        who: Who,
+        kind: &BuildKind,
+        pos: Pos,
+        turn: u8,
+        cost: &Amounts,
+    ) -> Result<bool, Refusal> {
         if self.number("raise_by_hand", 0) == 0 || !is_raised(&self.content, kind) {
-            return false;
+            return Ok(false);
+        }
+        let new = (kind, pos, turn);
+        let clash = |o: &Outline| outlines_clash(&self.content, new, (&o.kind, o.pos, o.turn.get()));
+        if self.outlines.values().any(|o| o.team == who.team && clash(o)) {
+            return Err(Refusal::Blocked {});
         }
         let paid = self.players.get(who.id).is_some_and(|p| cost.iter().all(|(item, n)| p.bag.count(*item) >= *n));
-        !(paid && self.has_crane_for(who.team, kind, pos))
+        Ok(!(paid && self.has_crane_for(who.team, kind, pos)))
     }
 
     fn has_crane_for(&self, team: TeamId, wanted: &BuildKind, at: Pos) -> bool {
@@ -65,16 +77,9 @@ impl World {
     }
 
     pub(crate) fn set_out(&mut self, who: Who, kind: &BuildKind, pos: Pos, turn: u8) -> Result<(), Refusal> {
-        let space = outline_space(&self.content, kind, pos, turn).ok_or(Refusal::NoSuchThing {})?;
-        let own = || self.outlines.values().filter(|o| o.team == who.team);
-        if own().count() as u64 >= self.number("raise_most", 100) {
+        let own = self.outlines.values().filter(|o| o.team == who.team);
+        if own.count() as u64 >= self.number("raise_most", 100) {
             return Err(Refusal::NoRoom {});
-        }
-        let same = |o: &Outline| {
-            outline_space(&self.content, &o.kind, o.pos, o.turn.get()).is_some_and(|s| s.overlaps(&space))
-        };
-        if own().any(same) {
-            return Err(Refusal::Blocked {});
         }
         let (entity, next) = self.new_entity()?;
         self.next_entity = next;
@@ -90,12 +95,12 @@ impl World {
     pub(crate) fn raise_outline(&mut self, who: Who, entity: EntityId) -> Result<(), Refusal> {
         let outline = self.near_outline(who, entity, HAND_REACH_MM)?;
         let (pos, turn, kind) = (outline.pos, outline.turn.get(), outline.kind.clone());
+        let site = self.map.site_at(pos.x, pos.z);
+        if matches!(kind, BuildKind::Structure { .. }) {
+            self.may_change_walls(who.team, site)?;
+        }
         let missing = still_missing(&self.content, &kind, &outline.fitted);
         if !missing.is_empty() {
-            // From signing up for a raid hour on, nothing may be put where raiders can't get at it.
-            if self.raids().parts_locked(who.team) {
-                return Err(Refusal::Busy {});
-            }
             let bag = &self.players.get(who.id).ok_or(Refusal::NotInGame {})?.bag;
             let has = missing.iter().map(|(item, n)| (*item, bag.count(*item).min(*n))).find(|(_, n)| *n > 0);
             let (item, amount) = has.ok_or(Refusal::NotEnoughItems {})?;

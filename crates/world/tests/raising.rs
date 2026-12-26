@@ -149,3 +149,19 @@ fn walls_and_floors_go_up_with_one_blow() {
     assert!(g.w.building().get(floor).is_some());
     g.assert_balanced();
 }
+
+/// As with walls that stand: at a corner each reaches half its thickness into the other.
+#[test]
+fn walls_that_meet_at_a_corner_are_set_out_together() {
+    let mut g = by_hand();
+    let (at, wall) = (g.pos(), kind(g.w.content(), "timber_wall"));
+    let long = size(g.w.content(), &wall).unwrap().x;
+    let mut set = |x: i32, z: i32, turn: u8| {
+        let pos = floor(&g.w, size(g.w.content(), &wall).unwrap(), at.x + x, at.z + z, turn);
+        let pos = ff_base::Pos { y: at.y, ..pos };
+        g.attempt(PlayerCommand::Place { kind: wall.clone(), pos, turn: QuarterTurn::new(turn) })
+    };
+    assert_eq!(set(4000, 4000, 0), Ok(()));
+    assert_eq!(set(4000 + long / 2, 4000 + long / 2, 1), Ok(()));
+    assert_eq!(set(4000, 4000, 0), Err(Refusal::Blocked {}));
+}

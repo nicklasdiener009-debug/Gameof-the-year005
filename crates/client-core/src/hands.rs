@@ -5,7 +5,7 @@ use crate::view::{Outline, View, HAND_REACH_MM};
 use crate::work::Game;
 use crate::work::{section_of, Left, Work};
 use crate::{Client, Shape, Source};
-use ff_api::{Box3, BuildKind, DepositId, EntityId, PlayerCommand, Refusal, Stack, GATHER_REACH_MM};
+use ff_api::{Box3, BuildKind, DepositId, EntityId, Marked, PlayerCommand, Refusal, Stack, GATHER_REACH_MM};
 use ff_base::Pos;
 use ff_content::{Amounts, ItemId, MachineId, MachineKind, TransportId, TransportKind};
 use ff_hands::{
@@ -302,7 +302,11 @@ impl Client {
             shown.felt.retain(|f| !matches!(f, Felt::Uses(_)));
             if removes && fingers.pressed & key::PLACE != 0 {
                 shown.commands.clear();
-                self.send(PlayerCommand::Remove { entity });
+                // With a full bag the rest of its goods becomes a parcel.
+                self.send(match Marked::new(&[entity]) {
+                    Some(entities) => PlayerCommand::RemoveMany { entities },
+                    None => PlayerCommand::Remove { entity },
+                });
             }
         }
         let held = outline.filter(|_| empty && (fingers.held | fingers.pressed) & key::USE != 0);
