@@ -570,6 +570,19 @@ def the_land():
     return [f"-FFMap={land}"] if land.exists() else []
 
 
+def fine():
+    """How many real pixels the main screen of a Mac has for one point: 2 on Retina, elsewhere 1."""
+    if sys.platform != "darwin":
+        return 1
+    import ctypes
+    screens = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
+    screens.CGDisplayCopyDisplayMode.restype = ctypes.c_void_p
+    for ask in (screens.CGDisplayModeGetWidth, screens.CGDisplayModeGetPixelWidth):
+        ask.argtypes, ask.restype = [ctypes.c_void_p], ctypes.c_size_t
+    mode = screens.CGDisplayCopyDisplayMode(screens.CGMainDisplayID())
+    return max(1, round(screens.CGDisplayModeGetPixelWidth(mode) / screens.CGDisplayModeGetWidth(mode))) if mode else 1
+
+
 def play():
     """Nothing is built and nothing is waited for: whoever wants to play sits in front of it."""
     if any(w.startswith("--script=") for w in sys.argv[1:]):
@@ -585,7 +598,9 @@ def play():
     if not kept.exists():
         kept.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(HERE / "Config/DefaultGameUserSettings.ini", kept)
-    game("-FFMenu", f"-FFWorlds={player / 'worlds'}", f"-GameUserSettingsINI={kept}", *the_land(), wide=1600, high=900, person=True)
+    # The size is in real pixels. Without ForceRes the engine cuts it down to the largest mode a Mac names, which is too small.
+    times = fine()
+    game("-FFMenu", f"-FFWorlds={player / 'worlds'}", f"-GameUserSettingsINI={kept}", *the_land(), "-ForceRes", wide=1600 * times, high=900 * times, person=True)
 
 
 def menu():
