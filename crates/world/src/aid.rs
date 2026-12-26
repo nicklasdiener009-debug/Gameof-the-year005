@@ -11,6 +11,9 @@ use ff_factory::Aid;
 use ff_progress::Bonus;
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Beds with no more than this between them stand side by side.
+const PATH_MM: i32 = 3000;
+
 /// Not part of a save. Without it every machine is looked at once, which changes nothing that was right.
 #[derive(Clone, Default)]
 pub(crate) struct Aided {
@@ -62,12 +65,37 @@ impl World {
         // Furnaces start and stop all the time.
         let warmed = self.content.machines.iter().enumerate().filter(|(_, m)| m.neighbours.is_some());
         look_at.extend(self.building.of_kinds(warmed.map(|(n, _)| Kind::Machine(MachineId(n as u16)))));
+        let fields = ["seed_field", "stock_pen"].map(|name| self.content.find_machine(name));
         for entity in look_at {
+            self.set_beside(entity, fields);
             let Some(site) = self.building.get(entity).map(|b| b.site) else { continue };
             let Some((had, gets)) = self.factory.aid(entity).zip(self.earned_by(entity)) else { continue };
             if had != gets {
                 self.change(site, SiteChange::Aid { entity, speed: gets.speed, force: gets.force });
             }
+        }
+    }
+
+    /// Beds and animal pens of one team that stand side by side, with room for a path between them, share their
+    /// ground from now on. Also in worlds from before they did.
+    fn set_beside(&mut self, entity: EntityId, fields: [Option<MachineId>; 2]) {
+        let of = |entity: EntityId| {
+            let b = self.building.get(entity)?;
+            let Shape::Block { kind: BuildKind::Machine { id }, .. } = b.shape else { return None };
+            fields.contains(&Some(id)).then_some((b.team, b.site))
+        };
+        let Some((own, space)) = of(entity).zip(self.building.solid(entity)) else { return };
+        let near = |[x, z]: [i32; 2]| {
+            let by = |s: i32| Pos::new(s * x, 0, s * z);
+            Box3 { low: space.low.plus(by(-1)), high: space.high.plus(by(1)) }
+        };
+        // Side by side, and not only corner to corner.
+        let around = [[PATH_MM, 0], [0, PATH_MM]].map(|to| self.building.blocks_near(&near(to)));
+        let others: BTreeSet<_> =
+            around.into_iter().flatten().filter(|e| *e != entity && of(*e) == Some(own)).collect();
+        for other in others {
+            // Refused for two pens, for what is known already, and where enough stands beside one of them.
+            self.change(own.1, SiteChange::Beside { entity, others: vec![other] });
         }
     }
 

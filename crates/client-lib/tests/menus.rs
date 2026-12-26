@@ -89,6 +89,19 @@ fn a_machine_says_what_it_waits_for() {
     assert_eq!(see(&mut g)["speed"], 60.0);
 }
 
+/// A bed tells what its crop does to the ground, and which one would like it.
+#[test]
+fn a_bed_tells_about_its_ground() {
+    let mut g = Game::new();
+    let bed = g.put_up("seed_field", 12_000);
+    let see = |g: &mut Game| g.ask(json!({"ask": "machine", "entity": bed.0}))["field"].clone();
+    assert_eq!(see(&mut g)["soil"], json!([50.0, 50.0, 50.0]));
+    assert_eq!(g.send(json!({"do": "set_recipe", "entity": bed.0, "recipe": "pea"})), json!({"ok": true}));
+    let field = see(&mut g);
+    assert_eq!((&field["draws"], &field["gives"]), (&json!("bloom"), &json!("leaf")), "{field}");
+    assert_eq!((&field["crop"], &field["best"]), (&json!("pea"), &json!("squash")), "{field}");
+}
+
 /// Engines say which of the two they lack, and a mill that nobody uses isn't waiting.
 #[test]
 fn an_engine_says_what_it_waits_for() {

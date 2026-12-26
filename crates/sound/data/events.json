@@ -150,6 +150,7 @@
     "MatchHere": {"silent": "never reaches a player as it is; what they hear of it is an Event"}
   },
   "SiteChange": {
+    "Beside": {"silent": "fields next to each other only share their ground"},
     "Pour": {"silent": "a pump of the yard is heard as its machine"},
     "AddMachine": {"silent": "heard as Event.Placed"},
     "AddJunction": {"silent": "heard as Event.Placed"},

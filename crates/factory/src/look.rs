@@ -347,6 +347,7 @@ impl Site {
                 What::Works(w) if w.work > 0 => w.care.as_ref().and_then(|c| c.hungry(w.work, w.rate)),
                 _ => None,
             },
+            bed: self.bed_view(content, node),
             tier: node.grade.tier,
             guild: node.guild,
             aid: node.aid,
