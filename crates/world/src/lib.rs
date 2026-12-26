@@ -11,6 +11,7 @@
 //! that no item appears or vanishes.
 
 mod abbey;
+mod abilities;
 mod aid;
 mod arrows;
 mod blueprints;
@@ -241,8 +242,10 @@ impl World {
             match done {
                 Done::Mined { player, item, amount } => {
                     self.count(|b| &mut b.gathered, &[(item, amount)]);
-                    self.practise_gathering(player, item);
                     self.tell(player, Event::GotItems { item, amount });
+                    if self.practise_gathering(player, item) {
+                        self.armful(player, item);
+                    }
                 }
                 Done::Crafted { player, recipe, used, made } => {
                     self.learn_by_hand(player, recipe);

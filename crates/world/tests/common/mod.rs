@@ -321,3 +321,19 @@ pub fn machine_of(w: &World, entity: EntityId) -> Option<MachineId> {
         _ => None,
     }
 }
+
+/// Every skill can be learned at once, after having made one thing.
+pub fn skilled(c: &mut Content) {
+    (1..=5).for_each(|n| _ = c.balance.insert(format!("skill_rank_{n}"), 0));
+    c.skills.iter_mut().for_each(|s| (s.stage, s.needs) = (1, None));
+}
+/// Somebody at home makes a thing and learns these skills.
+pub fn learns(w: &mut World, player: PlayerId, skills: &[&str]) {
+    let recipe = w.content().find_recipe("~peg").unwrap();
+    act(w, &Command::Player { player, command: PlayerCommand::CraftByHand { recipe, times: 1 } }).unwrap();
+    (0..STEPS_PER_TICK).for_each(|_| w.advance());
+    for id in skills {
+        let skill = w.content().skills.iter().find(|s| s.id == *id).unwrap_or_else(|| panic!("{id}")).number;
+        act(w, &Command::Player { player, command: PlayerCommand::SetSkill { skill, on: true } }).unwrap();
+    }
+}

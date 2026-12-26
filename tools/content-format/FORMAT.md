@@ -90,7 +90,7 @@ Optional `tasks`: the tasks of its lesson, at most 32, each a list of conditions
 
 **fare**: meals and drinks. `id*` is the item, `drink` and the same percentages as a trade. A player has one meal and one drink at a time, for the balance number `fare_minutes`.
 
-**skills**: `id* number* name* description branch* stage*`, `needs` (an earlier skill of the same branch) and at least one gain of the percentages of a trade, and no drawback. `branch` is `fighting farming building defending exploring`. `number` stands in saves and messages: never change or reuse one. How practice is counted and what a rank takes are the balance numbers `skill_*`.
+**skills**: `id* number* name* description branch* stage*`, `needs` (an earlier skill of the same branch) and at least one of: `ability` (something new to do, one of `Ability` in `crates/content/src/types.rs`; its rules are code, its numbers balance), `by_hand` (recipes that such hands can make without a machine; nothing liquid) or a gain of the percentages of a trade, and no drawback. `branch` is `fighting farming building defending exploring`. `number` stands in saves and messages: never change or reuse one. How practice is counted and what a rank takes are the balance numbers `skill_*`.
 
 **treatments**: `id* seconds* life_pct* part_pct* most_pct* limbs all_parts`. `id*` is the item. After its seconds it gives back so much of a whole life and of the chosen part of the body, neither above `most_pct`. `limbs`: only for arms and legs; `all_parts`: for the whole body at once, not both.
 

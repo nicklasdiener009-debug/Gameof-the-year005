@@ -117,6 +117,7 @@ enum {
                              * sword is drawn nearby */
     FF_REFIT = 45,        /* entity (a machine that digs), id (the machine to set there instead) */
     FF_CALL_HORSE = 77,   /* the nearest free horse of the team comes */
+    FF_USE_SKILL = 86,    /* the skill that fits what the player is doing; the server chooses */
     FF_LOOK = 58,         /* amount (as FfMe.look): how to look from now on */
     FF_TREAT = 60         /* id (item: a bandage and the like), amount (the part of the body: 0 head, chest, belly,
                            * left arm, right arm, left leg, 6 right leg). A step, a blow or a drawn sword ends it */

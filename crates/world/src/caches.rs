@@ -23,6 +23,15 @@ impl World {
         self.emptied.get(&(at.x, at.y, at.z)).is_some_and(|full| *full > self.step)
     }
 
+    /// Whether a full chest is here, and not just something that grows or lies about.
+    pub(crate) fn cache_gives(&self, at: Pos, place: &str) -> bool {
+        let kind = place.rsplit_once('_').map_or(place, |(kind, _)| kind);
+        let content = &self.content;
+        !self.cache_is_empty(at)
+            && !content.cache_goods(kind).is_empty()
+            && content.cache_refill_minutes(kind) >= content.cache_refill_minutes("")
+    }
+
     /// Once a second.
     pub(crate) fn open_caches(&mut self) {
         if !self.step.is_multiple_of(STEPS_PER_SECOND) {
@@ -62,6 +71,8 @@ impl World {
         let mut rng = Rng::new(self.seed, &format!("cache {} {} {} {}", at.x, at.y, at.z, self.step / refill));
         let (item, amount) = goods[rng.below(goods.len() as u64) as usize];
         let amount = amount.saturating_mul(u32::from(tier) + 1) / 2;
+        let more = self.able(player, ff_content::Ability::Thorough);
+        let amount = if more { amount * self.number("skill_chest_pct", 100) as u32 / 100 } else { amount };
         let Some(bag) = self.players.bag_mut(player) else { return };
         if bag.add(&content, &[Stack { item, amount }]).is_err() {
             return;

@@ -835,8 +835,88 @@ impl Knack {
 
 /// The branches of the skills, in the order in which practice in them is counted.
 pub const BRANCHES: [&str; 5] = ["fighting", "farming", "building", "defending", "exploring"];
-/// So many ranks a branch has, one for each of its skills.
+/// So many ranks a branch has, each worth one of its skills.
 pub const RANKS: u8 = 5;
+
+/// Something new that a skill lets a player do. The rules are in `crates/world/src/abilities.rs`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Ability {
+    /// A parry gives breath back.
+    Answer,
+    /// On the skill key: mates near by have their full breath again.
+    Cry,
+    /// On the skill key, with a weapon in the hand: it flies like an arrow.
+    Hurl,
+    /// A deadly blow leaves a little life, once in a long while.
+    LastChance,
+    /// Lies for a shorter time after a fall.
+    UpAgain,
+    /// Now and then gathering a crop brings much more.
+    Armful,
+    /// Mates near by have the same meal or drink.
+    ShareFare,
+    /// Sees the tracks of game without trail tea.
+    Tracks,
+    /// Game flees later.
+    SoftStep,
+    /// Builds and takes down from further away.
+    LongArm,
+    /// On the skill key, during a raid: the broken walls near by stand again, each at its price.
+    RaiseWall,
+    /// Resetting one pin resets all broken ones of the site.
+    AllPins,
+    /// Counts for more than one at an old machine.
+    QuickStudy,
+    /// The nearest raider on the own land is pointed out.
+    SenseRaiders,
+    /// More traps on a site.
+    MoreTraps,
+    /// Mending one wall mends those around it.
+    MendRound,
+    /// On the skill key: no blow harms the walls near by for a while.
+    HoldWalls,
+    /// Walking doesn't break off a treatment.
+    SteadyTreating,
+    /// The nearest full chest is pointed out.
+    SenseChests,
+    /// The horse hears the call from much further away.
+    LongWhistle,
+    /// On the skill key: the nearest old machine not yet searched is pointed out.
+    Scan,
+    /// The homing stone takes less time.
+    Homing,
+    /// More out of every chest.
+    Thorough,
+}
+
+impl Ability {
+    /// How the content calls them.
+    pub const ALL: [(&'static str, Self); 23] = [
+        ("answer", Self::Answer),
+        ("cry", Self::Cry),
+        ("hurl", Self::Hurl),
+        ("last_chance", Self::LastChance),
+        ("up_again", Self::UpAgain),
+        ("armful", Self::Armful),
+        ("share_fare", Self::ShareFare),
+        ("tracks", Self::Tracks),
+        ("soft_step", Self::SoftStep),
+        ("long_arm", Self::LongArm),
+        ("raise_wall", Self::RaiseWall),
+        ("all_pins", Self::AllPins),
+        ("quick_study", Self::QuickStudy),
+        ("sense_raiders", Self::SenseRaiders),
+        ("more_traps", Self::MoreTraps),
+        ("mend_round", Self::MendRound),
+        ("hold_walls", Self::HoldWalls),
+        ("steady_treating", Self::SteadyTreating),
+        ("sense_chests", Self::SenseChests),
+        ("long_whistle", Self::LongWhistle),
+        ("scan", Self::Scan),
+        ("homing", Self::Homing),
+        ("thorough", Self::Thorough),
+    ];
+}
 
 /// Something that players learn by doing. It only gives.
 #[derive(Clone, Debug)]
@@ -851,6 +931,9 @@ pub struct Skill {
     /// From which stage of the team it can be learned, counted from 1.
     pub stage: u32,
     pub knack: Knack,
+    pub ability: Option<Ability>,
+    /// What such hands can make besides what everybody can. Rising.
+    pub by_hand: Vec<RecipeId>,
 }
 
 /// Something that heals. Percentages are of a whole life and of a whole part of the body.

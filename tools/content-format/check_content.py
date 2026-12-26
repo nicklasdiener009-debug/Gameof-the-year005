@@ -152,6 +152,10 @@ leftovers = list_of(record({"item": identifier, "amount": integer(1), "per_fuel"
                     unique=lambda x: x["item"])
 COMMON_OPT = {"note": text}
 # What a trade, a meal or a drink changes, in percent of the same thing without.
+# what a skill can let a player do, `Ability` in crates/content
+ABILITIES = ("answer", "cry", "hurl", "last_chance", "up_again", "armful", "share_fare", "tracks", "soft_step",
+             "long_arm", "raise_wall", "all_pins", "quick_study", "sense_raiders", "more_traps", "mend_round",
+             "hold_walls", "steady_treating", "sense_chests", "long_whistle", "scan", "homing", "thorough")
 KNACK = {f"{n}_pct": integer(50, 300) for n in ("walk", "breath", "knock", "heal", "tend", "hand", "ride", "wall", "gather", "fare", "game")}
 KNACK["bag_pct"] = integer(100, 250)
 
@@ -281,7 +285,8 @@ FIELDS = {
     "skills": record(
         {"id": identifier, "number": integer(1, 250), "name": text, "stage": identifier,
          "branch": one_of("fighting", "farming", "building", "defending", "exploring")},
-        {"description": text, "needs": identifier, **KNACK}),
+        {"description": text, "needs": identifier, "ability": one_of(*ABILITIES), "by_hand": list_of(identifier),
+         **KNACK}),
     "treatments": record(
         {"id": identifier, "seconds": integer(1, 60), "life_pct": integer(0, 100), "part_pct": integer(0, 100),
          "most_pct": integer(1, 100)}, {"limbs": boolean, "all_parts": boolean}),
@@ -406,7 +411,9 @@ def check_links(data, problems):
             problems.append(f"{where}: same number as {numbers[s['number']]}")
         numbers[s["number"]] = s["id"]
         pcts = {k: s[k] for k in KNACK if k in s}
-        if not pcts or any((v <= 100) != (k == "knock_pct") or v == 100 for k, v in pcts.items()):
+        for r in s.get("by_hand", ()):
+            ref(f"{where}.by_hand", "recipes", r)
+        if not (pcts or "ability" in s or s.get("by_hand")) or any((v <= 100) != (k == "knock_pct") or v == 100 for k, v in pcts.items()):
             problems.append(f"{where}: a skill gives something and takes nothing")
         if "needs" in s and (other := ref(f"{where}.needs", "skills", s["needs"])):
             if other["branch"] != s["branch"] or other["number"] >= s["number"] or stage_order(other) > stage_order(s):

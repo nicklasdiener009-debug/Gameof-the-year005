@@ -1,21 +1,26 @@
-//! What the player has learned by doing: one row for each branch, its skills growing to the right.
+//! What the player has learned by doing: the branches on the left, and the skills of the open one growing to the right.
 
 use super::trades::said;
 use crate::kit::*;
 use crate::look::*;
 use crate::{Door, Next};
-use egui::{pos2, vec2, Color32, Pos2, Rect, Stroke, Ui};
+use egui::{pos2, vec2, Align2, Color32, Pos2, Rect, Stroke, Ui};
 use serde_json::{json, Value};
 
-const GAP: f32 = 8.0;
-/// The branch itself, left of its skills.
-const HEAD_WIDE: f32 = 236.0;
+const GAP: f32 = 10.0;
+/// A branch, left of its skills.
+const HEAD_WIDE: f32 = 252.0;
 /// Between a skill and the one behind it.
-const REACH: f32 = 30.0;
+const REACH: f32 = 34.0;
+/// Cards are no taller than this, however few there are.
+const TALLEST: f32 = 158.0;
+/// No branch goes further.
+const TOP_RANK: f64 = 5.0;
 
 #[derive(Default)]
 pub struct Skills {
     about: Value,
+    open: usize,
 }
 
 impl Skills {
@@ -23,56 +28,59 @@ impl Skills {
         self.about = door.ask(&json!({"ask": "skills"}));
     }
 
-    pub fn show(&mut self, ui: &mut Ui, kit: &Kit) -> Next {
+    pub fn show(&mut self, ui: &mut Ui, kit: &Kit, key: &str) -> Next {
         let w = kit.window(ui, &kit.say("skills.title"), vec2(1140.0, 676.0));
         let mut next = if w.closed { Next::Close } else { Next::Stay };
         let mut room = w.room;
         let mut top = cut_top(&mut room, 32.0);
         let gaps = [("n", &*num(&self.about["have"]).to_string()), ("of", &*num(&self.about["most"]).to_string())];
         let have = cut_right(&mut top, 130.0);
-        kit.write(
-            ui.painter(),
-            have.right_top(),
-            egui::Align2::RIGHT_TOP,
-            &kit.words.with("skills.have", &gaps),
-            BODY,
-            GOLD,
-            Weight::Bold,
-        );
+        let words = kit.words.with("skills.have", &gaps);
+        kit.write(ui.painter(), have.right_top(), Align2::RIGHT_TOP, &words, BODY, GOLD, Weight::Bold);
         kit.write_in(ui.painter(), top.min, top.width(), &kit.say("skills.about"), BODY, TEXT, Weight::Medium);
         let branches = list(&self.about["branches"]);
-        let tall = (room.height() + GAP) / branches.len().max(1) as f32 - GAP;
+        let column = cut_left(&mut room, HEAD_WIDE);
+        let tall = (column.height() + GAP) / branches.len().max(1) as f32 - GAP;
+        let mut pressed = None;
         for (i, branch) in branches.iter().enumerate() {
-            let from = room.min + vec2(0.0, i as f32 * (tall + GAP));
-            let mut row = Rect::from_min_size(from, vec2(room.width(), tall));
-            kit.look.plate(ui.painter(), "sunk", row);
-            row = row.shrink2(vec2(12.0, 6.0));
-            let head = cut_left(&mut row, HEAD_WIDE);
-            self.head(ui, kit, head, branch);
-            row.min.x += 14.0;
-            if let Some(wish) = tree(ui, kit, row, list(&branch["skills"])) {
+            let from = column.min + vec2(0.0, i as f32 * (tall + GAP));
+            let on = Rect::from_min_size(from, vec2(column.width(), tall));
+            if self.head(ui, kit, on, branch, i == self.open) {
+                pressed = Some(i);
+            }
+        }
+        room.min.x += 14.0;
+        let inner = kit.hollow(ui.painter(), room);
+        if let Some(branch) = branches.get(self.open) {
+            if let Some(wish) = tree(ui, kit, inner, list(&branch["skills"]), key) {
                 next = Next::Wish(wish);
             }
         }
+        self.open = pressed.unwrap_or(self.open);
         next
     }
 
-    /// Its name, the rank with the way to the next, and what teaches it.
-    fn head(&self, ui: &Ui, kit: &Kit, on: Rect, branch: &Value) {
+    /// The name of a branch, the rank with the way to the next, and what teaches it. True when it was pressed.
+    fn head(&self, ui: &Ui, kit: &Kit, on: Rect, branch: &Value, here: bool) -> bool {
         let (id, rank, open) = (text_of(&branch["id"]), num(&branch["rank"]), num(&branch["open"]));
+        let name = kit.say(&format!("skills.{id}"));
+        let kind = if here { Card::Chosen } else { Card::Plain };
+        let card = kit.card(ui, on, ui.scope_id().with(("branch", id)), &name, kind);
+        let on = on.shrink2(vec2(12.0, 9.0));
         let p = ui.painter();
-        kit.write_in(p, on.min, on.width(), &kit.say(&format!("skills.{id}")), BIG, HEAD, Weight::Bold);
-        let last = rank >= list(&branch["skills"]).len() as f64;
+        kit.write_in(p, on.min, on.width(), &name, BIG, if here { GOLD } else { HEAD }, Weight::Bold);
+        let last = rank >= TOP_RANK;
         let words = kit.words.with(if last { "skills.top" } else { "skills.rank" }, &[("n", &rank.to_string())]);
         let words = if open > 0.0 { kit.words.with("skills.open", &[("n", &open.to_string())]) } else { words };
         let ink = if open > 0.0 { GOLD } else { SOFT };
         let right = pos2(on.right(), on.top() + 4.0);
-        kit.write(p, right, egui::Align2::RIGHT_TOP, &words, SMALL, ink, Weight::Medium);
-        let bar = Rect::from_min_size(on.min + vec2(0.0, 29.0), vec2(on.width(), 9.0));
+        kit.write(p, right, Align2::RIGHT_TOP, &words, SMALL, ink, Weight::Medium);
+        let bar = Rect::from_min_size(on.min + vec2(0.0, 30.0), vec2(on.width(), 9.0));
         kit.bar(p, bar, if last { 1.0 } else { num(&branch["tenths"]) as f32 / 10.0 }, GOLD);
         let by = kit.say(&format!("skills.by.{id}"));
         let by = p.layout(by, Weight::Regular.font(SMALL), SOFT, on.width());
-        p.galley(on.min + vec2(0.0, 42.0), by, SOFT);
+        p.galley(on.min + vec2(0.0, 44.0), by, SOFT);
+        card.clicked()
     }
 }
 
@@ -83,16 +91,18 @@ fn depth(all: &[Value], skill: &Value) -> usize {
 }
 
 /// The skills of one branch, each to the right of the one it needs. A press learns one or gives it back.
-fn tree(ui: &Ui, kit: &Kit, room: Rect, all: &[Value]) -> Option<Value> {
+fn tree(ui: &Ui, kit: &Kit, room: Rect, all: &[Value], key: &str) -> Option<Value> {
     let depths: Vec<usize> = all.iter().map(|s| depth(all, s)).collect();
-    let columns = depths.iter().max().map_or(1, |d| d + 1) as f32;
-    let wide = (room.width() - REACH * (columns - 1.0)) / columns;
-    let tall = (room.height() - 5.0) / 2.0;
+    let columns = depths.iter().max().map_or(1, |d| d + 1);
+    let wide = (room.width() - REACH * (columns as f32 - 1.0)) / columns as f32;
+    let beside = |d: usize| depths.iter().filter(|o| **o == d).count();
+    let most = (0..columns).map(beside).max().unwrap_or(1).max(1) as f32;
+    let tall = ((room.height() + GAP) / most - GAP).min(TALLEST);
     let places: Vec<Rect> = (0..all.len())
         .map(|i| {
-            let beside = depths.iter().filter(|d| **d == depths[i]).count() as f32;
             let nth = depths[..i].iter().filter(|d| **d == depths[i]).count() as f32;
-            let y = room.center().y + (nth - (beside - 1.0) / 2.0) * (tall + 5.0);
+            // each in the middle of its share of the height
+            let y = room.top() + room.height() * (nth + 0.5) / beside(depths[i]) as f32;
             let x = room.left() + depths[i] as f32 * (wide + REACH);
             Rect::from_min_size(pos2(x, y - tall / 2.0), vec2(wide, tall))
         })
@@ -112,34 +122,29 @@ fn tree(ui: &Ui, kit: &Kit, room: Rect, all: &[Value]) -> Option<Value> {
             _ => Card::Off,
         };
         let card = kit.card(ui, *on, ui.scope_id().with(id), name, kind);
-        let p = ui.painter();
-        let ink = if mine {
-            GOLD
-        } else if why.is_empty() {
-            HEAD
-        } else {
-            SOFT
+        let p = ui.painter().with_clip_rect(on.shrink(3.0));
+        let ink = match (mine, why) {
+            (true, _) => GOLD,
+            (_, "") => HEAD,
+            _ => SOFT,
         };
-        let inner = on.shrink2(vec2(10.0, 0.0));
-        let foot = on.center().y + 2.0;
-        kit.write(p, pos2(inner.left(), foot), egui::Align2::LEFT_BOTTOM, name, BODY, ink, Weight::Bold);
-        let changes = list(&skill["changes"]);
-        let short = |c: &Value| {
-            let n = num(&c["n"]);
-            let number = format!("{}{}", if n > 0.0 { "+" } else { "-" }, kit.words.number(n.abs(), 0));
-            kit.words.with(&format!("skills.of.{}", text_of(&c["of"])), &[("n", &number)])
+        let mut inner = on.shrink2(vec2(12.0, 9.0));
+        kit.write_in(&p, inner.min, inner.width(), name, BODY, ink, Weight::Bold);
+        // At the foot what it is: a number, or how it is used.
+        let rests = num(&skill["rests"]);
+        let short: Vec<String> = list(&skill["changes"]).iter().map(|c| said(kit, c).0).collect();
+        let foot = match () {
+            () if rests > 0.0 => kit.words.with("skills.rests", &[("n", &kit.words.number(rests, 0))]),
+            () if yes(&skill["key"]) => kit.words.with("skills.key", &[("key", key)]),
+            () if yes(&skill["new"]) => kit.say("skills.always"),
+            () => short.join(", "),
         };
-        let short: Vec<String> = changes.iter().map(short).collect();
+        let line = cut_bottom(&mut inner, 19.0);
+        let ink = if rests > 0.0 || kind == Card::Off { SOFT } else { GOOD };
+        kit.write_in(&p, line.min, line.width(), &foot, SMALL, ink, Weight::Medium);
         let ink = if kind == Card::Off { SOFT } else { TEXT };
-        kit.write(
-            p,
-            pos2(inner.left(), foot - 3.0),
-            egui::Align2::LEFT_TOP,
-            &short.join(", "),
-            SMALL,
-            ink,
-            Weight::Medium,
-        );
+        let about = p.layout(text_of(&skill["description"]).into(), Weight::Regular.font(SMALL), ink, inner.width());
+        p.galley(inner.min + vec2(0.0, 24.0), about, ink);
         let state = match (mine, why) {
             (true, "") => kit.say("skills.give"),
             (false, "") => kit.say("skills.learn"),
@@ -151,8 +156,9 @@ fn tree(ui: &Ui, kit: &Kit, room: Rect, all: &[Value]) -> Option<Value> {
         if card.clicked() && why.is_empty() {
             wish = Some(json!({"do": "set_skill", "skill": id, "on": !mine}));
         }
-        let full: Vec<String> = changes.iter().map(|c| said(kit, c).0).collect();
-        kit.tip(card, &format!("{}\n{}\n{state}", text_of(&skill["description"]), full.join("\n")));
+        let makes: Vec<String> = list(&skill["makes"]).iter().map(|r| kit.words.name("recipe", text_of(r))).collect();
+        let makes = if makes.is_empty() { String::new() } else { format!("\n{}", makes.join(", ")) };
+        kit.tip(card, &format!("{}{makes}\n{state}", text_of(&skill["description"])));
     }
     wish
 }

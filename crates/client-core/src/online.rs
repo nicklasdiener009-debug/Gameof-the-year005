@@ -662,6 +662,9 @@ impl Online {
                             view.treating = (until > 0).then_some((item, part, until));
                         }
                         ff_api::Event::Treated { .. } => view.treating = None,
+                        ff_api::Event::SkillUsed { by, skill, pos, rest } if view.player == Some(by) => {
+                            view.skill_used(skill, pos, rest);
+                        }
                         _ => {}
                     }
                 }

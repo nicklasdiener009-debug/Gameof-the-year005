@@ -6,6 +6,7 @@ use crate::World;
 use ff_api::{Audience, Box3, Event, Ground, PlayerId, Solids};
 use ff_base::{wire_struct, Pos, STEPS_PER_SECOND};
 use ff_combat::{arrow_damage, faces, maths, wound, Field, Fighter, Wall, BOW, GALE, LOOSED, RECOVER, SHIELD};
+use ff_content::Ability;
 
 wire_struct! {
     /// An arrow that flies. `speed` is in mm in a second.
@@ -21,7 +22,7 @@ wire_struct! {
 /// More than this never fly at once; the oldest gives way.
 pub(crate) const MOST_ARROWS: usize = 256;
 /// It leaves the string at the height of the shoulder, so far in front of the body.
-const UP_MM: i32 = 1500;
+pub(crate) const UP_MM: i32 = 1500;
 const OUT_MM: i64 = 450;
 /// A body as an arrow meets it.
 const HALF_MM: i32 = 250;
@@ -58,17 +59,7 @@ impl World {
                 self.cast(by, field, f, yaw, pitch);
                 continue;
             }
-            let speed = self.fights.rules.arrow_speed(&f);
-            // no further than the arm goes, whatever a client says
-            let limits = &self.fights.rules.limits;
-            let yaw = yaw.clamp(-limits.yaw * 1000, limits.yaw * 1000);
-            let pitch = pitch.clamp(limits.pitch_low * 1000, limits.pitch_high * 1000);
-            let d = maths::dir(f.body + yaw, pitch);
-            // the world counts to the right, a fight to the left
-            let way = |n: i64, long: i64| ((n * long) >> 20) as i32;
-            let speed_now = Pos::new(-way(d.x, speed), way(d.y, speed), way(d.z, speed));
-            let shoulder = field.stands(&f).0.plus(Pos::new(0, UP_MM, 0));
-            let at = shoulder.plus(Pos::new(-way(d.x, OUT_MM), way(d.y, OUT_MM), way(d.z, OUT_MM)));
+            let speed = self.sent(&f, yaw, pitch, self.fights.rules.arrow_speed(&f));
             // content from before there were arrows asks for none
             if let Some(item) = self.content.find_item(ARROW).filter(|_| !is_guard(by)) {
                 if self.players.bag_mut(by).is_none_or(|bag| bag.take(&vec![(item, 1)]).is_err()) {
@@ -76,15 +67,35 @@ impl World {
                 }
                 self.count(|b| &mut b.used, &[(item, 1)]);
             }
-            if self.fights.arrows.len() >= MOST_ARROWS {
-                self.fights.arrows.remove(0);
-            }
-            self.events.push((Audience::Place { pos: at }, Event::Loosed { by, pos: at, speed: speed_now }));
-            // from the shoulder on: nobody shoots through the wall they stand against
-            let arrow = Arrow { by, at: shoulder, speed: speed_now, born: self.step };
-            if !self.meets(arrow, at) {
-                self.fights.arrows.push(Arrow { at, ..arrow });
-            }
+            self.let_fly(by, field, &f, speed);
+        }
+    }
+
+    /// So far in a second goes what this fighter sends off with that speed, looking there.
+    pub(crate) fn sent(&self, f: &Fighter, yaw: i64, pitch: i64, speed: i64) -> Pos {
+        // no further than the arm goes, whatever a client says
+        let limits = &self.fights.rules.limits;
+        let yaw = yaw.clamp(-limits.yaw * 1000, limits.yaw * 1000);
+        let pitch = pitch.clamp(limits.pitch_low * 1000, limits.pitch_high * 1000);
+        let d = maths::dir(f.body + yaw, pitch);
+        // the world counts to the right, a fight to the left
+        let way = |n: i64| ((n * speed) >> 20) as i32;
+        Pos::new(-way(d.x), way(d.y), way(d.z))
+    }
+
+    pub(crate) fn let_fly(&mut self, by: PlayerId, field: Field, f: &Fighter, speed: Pos) {
+        let long = maths::hyp(maths::hyp(speed.x.into(), speed.z.into()), speed.y.into()).max(1);
+        let out = |n: i32| (i64::from(n) * OUT_MM / long) as i32;
+        let shoulder = field.stands(f).0.plus(Pos::new(0, UP_MM, 0));
+        let at = shoulder.plus(Pos::new(out(speed.x), out(speed.y), out(speed.z)));
+        if self.fights.arrows.len() >= MOST_ARROWS {
+            self.fights.arrows.remove(0);
+        }
+        self.events.push((Audience::Place { pos: at }, Event::Loosed { by, pos: at, speed }));
+        // from the shoulder on: nobody shoots through the wall they stand against
+        let arrow = Arrow { by, at: shoulder, speed, born: self.step };
+        if !self.meets(arrow, at) {
+            self.fights.arrows.push(Arrow { at, ..arrow });
         }
     }
 
@@ -201,10 +212,11 @@ impl World {
     pub(crate) fn meet(&self, who: PlayerId) -> Option<(Option<(usize, usize)>, Fighter)> {
         let body = self.body_of(who)?;
         let place = self.fights.place(who);
-        let struck = match place {
+        let mut struck = match place {
             Some((g, i)) => self.fights.groups[g].fight.fighters[i],
             None => self.fights.newcomer(who, body, &Field { middle: body.pos }),
         };
+        struck.spare = self.ready(who, Ability::LastChance);
         Some((place, struck))
     }
 
@@ -218,6 +230,9 @@ impl World {
     ) {
         if let Some((g, i)) = place {
             self.fights.groups[g].fight.fighters[i] = struck;
+        }
+        if !died && !struck.spare && self.ready(who, Ability::LastChance) {
+            self.spared(who);
         }
         let damage_u32 = u32::try_from(damage).unwrap_or(0);
         self.events.push((
@@ -267,6 +282,7 @@ impl World {
             self.events.push((Audience::Place { pos: at }, Event::Blocked { by, who, parry: false, pos: at }));
             return;
         }
+        let hurled = self.hurled_pct(by, arrow.born);
         let mut archer = Fighter::new(rules, 0);
         archer.gear = self.fights.gear(by);
         archer.gear.weapon = BOW;
@@ -277,13 +293,14 @@ impl World {
             let (s, full) = (arrow.speed, rules.bow.speed_mm_s.max(1));
             let fast = maths::hyp(maths::hyp(s.x.into(), s.z.into()), s.y.into()) * 100 / full;
             let fast = fast.clamp(rules.bow.quick_pct.min(100), rules.bow.steady_pct.max(100));
-            (arrow_damage(rules, &archer, &struck, part) * fast / 100).min(rules.life * 45)
+            (arrow_damage(rules, &archer, &struck, part) * fast * hurled.unwrap_or(100) / 10_000).min(rules.life * 45)
         } else {
             0
         };
+        let used = if hurled.is_some() { self.fights.gear(by).weapon } else { BOW };
         let way = maths::v(-i64::from(arrow.speed.x), 0, i64::from(arrow.speed.z));
         // also one that only pushes breaks what was begun
         let died = wound(&self.fights.rules, &mut struck, part, damage, way);
-        self.blow_done((by, who, at), (place, struck), (part, damage, died), Some(BOW));
+        self.blow_done((by, who, at), (place, struck), (part, damage, died), Some(used));
     }
 }

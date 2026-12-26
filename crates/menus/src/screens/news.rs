@@ -49,6 +49,7 @@ fn mood(what: &str) -> Mood {
         "unlocked" | "stage" | "finished" | "raid_on" | "raiding" | "part_back" | "wall_stands" | "trip_home" => {
             Mood::Good
         }
+        "skill" => Mood::Good,
         _ if what.starts_with("ranked_") => Mood::Good,
         _ => Mood::Plain,
     }
@@ -70,7 +71,11 @@ impl News {
             // Whoever isn't known is of another team.
             news["name"] = json!(self.names.remove(&player)?);
         }
-        let about = ["item", "unlock", "stage", "name"].map(|k| text_of(&news[k])).concat();
+        if what == "skill" && !yes(&news["me"]) {
+            // What strangers can do is not announced.
+            news["name"] = json!(self.names.get(&player)?);
+        }
+        let about = ["item", "unlock", "stage", "skill", "name"].map(|k| text_of(&news[k])).concat();
         // Goods made or taken one after another are one line that counts, and so are the voices for a raid.
         let same = if what == "left" { format!("joined{about}") } else { format!("{what}{about}{}", news["hour"]) };
         let before = self.lines.iter().position(|l| l.same == same && now - l.at < STAYS).map(|n| self.lines.remove(n));
@@ -127,6 +132,10 @@ fn said(w: &Words, what: &str, news: &Value, n: f64) -> String {
         }
     }
     let hour = format!("{:02}:00", num(&news["hour"]) as u64);
+    if what == "skill" {
+        let skill = w.name("skill", text_of(&news["skill"]));
+        return if name.is_empty() { format!("{skill}!") } else { format!("{name}: {skill}!") };
+    }
     let gaps = [("name", &*name), ("n", &w.number(n, 0)), ("of", &w.number(num(&news["of"]), 0)), ("hour", &hour)];
     let words = w.with(&format!("news.{what}"), &gaps);
     let at = &news["at"];

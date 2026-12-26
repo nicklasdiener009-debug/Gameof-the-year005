@@ -32,6 +32,12 @@ wire_struct! {
         pub left: u64,
         /// The numbers of the skills they have, rising.
         pub skills: Vec<u8>,
+        /// The step until which each used skill rests, also one that was given back.
+        pub rests: BTreeMap<u8, u64>,
+        /// The step at which they last threw their weapon: what flies since then is no arrow.
+        pub hurled: u64,
+        /// Until this step they brace the walls around them.
+        pub holds: u64,
     }
 }
 
@@ -115,12 +121,15 @@ impl World {
         }
     }
 
-    pub(crate) fn practise_gathering(&mut self, player: PlayerId, item: ItemId) {
+    /// Whether it was a crop.
+    pub(crate) fn practise_gathering(&mut self, player: PlayerId, item: ItemId) -> bool {
         let content = std::sync::Arc::clone(&self.content);
         let gives = |r: &ff_content::ResourceId| content.resource(*r).is_some_and(|r| r.item == item);
-        if content.machines.iter().any(|m| m.farm && m.extracts.iter().any(gives)) {
+        let crop = content.machines.iter().any(|m| m.farm && m.extracts.iter().any(gives));
+        if crop {
             self.practise(player, FARMING, "skill_for_gathering");
         }
+        crop
     }
 
     /// A blow of `by` has landed on `who`.
@@ -205,6 +214,7 @@ impl World {
     /// Only what a player can have got to is read from a save.
     pub(crate) fn learners_fit(&self) -> bool {
         let minute = self.step / (60 * STEPS_PER_SECOND);
+        let longest = self.step + 3600 * STEPS_PER_SECOND;
         self.learners.iter().all(|(player, l)| {
             let sized = |list: &[u32]| list.is_empty() || list.len() == BRANCHES.len();
             self.players.get(*player).is_some()
@@ -213,6 +223,10 @@ impl World {
                 && l.practice.iter().all(|p| *p <= MOST_PRACTICE)
                 && l.minute <= minute
                 && l.left <= self.step
+                && l.hurled <= self.step
+                && l.holds <= longest
+                && l.rests.len() <= 250
+                && l.rests.values().all(|until| *until <= longest)
                 && l.skills.windows(2).all(|w| w[0] < w[1])
         })
     }

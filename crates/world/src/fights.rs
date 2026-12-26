@@ -14,7 +14,7 @@ use crate::{LoadError, World};
 use ff_api::{Audience, Axis, Event, PlayerId, Refusal};
 use ff_base::{wire_struct, Bad, Pos, Reader, Wire, STEPS_PER_SECOND};
 use ff_combat::{Field, Fight, Fighter, Gear, Input, Rules, What, MOST_FIGHTERS, PARTS_OF_BODY};
-use ff_content::{Content, ItemId, Treatment};
+use ff_content::{Ability, Content, ItemId, Treatment};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Whoever is further from a drawn sword than this is in no fight with it. Nobody reaches half as far, and nobody gets
@@ -106,7 +106,7 @@ pub struct Fights {
     /// The step of the world at which the clock of all fights stood at 0.
     began: u64,
     pub(crate) groups: Vec<Group>,
-    wishes: BTreeMap<PlayerId, Wish>,
+    pub(crate) wishes: BTreeMap<PlayerId, Wish>,
     hurt: BTreeMap<PlayerId, Hurt>,
     /// Who lies on the ground, and the step at which they get up.
     fallen: BTreeMap<PlayerId, u64>,
@@ -705,8 +705,8 @@ impl World {
             }
         }
         for (i, id) in g.who.iter().enumerate() {
-            let k = self.knack(*id);
-            g.fight.set_knack(i, i64::from(k.breath_pct) - 100, i64::from(k.knock_pct) - 100);
+            let (k, spare) = (self.knack(*id), self.ready(*id, Ability::LastChance));
+            g.fight.set_knack(i, i64::from(k.breath_pct) - 100, i64::from(k.knock_pct) - 100, spare);
         }
         let wishes = &self.fights.wishes;
         let input: Vec<Input> = g
@@ -721,6 +721,12 @@ impl World {
         let wounds = |a: usize, b: usize| self.takes_life(who[a], who[b]);
         let solids = (&*self.map, &self.building);
         let events = g.field.step(&mut g.fight, &self.fights.rules, &*self.map, &solids, &wounds, &input);
+        for (id, f) in g.who.iter().zip(&g.fight.fighters) {
+            // it was there before the step
+            if f.alive && !f.spare && self.ready(*id, Ability::LastChance) {
+                self.spared(*id);
+            }
+        }
         for (id, f) in g.who.iter().zip(&g.fight.fighters).filter(|(_, f)| !f.bare) {
             let (pos, turn) = g.field.stands(f);
             if is_guard(*id) {
@@ -762,6 +768,9 @@ impl World {
                 }
                 (What::Parry, Some(who)) => {
                     self.practise(who, crate::skills::FIGHTING, "skill_for_block");
+                    if let Some(i) = e.who.filter(|_| self.able(who, Ability::Answer)) {
+                        g.fight.breathe_in(i, self.number("skill_answer_breath", 0) as i64);
+                    }
                     Event::Blocked { by, who, parry: true, pos }
                 }
                 (What::Clash | What::Wall, _) => Event::Clashed { by, pos },
@@ -829,7 +838,10 @@ impl World {
     /// Somebody has no life left. Everything that follows from it begins here.
     pub(crate) fn fall(&mut self, who: PlayerId) {
         let lies = self.number("fight_lie_s", 8) * STEPS_PER_SECOND;
-        let until = self.back_after_raid(who).max(self.step + lies);
+        let mut until = self.back_after_raid(who).max(self.step + lies);
+        if self.able(who, Ability::UpAgain) {
+            until = self.step + (until - self.step) * self.number("skill_lie_pct", 100).min(100) / 100;
+        }
         self.fights.fallen.insert(who, until);
         self.players.stop_mining(who);
         let turn = self.players.get(who).map_or(0, |p| p.input.turn);

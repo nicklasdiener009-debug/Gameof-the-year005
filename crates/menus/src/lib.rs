@@ -682,7 +682,10 @@ impl Menus {
             Some(Screen::Gear) => self.gear.show(ui, &self.kit),
             Some(Screen::Character) => self.character.show(ui, &self.kit),
             Some(Screen::Trades) => self.trades.show(ui, &self.kit),
-            Some(Screen::Skills) => self.skills.show(ui, &self.kit),
+            Some(Screen::Skills) => {
+                let key = self.names.get("use_skill").map_or("I", |k| k);
+                self.skills.show(ui, &self.kit, key)
+            }
             Some(Screen::Notebook) => self.notebook.show(ui, &self.kit),
             Some(Screen::Map) => self.map.show(ui, &self.kit),
             Some(Screen::Chat) => self.chat.show(ui, &self.kit),

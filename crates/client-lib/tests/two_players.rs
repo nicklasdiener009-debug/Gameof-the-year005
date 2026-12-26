@@ -1453,13 +1453,57 @@ fn each_of_two_players_learns_skills_by_what_they_do() {
     assert!(heard(&mut g, 0, "ranked_building").is_some());
     assert!(heard(&mut g, 1, "ranked_building").is_none(), "the other has done nothing");
     g.open(0, Screen::Skills);
-    g.click(0, "Sure Hands");
+    g.click(0, "Building");
+    g.draw(0, vec![]);
+    g.click(0, "Long Arm");
     g.until("the skill", |g| branch(g, 0, 2)["skills"][0]["mine"] == true);
     assert_eq!(branch(&mut g, 1, 2)["skills"][0]["mine"], false);
     // The page asks anew when it is opened.
     g.open(0, Screen::Skills);
-    g.click(0, "Sure Hands");
+    g.click(0, "Building");
+    g.draw(0, vec![]);
+    g.click(0, "Long Arm");
     g.until("given back", |g| branch(g, 0, 2)["skills"][0]["mine"] == false);
+}
+
+/// One learns to share a meal, and the other is fed by it; a cry on the skill key is told to both and rests.
+#[test]
+fn a_skill_of_one_of_two_players_reaches_the_other() {
+    let mut content = easy_content();
+    (1..=5).for_each(|n| _ = content.balance.insert(format!("skill_rank_{n}"), 1));
+    for s in content.skills.iter_mut().filter(|s| ["shared_table", "war_cry"].contains(&&*s.id)) {
+        (s.needs, s.branch, s.stage) = (None, 1, 1);
+    }
+    let mut g = Game::on(Stage::with("menus-shared", FAST, content));
+    g.stage.conjure(0, &["barley_bread", "barley_pottage"]);
+    let fed = |g: &mut Game, who: usize, item: &str| {
+        let seen = g.ask(who, json!({"ask": "trades"}));
+        let one = seen["fare"].as_array().unwrap().iter().find(|f| f["item"] == item).unwrap().clone();
+        one["left"].as_u64().unwrap() > 0
+    };
+    assert_eq!(g.send(0, json!({"do": "eat", "item": "barley_bread"})), json!({"ok": true}));
+    g.until("bread eaten", |g| fed(g, 0, "barley_bread"));
+    assert!(!fed(&mut g, 1, "barley_bread"));
+    let mine = |g: &mut Game| g.ask(0, json!({"ask": "skills"}))["have"].as_u64().unwrap();
+    for (n, skill) in ["shared_table", "war_cry"].into_iter().enumerate() {
+        assert_eq!(g.send(0, json!({"do": "set_skill", "skill": skill, "on": true})), json!({"ok": true}));
+        g.until("the skill", |g| mine(g) == n as u64 + 1);
+    }
+    assert_eq!(g.send(0, json!({"do": "eat", "item": "barley_pottage"})), json!({"ok": true}));
+    g.until("both are fed", |g| fed(g, 0, "barley_pottage") && fed(g, 1, "barley_pottage"));
+
+    g.stage.players[0].client.send(PlayerCommand::Draw {});
+    g.run(30);
+    g.stage.players[0].client.send(PlayerCommand::UseSkill {});
+    g.until("it rests", |g| !g.stage.players[0].client.rests().is_empty());
+    assert!(g.stage.players[1].client.rests().is_empty());
+    for who in 0..2 {
+        g.draw(who, vec![]);
+        assert!(g.desks[who].told.iter().any(|n| n["what"] == "skill" && n["skill"] == "war_cry"), "player {who}");
+    }
+    let rests = g.ask(0, json!({"ask": "skills"}))["branches"][0]["skills"].clone();
+    let cry = rests.as_array().unwrap().iter().find(|s| s["id"] == "war_cry").unwrap();
+    assert!(cry["rests"].as_u64().unwrap() > 60 && cry["key"] == true);
 }
 
 #[test]

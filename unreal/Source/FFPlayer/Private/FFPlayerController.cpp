@@ -328,6 +328,10 @@ void AFFPlayerController::PlayerTick(float DeltaTime)
 		{
 			Tool->CallHorse(*Game);
 		}
+		if (WasInputKeyJustPressed(FFKeys::Of(TEXT("use_skill"))))
+		{
+			Tool->UseSkill(*Game);
+		}
 	}
 	if (Game)
 	{

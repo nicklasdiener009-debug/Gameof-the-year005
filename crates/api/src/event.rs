@@ -132,5 +132,8 @@ wire_enum! {
         87 Danger { level: u8, hunted: bool },
         /// To the player alone: practice has brought this rank in a branch of skills, by its place in the content.
         101 Ranked { branch: u8, rank: u8 },
+        /// Somebody used a skill, or it worked by itself. It rests for so many seconds. `pos`: where they are, or what
+        /// they found; then only they are told.
+        107 SkillUsed { by: PlayerId, skill: u8, pos: Pos, rest: u16 },
     }
 }

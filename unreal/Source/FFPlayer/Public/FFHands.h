@@ -57,6 +57,8 @@ public:
 	void GoHome(UFFLinkSubsystem& Game);
 	/** The nearest free horse of the team comes. */
 	void CallHorse(UFFLinkSubsystem& Game);
+	/** A throw, a war cry, bracing the walls and so on: the server knows which. */
+	void UseSkill(UFFLinkSubsystem& Game);
 
 	/// Takes something in hand, with the words of the menus: "machine", "junction", "structure",
 	/// "line" or "remove", and the id. Anything else empties the hands.

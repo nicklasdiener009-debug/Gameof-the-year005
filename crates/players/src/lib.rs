@@ -122,9 +122,9 @@ fn is_unseen(c: char) -> bool {
 }
 
 /// Hands can make it, and all of it fits into a bag.
-fn by_hand(content: &Content, recipe: &Recipe) -> bool {
+fn by_hand(content: &Content, recipe: &Recipe, skilled: bool) -> bool {
     let mut parts = recipe.inputs.iter().chain(&recipe.outputs);
-    recipe.by_hand && parts.all(|(i, _)| content.item(*i).is_some_and(|i| i.form == Form::Solid))
+    (recipe.by_hand || skilled) && parts.all(|(i, _)| content.item(*i).is_some_and(|i| i.form == Form::Solid))
 }
 
 impl Input {
@@ -359,12 +359,20 @@ impl Players {
     /// Queues a recipe to make by hand. Inputs leave the bag when each one starts;
     /// outputs come in when it ends, and wait if the bag is full. Ends gathering, which
     /// may start again while the queue goes on.
-    pub fn craft(&mut self, content: &Content, player: PlayerId, recipe: RecipeId, times: u16) -> Result<(), Refusal> {
+    /// `skilled`: these hands can make it although others need a machine for it.
+    pub fn craft(
+        &mut self,
+        content: &Content,
+        player: PlayerId,
+        recipe: RecipeId,
+        times: u16,
+        skilled: bool,
+    ) -> Result<(), Refusal> {
         let who = self.here(player)?;
         if !(1..=MOST_TIMES).contains(&times) {
             return Err(Refusal::Invalid {});
         }
-        if !by_hand(content, content.recipe(recipe).ok_or(Refusal::NoSuchThing {})?) {
+        if !by_hand(content, content.recipe(recipe).ok_or(Refusal::NoSuchThing {})?, skilled) {
             return Err(Refusal::NotPossibleHere {});
         }
         if who.queue.len() >= MOST_QUEUED {

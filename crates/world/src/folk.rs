@@ -5,7 +5,7 @@ use crate::commands::Who;
 use crate::World;
 use ff_api::{PlayerId, Refusal, Trade};
 use ff_base::{wire_struct, STEPS_PER_SECOND};
-use ff_content::{ItemId, Knack};
+use ff_content::{Ability, ItemId, Knack};
 use ff_players::{Pace, BAG_SLOTS};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -92,6 +92,16 @@ impl World {
         let until = self.step + lasts;
         let folk = self.folk.entry(who.id).or_default();
         *(if drink { &mut folk.drink } else { &mut folk.meal }) = Some((item, until));
+        if self.able(who.id, Ability::ShareFare) {
+            for mate in self.mates_near(who.team, who.pos, "skill_share_mm") {
+                let had = self.folk.get(&mate).and_then(|f| if drink { f.drink } else { f.meal });
+                // nobody loses what they chose themselves
+                if had.is_none_or(|had| had.0 == item && had.1 < until || self.fare_left(Some(had)) == 0) {
+                    let folk = self.folk.entry(mate).or_default();
+                    *(if drink { &mut folk.drink } else { &mut folk.meal }) = Some((item, until));
+                }
+            }
+        }
         Ok(())
     }
 

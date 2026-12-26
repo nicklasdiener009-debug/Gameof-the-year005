@@ -571,8 +571,8 @@ impl Guest {
         if !(tick + u64::from(self.player.0)).is_multiple_of(MATES_EVERY_TICKS) {
             return;
         }
-        if let Some((kind, pos)) = world.tracks(self.player) {
-            out.push(ServerMessage::Pointed { player: self.player, name: format!("{kind} tracks"), pos });
+        if let Some((name, pos)) = world.senses(self.player) {
+            out.push(ServerMessage::Pointed { player: self.player, name, pos });
         }
         let others = world.players().all().filter(|(id, p)| *id != self.player && p.team == self.team && p.here);
         let list: Vec<Mate> = others

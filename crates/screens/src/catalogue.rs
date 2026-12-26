@@ -250,6 +250,9 @@ pub struct Skill {
     pub branch: String,
     pub stage: String,
     pub needs: String,
+    /// Something new to do, and what such hands can make.
+    pub ability: String,
+    pub by_hand: Vec<String>,
     #[serde(flatten)]
     pub knack: Knack,
 }
@@ -564,6 +567,7 @@ impl Catalogue {
             "region" => self.regions.get(id).map(|e| e.name.as_str()),
             "stage" => self.stages.get(id).map(|e| e.name.as_str()),
             "guild" => self.guilds.get(id).map(|e| e.name.as_str()),
+            "skill" => self.skills.get(id).map(|e| e.knack.name.as_str()),
             "unlock" => self.unlocks.get(id).map(|e| e.name.as_str()),
             "resource" => self.resources.get(id).map(|e| e.name.as_str()),
             _ => None,

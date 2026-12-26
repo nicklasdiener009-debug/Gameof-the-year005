@@ -6,7 +6,7 @@ use ff_animals::way::Land;
 use ff_animals::wild::{mix, Seen, Shot, Wild, WildRules};
 use ff_api::{Event, Ground, PlayerId, Stack};
 use ff_base::{Pos, STEPS_PER_SECOND};
-use ff_content::Content;
+use ff_content::{Ability, Content};
 use ff_terrain::{Kind, Map};
 
 /// The game looks around this often, in steps.
@@ -138,7 +138,8 @@ impl World {
                     () if moves => walk,
                     () => still,
                 };
-                (p.pos, wary)
+                let soft = self.able(id, Ability::SoftStep);
+                (p.pos, if soft { wary * self.number("skill_soft_pct", 100).min(100) / 100 } else { wary })
             })
             .collect();
         if people.is_empty() {
@@ -181,7 +182,7 @@ impl World {
     /// The last set of prints near the hunter. Sample the previous interval so
     /// that a fleeing animal leaves a trail without giving away its next position.
     pub fn tracks(&self, player: PlayerId) -> Option<(&'static str, Pos)> {
-        if self.round().is_some() || !self.tracking(player) {
+        if self.round().is_some() || !(self.tracking(player) || self.able(player, Ability::Tracks)) {
             return None;
         }
         let interval = self.number("track_interval_seconds", 0);

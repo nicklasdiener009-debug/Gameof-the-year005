@@ -703,6 +703,14 @@ void AFFHands::CallHorse(UFFLinkSubsystem& Game)
 	Game.Send(Wish);
 }
 
+void AFFHands::UseSkill(UFFLinkSubsystem& Game)
+{
+	FfWish Wish = {};
+	Wish.size = sizeof(Wish);
+	Wish.what = FF_USE_SKILL;
+	Game.Send(Wish);
+}
+
 FString AFFHands::Digging(UFFLinkSubsystem& Game, const FfFrame& Frame) const
 {
 	const FfCatalogue* All = Game.Library().catalogue(Game.Client());

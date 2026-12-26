@@ -25,6 +25,8 @@ const MARKET: &str = "market_hall";
 
 /// The first stage from which a player may join a guild; the server holds to the same.
 const GUILDS_FROM: u32 = 2;
+/// What skills give that waits for the skill key.
+const ON_KEY: [&str; 5] = ["cry", "hurl", "raise_wall", "hold_walls", "scan"];
 
 impl Screens {
     pub fn new(all: Catalogue, game: Game) -> Self {
@@ -110,6 +112,7 @@ impl Screens {
         names("stage", all.stages.keys().collect());
         names("guild", all.guilds.keys().collect());
         names("unlock", all.unlocks.keys().collect());
+        names("skill", all.skills.keys().collect());
         for u in all.unlocks.values() {
             let from_data = format!("unlock.{}.name", u.id);
             texts.entry(from_data).or_insert(json!(u.name));
@@ -310,12 +313,14 @@ impl Screens {
     }
 
     fn bag(&self) -> Value {
+        let mine = self.game.skills.iter().filter_map(|s| self.all.skills.get(s));
+        let skilled: Vec<&String> = mine.flat_map(|s| &s.by_hand).collect();
         let by_hand: Vec<Value> = self
             .open("now")
             .recipes
             .iter()
             .filter_map(|r| self.all.recipes.get(r))
-            .filter(|r| r.by_hand)
+            .filter(|r| r.by_hand || skilled.contains(&&r.id))
             .map(|r| {
                 let (inputs, _) = self.price(&r.inputs);
                 let times = r.inputs.iter().map(|i| (f64::from(self.game.carries(&i.item)) / i.amount).floor());
@@ -475,7 +480,8 @@ impl Screens {
                             ""
                         };
                         json!({"id": id, "name": s.knack.name, "description": s.knack.description, "mine": mine,
-                            "why": why, "needs": s.needs, "changes": changes(&s.knack),
+                            "why": why, "key": ON_KEY.contains(&&*s.ability), "makes": s.by_hand,
+                            "new": !s.ability.is_empty() || !s.by_hand.is_empty(), "rests": game.rests.get(id), "needs": s.needs, "changes": changes(&s.knack),
                             "needs_name": all.skills.get(&s.needs).map(|n| &n.knack.name),
                             "stage": all.stages.get(&s.stage).map(|n| &n.name)})
                     })

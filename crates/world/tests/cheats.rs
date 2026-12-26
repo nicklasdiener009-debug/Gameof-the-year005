@@ -187,7 +187,8 @@ fn aimed(w: &World, player: PlayerId, rng: &mut Rng) -> PlayerCommand {
             1 => C::DeliverOrder { market: entity, item, amount },
             2 => C::AskVillage { store: entity, item: yes.then_some(item) },
             3 if rng.below(4) == 0 => C::Draw {},
-            4 => C::SetSkill { skill: rng.below(50) as u8, on: yes },
+            4 if yes => C::UseSkill {},
+            4 => C::SetSkill { skill: rng.below(50) as u8, on: rng.below(2) == 0 },
             _ => C::Sheathe {},
         },
     }

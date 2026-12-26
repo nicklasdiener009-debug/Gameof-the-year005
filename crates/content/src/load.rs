@@ -463,6 +463,15 @@ const KINDS: [&str; 20] = [
 /// The percentages of a trade, a meal or a drink, which must give something and take something, or of a skill,
 /// which only gives.
 fn knack(e: &mut Entry, takes: bool) -> Result<Knack, String> {
+    let knack = some_knack(e)?;
+    if knack.gives_and_takes() != (true, takes) {
+        return e.wrong(if takes { "must give something and take something" } else { "a skill only gives" });
+    }
+    Ok(knack)
+}
+
+/// The percentages of an entry, which may have none.
+fn some_knack(e: &mut Entry) -> Result<Knack, String> {
     let mut knack = Knack::default();
     for (name, to) in Knack::NAMES.into_iter().zip(knack.numbers_mut()) {
         if let Some(pct) = e.maybe(name)? {
@@ -473,9 +482,6 @@ fn knack(e: &mut Entry, takes: bool) -> Result<Knack, String> {
                 return e.wrong("a percentage is out of range");
             }
         }
-    }
-    if knack.gives_and_takes() != (true, takes) {
-        return e.wrong(if takes { "must give something and take something" } else { "a skill only gives" });
     }
     Ok(knack)
 }
@@ -1119,11 +1125,25 @@ impl Content {
                 return e.wrong("number is out of range");
             }
             let before: Option<String> = e.maybe("needs")?;
-            let knack = knack(&mut e, false)?;
+            let ability = match e.maybe::<String>("ability")? {
+                Some(id) => match Ability::ALL.iter().find(|(name, _)| *name == id) {
+                    Some((_, ability)) => Some(*ability),
+                    None => return e.wrong("ability is unknown"),
+                },
+                None => None,
+            };
+            let by_hand: Vec<String> = e.maybe("by_hand")?.unwrap_or_default();
+            let mut by_hand = n.all(&e.at, "recipes", by_hand, RecipeId)?;
+            by_hand.sort();
+            let new = ability.is_some() || !by_hand.is_empty();
+            let knack = if new { some_knack(&mut e)? } else { knack(&mut e, false)? };
+            if knack.gives_and_takes().1 {
+                return e.wrong("a skill only gives");
+            }
             e.skip(&["name", "description"]);
             e.done()?;
             needs.push((number, before));
-            skills.push(Skill { number, id, branch: branch as u8, needs: None, stage, knack });
+            skills.push(Skill { number, id, branch: branch as u8, needs: None, stage, knack, ability, by_hand });
         }
         skills.sort_by_key(|s| s.number);
         if let Some(w) = skills.windows(2).find(|w| w[0].number == w[1].number) {
