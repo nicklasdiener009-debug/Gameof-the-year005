@@ -6,6 +6,7 @@
 
 use crate::glance;
 use crate::host::{Host, Open};
+use crate::raid;
 use crate::shelf::Shelf;
 use crate::village;
 use ff_api::{Barter, BuildKind, EntityId, Filter, PlayerCommand, PlayerId, Refusal, RouteStop, SiteId, Stack};
@@ -71,6 +72,9 @@ impl Door for Real<'_> {
         }
         if question["ask"] == "sights" {
             return sights(self.client);
+        }
+        if question["ask"] == "raid_sight" {
+            return raid::sight(self.client);
         }
         if question["ask"] == "expedition" {
             return self.client.round_times().map_or(Value::Null, |(ends, exits, leaves)| {
@@ -383,15 +387,24 @@ fn sights(client: &Client) -> Value {
         let at = [metres(p.pos.x), metres(p.pos.y), metres(p.pos.z)];
         items.push(json!({"kind": "point", "name": clean(&p.name, LONGEST_NAME), "at": at}));
     }
+    items.extend(raid::signs(client));
+    items.extend(rare_signs(client));
     json!({"eye": eye.map(|v| v / 1000.0), "way": way, "items": items})
 }
 
 /// A mark of the map floats so high over the land.
 const MARK_ABOVE_MM: i32 = 2000;
+/// The sign of a rare find or a great event stands over its smoke and tents.
+const RARE_ABOVE_MM: i32 = 8000;
 /// Of what a server says, in letters.
 const LONGEST_TEXT: usize = 300;
 /// Of the name of somebody else on the map.
 const LONGEST_NAME: usize = 24;
+
+/// The name of somebody else, as another computer told it.
+pub(crate) fn name_of(name: &str) -> String {
+    clean(name, LONGEST_NAME)
+}
 
 /// How the line to the world is doing.
 pub(crate) fn link(client: &Client) -> Value {
@@ -503,6 +516,13 @@ fn finds(client: &Client) -> Vec<map::Find> {
         Some(t) if t == own => "us".into(),
         Some(_) => "them".into(),
     };
+    // Two teams at it hold each other up. Whoever stands there sees the others there.
+    let near_mm = client.content().balance.get("find_radius_m").map_or(0.0, |m| *m as f64 * 1000.0);
+    let there =
+        |feet: [f64; 3], at: ff_base::Pos| (feet[0] - f64::from(at.x)).hypot(feet[2] - f64::from(at.z)) <= near_mm;
+    let fought = |at: ff_base::Pos| {
+        there(client.me().feet, at) && client.others().iter().any(|o| o.team != own && there(o.feet, at))
+    };
     let known = |f: &ff_client_core::FindSeen| {
         Some(map::Find {
             id: client.content().finds.get(usize::from(f.kind))?.id.clone(),
@@ -513,6 +533,7 @@ fn finds(client: &Client) -> Vec<map::Find> {
             percent: f.percent.into(),
             holder: whose(f.holder),
             opened: whose(f.opened),
+            contested: f.opened.is_none() && tick >= f.lands && fought(f.pos),
             left: f.left,
         })
     };
@@ -538,9 +559,28 @@ fn calls(client: &Client) -> Vec<map::Call> {
             answered: c.answered,
             left: c.left,
             fresh: c.fresh,
+            no_raids: kind.pauses_raids,
         })
     };
     client.calls().iter().filter_map(known).collect()
+}
+
+/// The great event that keeps everybody from raiding, while it is foretold or on.
+pub(crate) fn no_raids(client: &Client) -> Option<String> {
+    calls(client).into_iter().find(|c| c.no_raids && c.ends_s > 0.0).map(|c| c.id)
+}
+
+/// Signs in the world for the rare finds and great events that still have something for the team.
+fn rare_signs(client: &Client) -> Vec<Value> {
+    let sign = |kind: &str, id: &str, x: f64, z: f64| {
+        let land = client.land().land();
+        let high = land.height((x * 1000.0) as i32, (z * 1000.0) as i32).saturating_add(RARE_ABOVE_MM);
+        json!({"kind": kind, "id": id, "at": [x, metres(high), z]})
+    };
+    let finds = finds(client).into_iter().filter(|f| f.opened.is_empty() || (f.opened == "us" && f.left > 0));
+    let calls = calls(client).into_iter().filter(|c| c.left > 0 || (c.ends_s > 0.0 && !c.answered));
+    let finds = finds.map(|f| sign("find", &f.id, f.x, f.z));
+    finds.chain(calls.map(|c| sign("call", &c.id, c.x, c.z))).collect()
 }
 
 /// The player, the rest of the team, what the team built, marked and found. Strangers must
@@ -747,7 +787,10 @@ fn raid(client: &Client) -> ff_screens::Raid {
     let mut members: Vec<_> = team.into_iter().map(member).collect();
     members.sort_by_key(|m| !m.me);
     let stage = content.stage(client.progress().stage).map_or(0, |s| s.order);
+    // It takes no new raids for as long as it lasts, and whoever is in one plays it out.
+    let paused = calls(client).into_iter().find(|c| phase != "running" && c.no_raids && starts_s < c.ends_s);
     ff_screens::Raid {
+        paused: paused.map(|c| c.id).unwrap_or_default(),
         phase: phase.to_owned(),
         starts_s,
         closes_s: if news.closed { 0.0 } else { (starts_s - number("raid_sign_up_closes_seconds")).max(0.0) },

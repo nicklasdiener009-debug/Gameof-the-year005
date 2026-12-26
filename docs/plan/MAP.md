@@ -31,7 +31,7 @@ commands (`crates/api`), in fixed steps.
 | Villagers by the hour, animals of the villages, birds | `unreal/Source/FFPeople/Private/`: `FFVillagers.h`, `FFAnimals.cpp` (`Settle`), `FFFlocks.h`; tests `unreal/Make/test_people.py` |
 | Chests on expeditions, what guards leave, old drawings | `crates/world/src/spoils.rs`, tables `crates/content/src/loot.rs`, numbers `content/source/loot.json`; spots `world/build_abbey.py` |
 | The sparring guard at home | `crates/world/src/sparring.rs`, numbers in `content/source/expeditions.json` |
-| Raiding and defence in the world: raids `crates/world/src/raids.rs`, sacks and key parts `raiders.rs`, tools `defences.rs`, wall stores `walls.rs`, the clockwork guard `watch.rs`, the report `reports.rs` | rules in `crates/raids`, numbers in `content/source/raids.json` |
+| Raiding and defence in the world: raids `crates/world/src/raids.rs`, sacks and key parts `raiders.rs`, tools `defences.rs`, wall stores `walls.rs`, the clockwork guard `watch.rs`, the report `reports.rs`, what each player is told while it goes on `raid_sight.rs` (screen: `crates/client-lib/src/raid.rs`, `crates/menus/src/screens/raid_hud.rs`) | rules in `crates/raids`, numbers in `content/source/raids.json` |
 | Expedition guards (kinds, senses, calling, falling back) | `crates/world/src/guards.rs`, how they walk round things `ways.rs`, numbers in `content/source/expeditions.json` |
 | Danger that rises with what a group has found, and the hunters it sends | `crates/world/src/danger.rs`, shown by `crates/menus/src/screens/hud.rs` |
 | Old machines that give plans (blueprint hunting) | `crates/world/src/blueprints.rs`, `Map::old_machines`, HUD in `crates/menus/src/screens/hud.rs` |
@@ -58,7 +58,7 @@ commands (`crates/api`), in fixed steps.
 | C interface for engines | `crates/client-core/include/ff_client.h`, `src/c.rs` |
 | The bar beside every page, its tabs and keys | `crates/menus/src/screens/rail.rs` |
 | Pictures in the menus, and the player's figure | `assets/source/models/fine/menu_pictures.py` and `figure_pictures.py`, shown by `crates/menus/src/look.rs` and `figure.rs` |
-| News during play: raids, alarms, comings and goings | picked in `crates/client-lib/src/news.rs`, shown by `crates/menus/src/screens/news.rs`, words in `text/news.json` |
+| News during play: raids, alarms, comings and goings | picked in `crates/client-lib/src/news.rs`, shown by `crates/menus/src/screens/news.rs`, words in `text/news.json`. Also rare finds, great events and traps |
 | Team page | `crates/menus/src/screens/team.rs`, told by `team_here` in `crates/client-lib/src/real.rs` |
 | Copy, undo, blueprints | `crates/hands` (`section.rs`, `blueprint.rs`), `crates/client-core/src/work.rs`, kept by `crates/client-lib/src/shelf.rs`, screen in `crates/menus` |
 | Ways round walls and buildings for what walks by itself | `crates/animals/src/way.rs` (stairs and floors: `way/climb.rs`); wild game `animals/src/wild.rs` |
@@ -79,7 +79,7 @@ commands (`crates/api`), in fixed steps.
 | Very rare finds | `crates/world/src/finds.rs`, numbers in `content/source/world_finds.json`; HUD `crates/menus/src/screens/hud.rs`, Unreal stand-ins `FFFinds` |
 | What each guild saves, and that none is best all game long | `content/guilds.py` |
 | Hours per stage, dead ends, enough ore | `tools/content-checker` (limits: `assumptions.json`), `content/supply.py`; all content checks: `sh content/check_all.sh python3` |
-| Great fair, plague, siege, tidewheel and sky weavers | `crates/world/src/calls.rs`, numbers and kinds in `content/source/world_finds.json` (`calls`); HUD `hud.rs`, Unreal stand-ins `FFFinds` |
+| Great fair, plague, siege, tidewheel and sky weavers | `crates/world/src/calls.rs`, numbers and kinds in `content/source/world_finds.json` (`calls`); HUD `hud.rs`, signs in the world `rare_signs` in `crates/client-lib/src/real.rs`, Unreal stand-ins `FFFinds` |
 | Unreal build | `unreal/make.py`, assets from `unreal/Make/` |
 | Free local model that writes tests overnight | `tools/local-ai/` (start in its README) |
 | Land and maps | `world/build_map.py`, `crates/terrain`; solid things at the team start: `world/yard_blocks.py`; 2 km packs: `world/build_extraction.py --packs-only`, mine chambers: `world/abbey/export.py` |

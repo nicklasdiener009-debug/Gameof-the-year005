@@ -1,8 +1,9 @@
 //! What happened a moment ago, as the menus tell it: a word for it (`news.<what>` in their
 //! texts) with whatever stands in that line. Nothing for what is seen or heard anyway.
 
-use crate::glance::place;
-use ff_api::{Event, RaidSide};
+use crate::glance::{place_at, place_of_any as place};
+use crate::real::no_raids;
+use ff_api::{Event, PlayerId, RaidSide, TeamId};
 use ff_client_core::Client;
 use ff_content::ItemId;
 use serde_json::{json, Value};
@@ -11,6 +12,9 @@ use serde_json::{json, Value};
 pub fn news(client: &Client, event: &Event) -> Option<Value> {
     let content = client.content();
     let item = |id: &ItemId| content.item(*id).map_or("", |i| &*i.id);
+    let find = |kind: u16| content.finds.get(usize::from(kind)).map(|f| &*f.id);
+    let call = |kind: u16| content.calls.get(usize::from(kind)).map(|c| &*c.id);
+    let ours = |team: &TeamId| *team == client.team();
     Some(match event {
         // Other teams' comings and goings are theirs to know.
         Event::Joined { player, name, team } if *team == client.team() => {
@@ -36,7 +40,10 @@ pub fn news(client: &Client, event: &Event) -> Option<Value> {
         Event::SignUpClosed { hour, enough } => {
             json!({"what": if *enough { "raid_on" } else { "too_few" }, "hour": hour})
         }
-        Event::NoRaid { hour } => json!({"what": "no_raid", "hour": hour}),
+        Event::NoRaid { hour } => match no_raids(client) {
+            Some(call) => json!({"what": "no_raid_now", "hour": hour, "call": call}),
+            None => json!({"what": "no_raid", "hour": hour}),
+        },
         Event::RaidStarted { side: RaidSide::Raided {}, .. } => json!({"what": "raiders"}),
         Event::RaidStarted { .. } => json!({"what": "raiding"}),
         Event::RaidEnded { counted, .. } => json!({"what": if *counted { "raid_over" } else { "raid_void" }}),
@@ -51,7 +58,10 @@ pub fn news(client: &Client, event: &Event) -> Option<Value> {
         Event::PartLost { item: id, .. } => json!({"what": "part_lost", "item": item(id)}),
         Event::AlarmRang { tool, raiders, .. } => match raiders {
             Some(n) => json!({"what": "alarm_seen", "n": n, "at": place(client, *tool)}),
-            None => json!({"what": "alarm", "at": place(client, *tool)}),
+            None => match place(client, *tool) {
+                Value::Null => json!({"what": "alarm"}),
+                at => json!({"what": "alarm_by", "at": at}),
+            },
         },
         Event::InSack { item: id, amount, .. } => json!({"what": "in_sack", "item": item(id), "n": amount}),
         Event::ToolBeaten { tool } => json!({"what": "tool_beaten", "at": place(client, *tool)}),
@@ -61,6 +71,30 @@ pub fn news(client: &Client, event: &Event) -> Option<Value> {
         Event::TripOver { out } => json!({"what": if *out { "trip_home" } else { "trip_lost" }}),
         Event::Danger { hunted: true, .. } => json!({"what": "hunted"}),
         Event::Danger { level, .. } => json!({"what": if *level > 1 { "danger_high" } else { "danger" }}),
+        // Nobody's blow is a trap: a spike bed hurts, and a snare only holds.
+        Event::Struck { by: PlayerId(0), who, damage, .. } if Some(*who) == client.player() => {
+            json!({"what": if *damage > 0 { "spiked" } else { "snared" }})
+        }
+        Event::FindForetold { kind, pos } => {
+            json!({"what": "find_foretold", "find": find(*kind)?, "at": place_at(client, *pos)})
+        }
+        Event::FindFell { kind, pos } => {
+            json!({"what": "find_fell", "find": find(*kind)?, "at": place_at(client, *pos)})
+        }
+        Event::FindOpened { kind, team, .. } => {
+            json!({"what": if ours(team) { "find_ours" } else { "find_theirs" }, "find": find(*kind)?})
+        }
+        Event::FindGone { kind } => json!({"what": "find_gone", "find": find(*kind)?}),
+        Event::CallForetold { kind, pos } => {
+            json!({"what": "call_foretold", "call": call(*kind)?, "at": place_at(client, *pos)})
+        }
+        Event::CallBegan { kind, pos } => {
+            json!({"what": "call_began", "call": call(*kind)?, "at": place_at(client, *pos)})
+        }
+        Event::CallAnswered { kind, team } => {
+            json!({"what": if ours(team) { "call_ours" } else { "call_theirs" }, "call": call(*kind)?})
+        }
+        Event::CallOver { kind } => json!({"what": "call_over", "call": call(*kind)?}),
         _ => return None,
     })
 }

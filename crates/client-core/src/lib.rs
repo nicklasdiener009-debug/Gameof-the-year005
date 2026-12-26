@@ -42,15 +42,16 @@ pub use ff_hands::{
     key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip, Hit, Part, Run, Section, Setting, Unread,
 };
 pub use ff_protocol::{
-    BodyNews, CallSeen, Delivery, Doing, FindSeen, MarkSeen, MarketGood, MarketNews, Mate, Moving, Offer, RaidLoot,
-    RaidReport, SwordDoing, TeamNews, TeamShare, VillageNews, WallStoreSeen, BUILT_SQUARE_M,
+    BodyNews, CallSeen, Delivery, Doing, FindSeen, MarkSeen, MarketGood, MarketNews, Mate, Moving, Offer, RaidAttack,
+    RaidLoot, RaidReport, RaidSight, SwordDoing, TeamNews, TeamShare, VillageNews, WallStoreSeen, BUILT_SQUARE_M,
 };
 pub use ff_protocol::{End as Parting, TeamCount};
 pub use fights::{Health, Sword, Touch};
 pub use hands::{Planned, Sight, Use};
 pub use near::{Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore};
 pub use view::{
-    Animal, Cart, Happened, Me, Note, Other, Parcel, Party, Point, RoundNews, Said, State, TeamMap, Vehicle, POINT_US,
+    Alarm, AlarmKind, Animal, Cart, Happened, Me, Note, Other, Parcel, Party, Point, RoundNews, Said, State, TeamMap,
+    Vehicle, POINT_US,
 };
 
 use crate::view::DrawnCart;
@@ -331,6 +332,11 @@ impl Client {
     /// What the wall stores of the own team feed and guard, as the server told.
     pub fn wall_stores(&self) -> &[WallStoreSeen] {
         &self.view.wall_stores
+    }
+
+    /// The raid that goes on now, as this player sees it.
+    pub fn raid_sight(&self) -> Option<&RaidSight> {
+        self.view.raid_sight.as_ref()
     }
 
     /// How the last raid hour went, once there has been one.
@@ -800,6 +806,11 @@ impl Client {
     /// The lines of chat of the own team, oldest first.
     pub fn said(&self) -> &[Said] {
         &self.view.talk.lines
+    }
+
+    /// What rang, was struck or robbed at the own base a moment ago.
+    pub fn alarms(&self) -> &[Alarm] {
+        &self.view.talk.alarms
     }
 
     /// The places the own team points at right now.

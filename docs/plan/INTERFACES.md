@@ -75,6 +75,7 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 | server | EmptyChests (47) | reliable | where the empty chests of the big map stand within 80 m; the list replaces the one before; when it changes |
 | server | WallStores (54) | reliable | what each wall store of the own team feeds and eats, how strong its walls are, the key parts and defence tools it guards; the list replaces the one before; when it changes, at most every 10 s |
 | server | RaidReport (55) | reliable | how the last raid hour went for the own team: names of the other team, lost, won, left behind, walls broken, bonus; once the raid is over |
+| server | RaidSight (56) | reliable | the raid of the own team while it goes on, for one player: when it ends, whom it raids and where their nearest land is, whether one is inside, fell or has to wait, the sack, the pull at a key part, what was stolen, where a part lies, damaged walls within 30 m. `None` when it is over. Never where raiders are or what guards a base; when it changes |
 | client | RequestSite | reliable | "my copy differs"; at most once per 10 s per site |
 | client | Say (10), Point (11) | reliable | a line of chat for the own team (at most 480 bytes), or a place to show them (at most 500 m away). Five at once, then one a second, else dropped. No command: in no log and no save |
 | server | Answers | reliable | command number, step at which it was carried out, done, refusal, or "forgotten" for a number too old to be known |

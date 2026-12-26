@@ -109,6 +109,10 @@ impl Raid {
         let closes = num(&r["closes_s"]) > 0.0;
         let (big, small) = match phase {
             "running" => (time("raid.ends", "ends_s"), kit.say("raid.running")),
+            _ if !text_of(&r["paused"]).is_empty() => {
+                let name = kit.say(&format!("call.{}", text_of(&r["paused"])));
+                (time("raid.starts", "starts_s"), kit.words.with("raid.paused", &[("name", &name)]))
+            }
             "signed" => (time("raid.starts", "starts_s"), kit.say("raid.signed")),
             "open" if closes => (time("raid.starts", "starts_s"), time("raid.closes", "closes_s")),
             "open" => (time("raid.starts", "starts_s"), kit.say("raid.closed")),

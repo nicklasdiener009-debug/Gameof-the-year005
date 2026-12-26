@@ -7,6 +7,7 @@ use crate::look::*;
 use crate::screens::fight::FightHud;
 use crate::screens::map;
 use crate::screens::news::News;
+use crate::screens::raid_hud::RaidHud;
 use crate::{Door, Play};
 use egui::{pos2, vec2, Align2, Color32, Id, Painter, Pos2, Rect, Stroke, Ui, Vec2};
 use serde_json::{json, Value};
@@ -37,6 +38,7 @@ pub struct Hud {
     turned: f64,
     /// The clock of an expedition, or null at home.
     expedition: Value,
+    raid: RaidHud,
     finds: Value,
     /// The answer to the plan kept on the screen.
     plan: Value,
@@ -78,6 +80,7 @@ impl Hud {
         self.season = season;
         self.glance = door.ask(&json!({"ask": "glance"}));
         self.expedition = door.ask(&json!({"ask": "expedition"}));
+        self.raid.refresh(door, now);
         self.finds = door.ask(&json!({"ask": "finds"}));
     }
 
@@ -91,11 +94,15 @@ impl Hud {
         self.leaf(&p, kit, play, screen, now);
         self.season(&p, kit, screen, now);
         self.expedition(&p, kit, screen);
+        let raid = self.raid.show(&p, kit, play, screen, now);
         self.plan(&p, kit, screen);
         super::glance::show(&p, kit, &self.glance, screen);
         hands(&p, kit, play, screen, |foot| self.fight.bars(&p, screen, foot, now));
         self.wounds(&p, kit, play, screen);
-        self.old(&p, kit, screen);
+        // It has the same place, and can wait.
+        if !raid {
+            self.old(&p, kit, screen);
+        }
         if !self.call(&p, kit, screen) {
             self.find(&p, kit, screen);
         }
@@ -118,14 +125,19 @@ impl Hud {
             let to = [at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]];
             let (x, y, ahead) = (along(to, right), along(to, up), along(to, way));
             let mut on = screen.center() + vec2(x, -y) * focus / ahead.max(0.1);
+            let kind = text_of(&item["kind"]);
+            let rare = matches!(kind, "find" | "call");
             if ahead <= 0.1 || !room.contains(on) {
+                // These stay for an hour and more, and the card says which way they are.
+                if rare {
+                    continue;
+                }
                 let out = vec2(if x == 0.0 && y == 0.0 { 1.0 } else { x }, -y).normalized();
                 let reach = (room.width() / 2.0 / out.x.abs()).min(room.height() / 2.0 / out.y.abs());
                 on = room.center() + out * reach;
             }
-            let kind = text_of(&item["kind"]);
             let colour = match kind {
-                "danger" => BAD,
+                "danger" | "raid_wall" | "raid_alarm" | "raid_stolen" => BAD,
                 "point" => CALM,
                 _ => GOLD,
             };
@@ -133,6 +145,8 @@ impl Hud {
             p.add(egui::Shape::convex_polygon(diamond.to_vec(), colour, Stroke::new(1.5, fine::DEEP)));
             let name = if kind == "point" {
                 kit.words.with("chat.point", &[("name", text_of(&item["name"]))])
+            } else if rare {
+                kit.say(&format!("{kind}.{}", text_of(&item["id"])))
             } else {
                 kit.say(&format!("map.mark.{kind}"))
             };
@@ -140,7 +154,8 @@ impl Hud {
             let metres = kit.words.with("map.metres", &[("n", &kit.words.number(f64::from(far), 0))]);
             let words = format!("{name} · {metres}");
             let size = p.layout_no_wrap(words.clone(), Weight::Medium.font(SMALL), TEXT).size();
-            let mid = pos2(on.x, on.y + 21.0);
+            let half = size.x / 2.0 + 9.0;
+            let mid = pos2(on.x.clamp(screen.left() + half, screen.right() - half), on.y + 21.0);
             let plate = Rect::from_center_size(mid, size + vec2(10.0, 3.0));
             p.rect_filled(plate, 0.0, fine::DEEP.gamma_multiply(0.75));
             kit.write(p, mid, Align2::CENTER_CENTER, &words, SMALL, TEXT, Weight::Medium);
@@ -375,6 +390,9 @@ impl Hud {
             let (n, amount) = (w.number(num(&c["fresh"]), 0), w.number(num(&c["amount"]), 0));
             lines.push((w.with("call.fresh", &[("n", &n), ("amount", &amount)]), SOFT));
         }
+        if yes(&c["no_raids"]) && ends > 0.0 {
+            lines.push((w.say("call.no_raids"), CALM));
+        }
         self.card(p, kit, screen, &title, lines, bar.map(|b| (b, GOLD)));
         true
     }
@@ -433,6 +451,7 @@ impl Hud {
         } else {
             let when = w.with("find.lies", &[("time", &clock(num(&f["gone_s"])))]);
             match holder {
+                _ if yes(&f["contested"]) => (when, w.say("find.contested"), BAD),
                 "us" => (when, w.with("find.ours", &[("n", &percent)]), GOLD),
                 "them" => (when, w.with("find.theirs", &[("n", &percent)]), BAD),
                 _ => (when, w.say("find.how"), TEXT),

@@ -105,7 +105,8 @@
 	"call.fresh": "Made since the warning: {n} of {amount}",
 	"call.coming": "Begins in {time}",
 	"call.ends": "Over in {time}",
-	"call.bring": "Bring {item}: {given} of {amount}",
+	"call.bring": "Bring {item} and stand there: {given} of {amount}",
 	"call.won": "The prize is yours.",
+	"call.no_raids": "Nobody raids until it is over.",
 	"call.yours": "Yours. Waiting there: {n}. Stand by it."
 }

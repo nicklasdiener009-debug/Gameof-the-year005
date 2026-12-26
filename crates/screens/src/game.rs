@@ -258,6 +258,8 @@ pub struct Raid {
     pub abroad: u64,
     /// Why the team can't sign up: `stage`, `hours`, `absent`, `suffered` or `busy`. Empty when it can.
     pub refused: String,
+    /// The great event that lets nobody raid at that hour, by its kind. Empty when there is none.
+    pub paused: String,
     /// Faster machines for going out, and for how many played days that still holds.
     pub bonus_pct: f64,
     pub bonus_days: f64,

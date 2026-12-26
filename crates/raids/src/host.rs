@@ -101,6 +101,71 @@ impl Raids {
     }
 }
 
+/// What a raider in this world is busy with, for their own screen.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Visit {
+    /// When the key part they pull at comes out. A false heart looks the same.
+    pub pulled: Option<u64>,
+    /// Until then nobody lets them leave, because of a blow they took.
+    pub held_until: u64,
+    /// The value of what they have taken, and the most they can take in this raid.
+    pub sack: u64,
+    pub most: u64,
+    /// The key part in their hands.
+    pub carries: Option<ItemId>,
+}
+
+/// Looking on.
+impl Raids {
+    pub fn visit(&self, rules: &Rules, player: PlayerId) -> Option<Visit> {
+        let (raid, v) = self.raids.values().find_map(|r| r.visitors.get(&player).map(|v| (r, v)))?;
+        Some(Visit {
+            pulled: v.pull.map(|p| p.done),
+            held_until: v.hit.map_or(0, |at| at.saturating_add(rules.no_cross_after_hit)),
+            sack: raid.sacks.get(&player).copied().unwrap_or(0),
+            most: rules.sack_value[usize::from(raid.stage.clamp(1, 5)) - 1],
+            carries: raid.loose.filter(|_| raid.carrier() == Some(player)).map(|l| l.part.item),
+        })
+    }
+
+    /// When this player may go out to raid, or out again.
+    pub fn may_cross_from(&self, rules: &Rules, player: PlayerId) -> u64 {
+        let Some(p) = self.people.get(&player) else { return 0 };
+        let after = |at: Option<u64>, wait: u64| at.map_or(0, |at| at.saturating_add(wait));
+        after(p.back, rules.cross_wait).max(after(p.hit, rules.no_cross_after_hit))
+    }
+
+    /// Whether this player fell in this raid and is out of it.
+    pub fn fell_in(&self, raid: RaidId, player: PlayerId) -> bool {
+        self.raids.get(&raid).is_some_and(|r| r.dead.contains(&player))
+    }
+
+    pub fn ends(&self, raid: RaidId) -> Option<u64> {
+        self.raids.get(&raid).map(|r| r.ends)
+    }
+
+    /// The raid in which others come to this team.
+    pub fn raid_on(&self, team: TeamId) -> Option<RaidId> {
+        self.raids.iter().find(|(_, r)| r.team == team && r.side == Side::Raided {}).map(|(id, _)| *id)
+    }
+
+    /// The key part that is out of its machine in this raid, and when it goes back if it lies on the ground.
+    pub fn loose_part(&self, rules: &Rules, raid: RaidId) -> Option<(ItemId, Option<u64>)> {
+        let l = self.raids.get(&raid)?.loose?;
+        let back = match l.at {
+            At::Hands { .. } => None,
+            At::Ground { since } => Some(since.saturating_add(rules.dropped_returns)),
+        };
+        Some((l.part.item, back))
+    }
+
+    /// The walls of this raid that are damaged and still stand, with the damage in hundredths of a health point.
+    pub fn damaged_walls(&self, raid: RaidId) -> impl Iterator<Item = (EntityId, u64)> + '_ {
+        let raid = self.raids.get(&raid).into_iter();
+        raid.flat_map(|r| r.walls.iter().filter(|(w, d)| **d > 0 && !r.broken.contains(w)).map(|(w, d)| (*w, *d)))
+    }
+}
+
 /// Raiders in this world.
 impl Raids {
     fn visitor(&mut self, player: PlayerId) -> Option<(RaidId, &mut Visitor)> {
