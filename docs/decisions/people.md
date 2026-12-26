@@ -98,3 +98,9 @@ weapon, not life. Nobody holds a weapon in the water, and a weapon can't be draw
 the fall anew. A landing above 11 m a second (a fall of more than 4 m) takes life in proportion, about 26 m take all of
 it, and water breaks every fall. Both numbers are in the balance (`fall_safe_mm_per_s`, `fall_wound_pct`). Client and server walk by the same
 code, so nothing new goes over the network and the save stays as it is.
+
+**2026-12-26, crouching.** Who holds the key walks bent low at 1.7 m a second and makes no sound. Guards see them from 55 % of
+the usual distance (`creep_notice_pct`) and hear nothing, game lets them as near as somebody who stands still. Nobody runs
+or fights like that; a jump or a drawn weapon ends it. It is a command of its own, so old logs and saves keep their bytes:
+a save has 2 where it had 0 or 1 for running. The body keeps its full height for walls and blows: low gaps would need a
+rule for who can't stand up again.

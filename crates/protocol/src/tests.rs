@@ -614,6 +614,7 @@ fn limits_hold_in_both_directions() {
             code: JoinCode::default(),
         },
         ClientMessage::Commands { list: vec![numbered(1, step(1).command())] },
+        ClientMessage::Commands { list: vec![numbered(1, Move { crouch: true, ..step(1) }.command())] },
         ClientMessage::Commands { list: vec![mine(2), mine(2)] },
         ClientMessage::Commands { list: (0..65).map(mine).collect() },
         ClientMessage::Commands { list: vec![line(255)] },

@@ -13,6 +13,9 @@ Swimming: `walk.rs` carries who is in more than 1.4 m of water, `FF_SWIMS` in `F
 `PersonPose::Swim` moves them: breaststroke when they go ahead, treading water otherwise. The own arms in first person
 don't swim yet, and there are no rings on the water.
 
+Crouching: `PlayerCommand::Creep` (left Alt, or the right stick pressed), `Input::crouch`, `FF_CROUCHES` in `FfBody.moving`,
+`Seen::bCrouches` for the pose, `CROUCH_M` for the own eyes. A crouched body is as tall as before for walls and blows.
+
 Horses: `horse.py` makes both models. `FFHorses.h` in `FFLink` passes their places from `FFFactory` to `FFAnimals` and the
 height of the saddle on to the rider in `FFPeople`.
 

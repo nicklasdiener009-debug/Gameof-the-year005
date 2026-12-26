@@ -459,6 +459,7 @@ impl Client {
         if let PlayerCommand::Creep { right, forward, turn } = command {
             let (right, forward) = (right.get(), forward.get());
             self.view.walker.hold(ff_players::Input { right, forward, turn, crouch: true, ..Default::default() });
+            self.view.walker.input.jump = false;
             (self.view.swing, self.view.pressed) = (None, 0);
             return 0;
         }

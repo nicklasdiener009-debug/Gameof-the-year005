@@ -99,6 +99,8 @@ impl Feel {
                 self.aside.press(buttons & ASIDE != 0, BLOW_EARLY);
                 self.jump = Early::default();
             }
+            // Nobody jumps or strikes bent low.
+            PlayerCommand::Creep { .. } => (self.jump, self.strike, self.aside) = Default::default(),
             _ => return false,
         }
         self.wish = Some(wish.clone());
@@ -195,6 +197,20 @@ mod tests {
 
     fn strikes(wish: Option<PlayerCommand>) -> bool {
         matches!(wish, Some(PlayerCommand::Fight { buttons, .. }) if buttons & STRIKE != 0)
+    }
+
+    /// The keys to crouch win over those held before, and go out as they are.
+    #[test]
+    fn who_crouches_walks_no_more() {
+        let mut feel = Feel::default();
+        assert!(feel.take(&keys(0, 127, 0, true, true)));
+        feel.shape(GROUND, 0.01);
+        let low = PlayerCommand::Creep { right: Axis::new(0), forward: Axis::new(127), turn: 0 };
+        assert!(feel.take(&low));
+        assert_eq!(feel.shape(GROUND, 0.01), Some(low.clone()));
+        assert_eq!(feel.shape(GROUND, 0.01), Some(low));
+        feel.take(&keys(0, 127, 0, false, false));
+        assert!(matches!(feel.shape(GROUND, 0.01), Some(PlayerCommand::Move { jump: false, .. })));
     }
 
     #[test]
