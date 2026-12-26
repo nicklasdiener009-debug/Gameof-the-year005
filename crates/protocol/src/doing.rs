@@ -74,6 +74,7 @@ impl Doing {
             | SetPart { machine: entity, .. }
             | OfferTrade { yard: entity, .. }
             | RobCart { cart: entity }
+            | Quench { fire: entity }
             | RobStore { store: entity } => (Self::Working {}, Some(entity)),
             Mine { .. } | Chop { .. } => (Self::Gathering {}, None),
             CraftByHand { .. } => (Self::Crafting {}, None),

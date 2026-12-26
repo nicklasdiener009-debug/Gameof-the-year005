@@ -46,9 +46,8 @@ fn mood(what: &str) -> Mood {
     match what {
         "raiders" | "wall_attacked" | "part_stolen" | "part_lost" | "alarm" | "alarm_seen" | "was_false"
         | "cart_robbed" | "trip_lost" | "hunted" | "danger_high" => Mood::Bad,
-        "unlocked" | "stage" | "finished" | "raid_on" | "raiding" | "part_back" | "wall_stands" | "trip_home" => {
-            Mood::Good
-        }
+        "unlocked" | "stage" | "finished" | "raid_on" | "raiding" | "part_back" | "wall_stands" | "trip_home"
+        | "vein_glows" | "vein_cracked" | "vein_heart" => Mood::Good,
         _ => Mood::Plain,
     }
 }

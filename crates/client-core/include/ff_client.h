@@ -1016,7 +1016,8 @@ enum { FF_USE_NOTHING = 0, FF_USE_OPEN = 1, FF_USE_GATHER = 2, FF_USE_GET_ON = 3
        FF_USE_BEAT = 9, FF_USE_ROB = 10, FF_USE_REPAIR = 11, FF_USE_DECOY = 12, FF_USE_LEAVE = 13,
        FF_USE_LOOT = 14, FF_USE_TAKE = 15,
        FF_USE_FETCH = 16, /* with something in hand: take what it still needs out of this chest */
-       FF_USE_CLIMB = 17 /* over another team's wall, with the hook in the bag */ };
+       FF_USE_CLIMB = 17, /* over another team's wall, with the hook in the bag */
+       FF_USE_QUENCH = 18 /* cold water on the hot rock behind a Fire Stack */ };
 
 typedef struct FfHands {
     uint32_t size;

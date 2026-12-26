@@ -29,6 +29,13 @@
 	"news.cart_robbed": "A cart was robbed",
 	"news.trip_home": "You made it home with what you carried",
 	"news.trip_lost": "Lost out there. What you carried is gone",
+	"news.vein_lit": "The fire is lit. Wait until the rock glows, then throw cold water on it",
+	"news.vein_glows": "The rock glows: throw the water now!",
+	"news.vein_cools": "The rock is cooling. It cracks less with every moment",
+	"news.vein_cracked": "The rock has burst: {n} × {name} lie there",
+	"news.vein_rings": "The stake rings: the heart of the vein lies {n} m from it",
+	"news.vein_heart": "You hit the heart of the vein: {n} × {name} and whatever else lies there",
+	"news.vein_silent": "The stake stays silent. This vein has no new heart yet",
 	"news.danger": "The guards look out for you now",
 	"news.danger_high": "What you carry draws the guards. Some will come",
 	"news.hunted": "Guards are coming for what you found!"

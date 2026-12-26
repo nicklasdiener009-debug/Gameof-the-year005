@@ -93,6 +93,8 @@ pub enum Use {
     Fetch,
     /// Climb over another team's wall with the hook in the bag.
     Climb,
+    /// Throw cold water on the hot rock behind a Fire Stack.
+    Quench,
 }
 
 /// What a click would do.
@@ -293,6 +295,7 @@ impl Client {
                 PlayerCommand::Mine { .. }
                     | PlayerCommand::Chop { .. }
                     | PlayerCommand::Repair { .. }
+                    | PlayerCommand::Quench { .. }
                     | PlayerCommand::PlacePart { .. }
             )
         };
@@ -669,6 +672,11 @@ fn used(
             return (Use::Take, Some(PlayerCommand::Take { entity, item, amount }));
         }
         let built = view.building.get(entity);
+        let fire = |k: &BuildKind| ff_terrain::VeinWork::of(&view.content, k) == Some(ff_terrain::VeinWork::Fire);
+        if built.is_some_and(|b| matches!(&b.shape, Shape::Block { kind, .. } if fire(kind))) {
+            let quench = PlayerCommand::Quench { fire: entity };
+            return (if reach { Use::Quench } else { Use::Nothing }, Some(quench));
+        }
         if view.progress.raid.raided && built.is_some_and(|b| mends(view, &b.shape, entity)) {
             let repair = PlayerCommand::Repair { structure: entity };
             return (if reach { Use::Repair } else { Use::Nothing }, Some(repair));

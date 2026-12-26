@@ -303,6 +303,7 @@ impl World {
                 return self.players.set_input(id, Input { right, forward, turn, jump, sprint });
             }
             PlayerCommand::Mine { deposit } => return self.mine(who, deposit),
+            PlayerCommand::Quench { fire } => return self.quench(who, fire),
             PlayerCommand::Chop { at } => return self.chop(who, at),
             PlayerCommand::ChooseTrades { first, second } => self.choose_trades(who, [first, second]),
             PlayerCommand::Eat { item } => self.eat(who, item),
@@ -433,6 +434,7 @@ impl World {
         if self.is_trap(kind) && !self.room_for_trap(who.team, self.map.site_at(pos.x, pos.z)) {
             return Err(Refusal::NotPossibleHere {});
         }
+        self.may_work_vein(who.team, kind, pos)?;
         // Nobody walls in what everybody may come for.
         if self.find_in_the_way(pos) {
             return Err(Refusal::Blocked {});
@@ -505,6 +507,7 @@ impl World {
         if let Some(change) = change {
             self.change(site, change);
         }
+        self.begin_at_vein(entity, who, kind);
         self.events.push((Audience::Place { pos }, Event::Placed { entity, site, by: who.id }));
         Ok(())
     }

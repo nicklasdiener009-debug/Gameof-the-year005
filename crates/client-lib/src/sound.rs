@@ -4,7 +4,7 @@ mod alive;
 
 use crate::draw::{state, Drawing, SHAFT};
 use alive::{toward, Alive};
-use ff_api::{Box3, BuildKind, EntityId, Event, PlayerCommand, PlayerId, RaidSide, Solids, GATHER_REACH_MM};
+use ff_api::{Box3, BuildKind, EntityId, Event, PlayerCommand, PlayerId, RaidSide, Solids, VeinSign, GATHER_REACH_MM};
 use ff_base::Pos;
 use ff_client_core::c::{FfBlow, FfDoor, FfNote};
 use ff_client_core::{Client, Happened, Moving, NearMachine, Shape, SwordDoing};
@@ -841,6 +841,18 @@ fn heard(client: &Client, h: &Happened) -> Option<(String, usize, Option<Place>)
                 }
                 Event::OrderNews { news, .. } => {
                     return Some(("Event.OrderNews".into(), usize::from(news.saturating_sub(1)), None));
+                }
+                Event::Vein { entity, sign } => {
+                    let sign = match sign {
+                        VeinSign::Lit {} => "Lit",
+                        VeinSign::Glows {} => "Glows",
+                        VeinSign::Cools {} => "Cools",
+                        VeinSign::Cracked { .. } => "Cracked",
+                        VeinSign::Rings { .. } => "Rings",
+                        VeinSign::Heart { .. } => "Heart",
+                        VeinSign::Silent {} => "Silent",
+                    };
+                    return Some((format!("VeinSign.{sign}"), 0, place(client, entity)));
                 }
                 Event::WasFalse { .. } => return Some(("Outcome.WasFalse".into(), 0, None)),
                 Event::WasReal { .. } => return Some(("Outcome.WasReal".into(), 0, None)),
