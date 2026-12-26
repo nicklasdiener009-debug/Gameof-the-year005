@@ -11,11 +11,11 @@ use ff_building::Built;
 use ff_content::ItemId;
 use ff_players::Player;
 use ff_protocol::{
-    Answer, Answered, Body, BodyNews, CallSeen, CartSeen, ClockNews, Delivery, FindSeen, FolkNews, GameSeen,
+    Answer, Answered, Body, BodyNews, CallSeen, CartSeen, ClockNews, Delivery, Fallen, FindSeen, FolkNews, GameSeen,
     LessonNews, MarkSeen, MarketGood, MarketNews, Mate, Mount, MountPlace, MoveInbox, Moving, Numbered, Offer,
     OfferSeen, OrderNews, OwnBody, ParcelSeen, Placed, RaidAttack, RaidLoot, RaidNews, RaidReport, RaidSight, Ride,
     RouteSeen, ServerMessage, Shape, TeamNews, TeamShare, VillageGood, VillageNews, WallStoreSeen, BUILT_SQUARE_M,
-    MOST_BUILT_SQUARES, MOST_CHESTS, MOST_GAME, MOST_IN_POCKET, MOST_STORES,
+    FALLEN_MM, MOST_BUILT_SQUARES, MOST_CHESTS, MOST_FALLEN, MOST_GAME, MOST_IN_POCKET, MOST_STORES,
 };
 use ff_world::World;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -216,11 +216,14 @@ pub struct Guest {
     bag: Option<Vec<Option<Stack>>>,
     /// Where the empty chests near by stand, as last told.
     empty_chests: Vec<Pos>,
+    fallen: FallenTold,
     /// The wall stores of the team and its last raid hour, as last told.
     wall_stores: Vec<WallStoreSeen>,
     raid_report: Option<RaidReport>,
     /// The raid that goes on, as last told.
     raid_sight: Option<RaidSight>,
+    /// The bedroll they wake beside, and all of their team, as they were last told.
+    waking: (Option<EntityId>, Vec<(EntityId, Pos)>),
     unlocks: usize,
     told: Option<TeamNews>,
     /// The finds, as it was told.
@@ -323,6 +326,55 @@ fn raid_report(world: &World, team: TeamId) -> Option<RaidReport> {
         bonus_pct,
         bonus_days,
     })
+}
+
+/// What a player was told of felled trees and broken rocks.
+#[derive(Default)]
+struct FallenTold {
+    /// The square of the land they were in then, and `World::felled_changes`.
+    at: Option<(i32, i32, u64)>,
+    /// The feet, by x, y and z.
+    told: BTreeSet<(i32, i32, i32)>,
+}
+
+impl FallenTold {
+    /// So wide are the squares: only on the way from one into the next the reach moves.
+    const SQUARE_MM: i32 = 64_000;
+
+    /// Looks only when a tree fell or came back, or the player is in another square.
+    fn news(&mut self, world: &World, me: Pos) -> Option<ServerMessage> {
+        let [x, z] = [me.x, me.z].map(|v| v.div_euclid(Self::SQUARE_MM));
+        let now = Some((x, z, world.felled_changes()));
+        if self.at == now {
+            return None;
+        }
+        self.at = now;
+        let half = Self::SQUARE_MM / 2;
+        let middle = Pos::new(x * Self::SQUARE_MM + half, me.y, z * Self::SQUARE_MM + half);
+        let near: BTreeMap<_, _> =
+            world.felled_around(middle, FALLEN_MM).map(|(at, turn)| ((at.x, at.y, at.z), turn)).collect();
+        let up: Vec<_> =
+            self.told.iter().filter(|foot| !near.contains_key(foot)).take(MOST_FALLEN / 2).copied().collect();
+        let new: Vec<_> = near
+            .iter()
+            .filter(|(foot, _)| !self.told.contains(foot))
+            .take(MOST_FALLEN / 2)
+            .map(|(f, t)| (*f, *t))
+            .collect();
+        if up.len().max(new.len()) == MOST_FALLEN / 2 {
+            self.at = None; // the rest comes next time
+        }
+        if up.is_empty() && new.is_empty() {
+            return None;
+        }
+        up.iter().for_each(|foot| _ = self.told.remove(foot));
+        self.told.extend(new.iter().map(|(foot, _)| *foot));
+        let pos = |(x, y, z): (i32, i32, i32)| Pos::new(x, y, z);
+        Some(ServerMessage::Fallen {
+            list: new.into_iter().map(|(foot, turn)| Fallen { at: pos(foot), turn }).collect(),
+            up: up.into_iter().map(pos).collect(),
+        })
+    }
 }
 
 /// The raid that goes on, as this player sees it.
@@ -495,9 +547,11 @@ impl Guest {
             sites: BTreeMap::new(),
             bag: None,
             empty_chests: Vec::new(),
+            fallen: FallenTold::default(),
             wall_stores: Vec::new(),
             raid_report: None,
             raid_sight: None,
+            waking: Default::default(),
             unlocks: 0,
             told: None,
             old_machines: old_machines(None, None),
@@ -663,6 +717,11 @@ impl Guest {
             self.raid_sight.clone_from(&sight);
             out.push(ServerMessage::RaidSight { sight });
         }
+        let waking = (world.wakes_at(self.player), world.bedrolls(self.team).collect());
+        if self.waking != waking {
+            self.waking.clone_from(&waking);
+            out.push(ServerMessage::Waking { bed: waking.0, beds: waking.1 });
+        }
         out.extend(ServerMessage::answers(std::mem::take(&mut self.answers)));
         let events = news.events.iter().filter(|(to, event)| self.may_know(game, me, to, event));
         out.extend(ServerMessage::events(events.map(|(_, e)| fights::as_told(e, self.player)).collect()));
@@ -728,6 +787,7 @@ impl Guest {
             self.empty_chests.clone_from(&empty);
             out.push(ServerMessage::EmptyChests { at: empty });
         }
+        out.extend(self.fallen.news(world, me.pos));
         let round = round_news(game, self.player);
         if round != self.round_told {
             out.extend(round.clone());

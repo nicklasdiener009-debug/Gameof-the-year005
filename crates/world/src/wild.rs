@@ -105,13 +105,13 @@ impl World {
 
     /// The game that may be within `reach` of one of the places, where it is at a step.
     pub fn game_near<'a>(&'a self, step: u64, places: &'a [(i32, i32)], reach: u64) -> Vec<Seen> {
-        let solids = (&*self.map, &self.building);
+        let solids = (&self.woods.cleared(&self.map), &self.building);
         self.wild.near(Land { ground: &*self.map, solids: &solids }, step, places, reach).collect()
     }
 
     /// One animal at a step, unless it is gone for now.
     pub fn game(&self, id: u16, step: u64) -> Option<Seen> {
-        let solids = (&*self.map, &self.building);
+        let solids = (&self.woods.cleared(&self.map), &self.building);
         self.wild.look(Land { ground: &*self.map, solids: &solids }, id, step)
     }
 
@@ -167,7 +167,7 @@ impl World {
             };
             scared.extend(first.iter().find(|(f, _)| sees(f)).map(|(_, from)| (a.id, *from)));
         }
-        let solids = (&*self.map, &self.building);
+        let solids = (&self.woods.cleared(&self.map), &self.building);
         let land = Land { ground: &*self.map, solids: &solids };
         for (id, from) in scared {
             let map = &self.map;
@@ -210,7 +210,7 @@ impl World {
         let Some(player) = self.players.get(by) else { return };
         let who = Who { id: by, team: player.team, pos: player.pos };
         let step = self.step;
-        let solids = (&*self.map, &self.building);
+        let solids = (&self.woods.cleared(&self.map), &self.building);
         let land = Land { ground: &*self.map, solids: &solids };
         match self.wild.hit(land, id, step) {
             None => {}
@@ -239,7 +239,7 @@ impl World {
     }
 
     /// What a hunter gets goes into the bag; what has no room there waits at their feet.
-    fn bring_home(&mut self, who: Who, got: Vec<Stack>) {
+    pub(crate) fn bring_home(&mut self, who: Who, got: Vec<Stack>) {
         let mut kept = vec![];
         let mut left = vec![];
         for stack in got {

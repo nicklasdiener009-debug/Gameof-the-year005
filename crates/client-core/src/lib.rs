@@ -381,6 +381,12 @@ impl Client {
         self.view.party.as_ref()
     }
 
+    /// Trees and rocks near by that are down: the foot of each, by x, y and z, and where it fell to: 0 north, 64 east.
+    /// One that is near when it comes in falls just now.
+    pub fn fallen(&self) -> &BTreeMap<(i32, i32, i32), u8> {
+        &self.view.fallen
+    }
+
     /// Where the chests of the big map stand that are empty, near the player.
     pub fn empty_chests(&self) -> &[Pos] {
         &self.view.empty_chests
@@ -389,6 +395,16 @@ impl Client {
     /// What the wall stores of the own team feed and guard, as the server told.
     pub fn wall_stores(&self) -> &[WallStoreSeen] {
         &self.view.wall_stores
+    }
+
+    /// The bedroll this player wakes beside, and all of the own team with their places.
+    pub fn waking(&self) -> &(Option<EntityId>, Vec<(EntityId, Pos)>) {
+        &self.view.waking
+    }
+
+    /// Who struck this player down the last time.
+    pub fn fell_by(&self) -> Option<ff_api::PlayerId> {
+        self.view.fell_by
     }
 
     /// The raid that goes on now, as this player sees it.
@@ -1191,7 +1207,7 @@ impl Client {
         if way::clear(built, from, to) {
             return Some(vec![from, to]);
         }
-        let solids = (&*self.view.land, &self.view.building);
+        let solids = (&self.view.cleared(), &self.view.building);
         let land = Land { ground: &*self.view.land, solids: &solids };
         let end = |p| if way::blocked(built, p) { way::free_near(land, p, 2000) } else { Some(p) };
         self.ways.find(land, end(from)?, end(to)?)

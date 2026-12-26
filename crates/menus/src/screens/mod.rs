@@ -9,6 +9,7 @@ pub mod character;
 pub mod chat;
 pub mod clocks;
 pub mod contract;
+pub mod fallen;
 pub mod fight;
 pub mod forge;
 pub mod friends;

@@ -6,7 +6,7 @@ use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::Building;
 use ff_content::Knack;
 use ff_players::{walk, Input, Motion};
-use ff_terrain::Map;
+use ff_terrain::Cleared;
 
 /// One step in the unit in which time is counted: microseconds times steps per second.
 const STEP: u64 = 1_000_000;
@@ -43,24 +43,24 @@ pub struct Walker {
 /// wall was put up or a door shut there before we came, and we don't know yet that we were
 /// stopped. Without this the body would jump on top of it until the server's word is here.
 pub struct Around<'a> {
-    pub land: &'a Map,
+    pub land: Cleared<'a>,
     pub building: &'a Building,
     pub body: Box3,
 }
 
 impl Solids for Around<'_> {
     fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
-        (self.land, self.building).solids(area, &mut |b| {
+        (&self.land, self.building).solids(area, &mut |b| {
             if !b.overlaps(&self.body) {
                 each(b);
             }
         });
     }
     fn ladders(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
-        (self.land, self.building).ladders(area, each);
+        (&self.land, self.building).ladders(area, each);
     }
     fn belts(&self, area: &Box3, each: &mut dyn FnMut(&Box3, [i32; 2])) {
-        (self.land, self.building).belts(area, each);
+        (&self.land, self.building).belts(area, each);
     }
 }
 
@@ -150,7 +150,7 @@ impl Walker {
     }
 
     /// Goes one step and gives the input that was used for it.
-    pub fn step(&mut self, land: &Map, building: &Building) -> Input {
+    pub fn step(&mut self, land: Cleared, building: &Building) -> Input {
         let used = self.input;
         self.before = self.pos;
         // Trees and rocks belong to the land, exactly as in the world.
@@ -160,10 +160,10 @@ impl Walker {
             Some(r) if r.seat.is_some() => {}
             Some(r) => {
                 let reins = Reins { pct: self.knack.ride_pct, ..reins(&used) };
-                ff_animals::ride(&mut self.pos, &mut r.gait, &reins, &r.limits, land, &solids);
+                ff_animals::ride(&mut self.pos, &mut r.gait, &reins, &r.limits, land.map, &solids);
             }
             None => {
-                walk(&mut self.pos, &mut self.motion, &used, self.knack.walk_pct, land, &solids);
+                walk(&mut self.pos, &mut self.motion, &used, self.knack.walk_pct, land.map, &solids);
             }
         }
         if self.riding.is_some() {
@@ -177,6 +177,7 @@ impl Walker {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ff_terrain::Map;
     use std::sync::Arc;
 
     /// A player who stands still is drawn exactly there soon after any correction.
@@ -218,7 +219,7 @@ mod tests {
             let mut w = Walker::at(map.land().on_ground(x, z));
             w.hold(Input { forward: 127, ..Input::default() });
             for _ in 0..200 {
-                w.step(&map, &building);
+                w.step(Cleared { map: &map, felled: &Default::default() }, &building);
                 map.solids(&ff_players::body(w.pos), &mut |b| panic!("{:?} is inside {b:?}", w.pos));
             }
             stopped += u32::from(w.pos.z == tree.low.z - 300);
