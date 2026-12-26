@@ -1,0 +1,37 @@
+{
+	"about": "The six redesigned plain machines in a ring round the player, to look at from a player's height: make.py act --script=unreal/Data/redesigned.json. It starts at the grand workshop and turns right to the joiner's bench, boiling vat, cooperage, stock pen and cart yard, then walks towards the grand workshop. `yard` and `do` are explained in factory.json and act.json.",
+	"seconds": 30,
+	"yard": {
+		"ahead": 30,
+		"steps": [
+			{ "go": true, "east": 0, "north": 15 },
+			{ "build": "grand_workshop", "east": 0, "north": 30 },
+			{ "go": true, "east": 0, "north": 0 },
+			{ "go": true, "east": 13, "north": 7.5 },
+			{ "build": "joiner_bench", "east": 26, "north": 15 },
+			{ "go": true, "east": 0, "north": 0 },
+			{ "go": true, "east": 13, "north": -7.5 },
+			{ "build": "boiling_vat", "east": 26, "north": -15 },
+			{ "go": true, "east": 0, "north": 0 },
+			{ "go": true, "east": 0, "north": -15 },
+			{ "build": "cooperage", "east": 0, "north": -30 },
+			{ "go": true, "east": 0, "north": 0 },
+			{ "go": true, "east": -13, "north": -7.5 },
+			{ "build": "stock_pen", "east": -26, "north": -15 },
+			{ "go": true, "east": 0, "north": 0 },
+			{ "go": true, "east": -13, "north": 7.5 },
+			{ "build": "cart_stop", "east": -26, "north": 15 },
+			{ "go": true, "east": 0, "north": 0 }
+		]
+	},
+	"do": [
+		{ "at": 0, "for": 1, "up": 4 },
+		{ "at": 3, "for": 1.5, "turn": 60 },
+		{ "at": 7, "for": 1.5, "turn": 60 },
+		{ "at": 11, "for": 1.5, "turn": 60 },
+		{ "at": 15, "for": 1.5, "turn": 60 },
+		{ "at": 19, "for": 1.5, "turn": 60 },
+		{ "at": 22.5, "for": 1.5, "turn": 60 },
+		{ "at": 24, "for": 6, "forward": 0.5 }
+	]
+}
