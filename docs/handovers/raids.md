@@ -8,8 +8,6 @@
 
 **Clockwork guard** (`crates/world/src/watch.rs`): told of as a player from `ff_api::BASE_GUARDS` on. While it is out the client doesn't draw its post (`Drawing::step_off`), but the post stays solid.
 
-**Strays** (`crates/world/src/strays.rs`, numbers `stray_*` in `content/source/raids.json`): old clockwork guards that walk the home world at night, told of as players from `ff_api::STRAYS` up to `BASE_GUARDS`. Nothing new is saved: one is where its fight has it, and one without a fight is gone (`sweep_strays`). `stray_dark_permille` 0 makes them come by day, for tests.
-
 **Grappling hook** (`World::over_the_wall` in `defences.rs`): the use key looking up at a wall climbs, looking level strikes.
 
 **A raid on the screen** (`crates/world/src/raid_sight.rs`, message 56): worked out from the raids for each player, in no save. Alarms, struck walls and robbed machines are signs in the world for 25 s (`Talk::alarms` in `crates/client-core/src/view.rs`). When the hour is over, the display says for 25 s what was won and lost.
@@ -23,8 +21,7 @@
 **Next**
 - A false key part is a hollow heart put (`PlacePart`) into an own machine of tier 3 or more whose key part is missing and that is switched off; switching it on gives the heart back. The game control for it (the use key) comes with the hands work. The old `false_heart` machine is gone from the content; the found plan keeps its id `plan_false_heart` and gives the hollow heart.
 - Unreal: the gleam of a key part carrier and the hint for the hook (`FFPeople.cpp`, `FFHands.cpp`) are written but not compiled or seen yet.
-- Next for the nights, not begun: a screen for who was struck down (by what, how long, where to wake) and a bedroll to wake beside. Traps and the clockwork guard leave strays alone.
-- The numbers of the guard, the strays and the hook are first guesses that no person has played.
+- The numbers of the guard and the hook are first guesses that no person has played.
 - For a raid in another world the report can't say whose base it was, nor what was lost on the way.
 - Guests take no armour, guild or trade with them, and cannot eat over there.
 - Across worlds a raider who only broke walls counts 60% of the bonus.

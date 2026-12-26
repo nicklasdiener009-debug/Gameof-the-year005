@@ -1697,24 +1697,6 @@ fn both_learn_of_the_plague_and_that_nobody_raids() {
     }
 }
 
-#[test]
-fn both_see_a_stray_in_the_night_and_it_is_told_to_whom_it_comes_for() {
-    let mut c = soon(0);
-    c.finds.clear();
-    for (id, value) in [("stray_dark_permille", 0), ("stray_first_played_minutes", 0), ("stray_every_seconds", 1)] {
-        assert!(c.balance.insert(id.into(), value).is_some(), "{id}");
-    }
-    let mut g = Game::on(Stage::with("menus-stray", FAST, c));
-    let strays = |g: &Game, who: usize| {
-        let near = g.stage.players[who].client.others();
-        near.iter().filter(|b| (ff_api::STRAYS..ff_api::BASE_GUARDS).contains(&b.player.0)).count()
-    };
-    g.until("news of a stray", |g| (0..2).any(|who| told(g, who, "stray").is_some()));
-    g.until("both see one", |g| (0..2).all(|who| strays(g, who) > 0));
-    // It wanders from up to 55 m away before it notices them.
-    g.stage.until(90, "a blow", |s| s.players.iter().any(|p| p.client.health().life < 100));
-}
-
 /// From one microphone to the other sound card, with who speaks on the screen, and mute.
 #[test]
 fn what_one_says_is_heard_by_the_other() {

@@ -697,7 +697,6 @@ dependencies = [
  "ff-raids",
  "ff-terrain",
  "ff-trips",
- "ff-weather",
 ]
 
 [[package]]

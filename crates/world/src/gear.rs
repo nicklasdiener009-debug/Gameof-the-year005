@@ -9,7 +9,6 @@
 
 use crate::commands::Who;
 use crate::guards::is_guard;
-use crate::strays::is_stray;
 use crate::World;
 pub use ff_api::Piece;
 use ff_api::{PlayerId, Refusal, OWN_MAKER};
@@ -250,9 +249,6 @@ impl World {
 
     /// Whoever strikes somebody down takes the pieces they had on.
     pub(crate) fn looted(&mut self, by: PlayerId, who: PlayerId) {
-        if is_stray(who) {
-            return self.stray_leaves(by);
-        }
         // A guard owns nothing. What a visitor from another world took would be nobody's once they are home.
         if by == who || is_guard(by) || self.is_guest(by) {
             return;
