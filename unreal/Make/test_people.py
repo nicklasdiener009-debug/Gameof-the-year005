@@ -229,6 +229,25 @@ class People(unittest.TestCase):
         self.assertGreater(got["unlike"], 0.05, "two people look the same way all the time")
         self.assertLess(got["slide"], 0.02)
 
+    def test_they_look_at_who_comes_near(self):
+        for rate in (30, 144):
+            got = self.measured("meets", rate)
+            self.assertTrue(0.4 < got["at"] < 0.95, f"looks at them {got['at']:.0%} of the time")
+            self.assertGreater(got["walks"], 0.3, "not while walking")
+            self.assertLess(got["most"], 1.3)
+            self.assertLess(got["fast"], 6, "the head jerks round (radians a second)")
+            self.assertLess(got["behind"], 0.5, "an owl")
+
+    def test_they_talk_with_their_hands_and_wave(self):
+        for rate in (30, 144):
+            got = self.measured("talks", rate)
+            self.assertGreater(got["speaks"], 0.25, "the hands stay down")
+            self.assertGreater(got["rests"], 0.1, "the hands stay up")
+            self.assertGreater(got["high"], 1.45, "nobody waves")
+            self.assertGreater(got["nods"], 0.05)
+            self.assertLess(got["fast"], 4.5, "a hand jumps (metres a second)")
+            self.assertLess(got["limbs"], 0.001)
+
     def test_hands_go_to_the_machine(self):
         got = self.measured("reach")
         self.assertAlmostEqual(got["ahead"], 0.5, delta=0.15)
@@ -329,7 +348,7 @@ class Beasts(unittest.TestCase):
             ran = [subprocess.run([program, HERE / "people_test/beasts.txt"], capture_output=True, text=True, check=True).stdout for _ in range(2)]
         self.assertEqual(*ran, "not the same every time")
         kinds = json.loads(ran[0])
-        self.assertEqual(len(kinds), 7)
+        self.assertEqual(len(kinds), 9)
         for got in kinds:
             with self.subTest(got["name"]):
                 self.assertLess(got["slides"], 0.001, "a standing foot slides (metres a picture)")
@@ -382,6 +401,7 @@ class Villagers(unittest.TestCase):
             for part in (got, got["day"]):
                 self.assertLess(part["fastest"], 1.31, "faster than a walk, or a jump")
                 self.assertLess(part["turning"], 4.5, "turns at once (radians a second)")
+            self.assertEqual(got["alike"], 0, f"{kind}: two wear the same")
             many = len(got["rounds"])
             self.assertEqual((got["day"]["noon"], got["day"]["night"]), (many, 1), "out by day, and only the watch by night")
             self.assertGreaterEqual(got["day"]["talk"], (many - 1) * 2 // 3, "together in the evening")

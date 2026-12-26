@@ -8,7 +8,8 @@ class USkeletalMesh;
 class UStaticMesh;
 struct FfFrame;
 
-/// Sheep in the pasture, geese in their pen, dogs at the kennel, those of the villages and farmsteads, and the game in the wild.
+/// Sheep in the pasture, geese in their pen, dogs at the kennel, those of the villages and farmsteads, the game in the wild, and
+/// the horses near the eyes.
 /// Each is one skin on bones that FFBeast moves; without the pack a plain ball stands for it. Only to look at.
 UCLASS()
 class FFPEOPLE_API AFFAnimals : public AActor
@@ -37,6 +38,7 @@ private:
 	void Remove(FBeast& Beast);
 	/// Where it is now, in centimetres and degrees.
 	void Move(FBeast& Beast, const FVector& At, double Yaw, float Time, float Graze, bool bAlert, double LookAt, bool bFalls, bool bOnLand);
+	void DrawHorses(class UFFLinkSubsystem& Link, const FfFrame& Frame, const FVector& Eyes, float Time);
 	void DrawWild(const FfFrame& Frame, const FVector& Eyes, float Time);
 
 	UPROPERTY() TObjectPtr<UStaticMesh> Ball;

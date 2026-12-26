@@ -61,7 +61,8 @@ as a function of its two ends and the solids near them, so it is the same everyw
 straight line is free it costs one look along it. Wild game takes its wander, flight and way home from it; where its home is
 built over it lives beside that, or is gone while there is no room within 12 m. With 48 animals in a test factory of 5800
 solid boxes, one look at all of them took 0.08 ms on average and 0.8 ms at worst (release build, one core). A wall put up
-across a walk in progress can move an animal aside at once; who builds there has usually frightened it off before.
+across a walk in progress can move an animal aside at once; who builds there has usually frightened it off before. (Since
+2026-12-25 the picture lets it walk over there: `FFAnimal::Aside`.)
 
 **2026-12-23, wild game lives in herds.** Of fifteen animals in a row six deer are a herd, three boar a family and the
 hares three pairs, each within 9 m of the middle of its herd, on ground that its kind likes, around every start and not

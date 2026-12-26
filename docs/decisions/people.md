@@ -39,6 +39,10 @@ and the ground. The gait follows from speed and leg length, a foot that stands s
 are solved from it. There are no clips, so any speed, turn and slope fits. It is plain C++ and tested without the engine.
 Looks only: where an animal is, and whether it flees or is dead, stays with the server.
 
+**2026-12-25, horses near the eyes have bones.** Within 120 m `FFAnimals` draws them, one with a saddle and one with a collar
+for carts; further off they stay copies of the plain model. Where they are comes from `FFFactory`, which places them with
+their carts; both meet in `FFHorses.h` in `FFLink`. The rider's hips follow the height of the saddle, which moves with the gait.
+
 2026-12-23. The guards of a ruin are clockwork machines, not people: a body of their own (`guard.glb` in the pack `people-1`,
 made by `characters/person/src/gear/guard.py` in the shared folder), stiff parts on the same skeleton, so every movement
 fits. They wear no armour and no team cloth; without the model the stand-ins show them in brass.
@@ -62,3 +66,23 @@ talk; at night they go into the houses, and one keeps watch. All of it still com
 the hour of the sky, so nothing is sent. They leave and join a round only where it begins, so nobody jumps. Villages, town
 and farmsteads have geese, sheep and dogs that belong to nobody. `test_people.py` holds the evening ways and the pens
 against the walls. Birds (`FFFlocks.h`) are made the same way, but whether crows were frightened is each player's own.
+
+**2026-12-25, villagers have clothes of their own.** Over the worker's body they wear hats, headcloths, coifs, hoods,
+capes, shawls, skirts, baskets and bundles in eight dyes, or short hair or a knot in five colours, and they are of different height
+and breadth. There are two faces, and beards short and long for one of them. `FFVillage::ClothesOf` chooses by the place and the number, so that no two of one place are alike and
+everybody sees the same. The pieces are fitted to the body in every step of the walk, not only at rest. Nobody crouches in
+a skirt. Who chose to go without a cap has hair, near and far. Threads and hairs are worked out in the material from where a
+point lies on the body at rest: no picture to load, and they fade before they get finer than a pixel.
+
+**2026-12-25, villagers look at who comes near.** The head goes first, then neck and chest, for a while and then back to
+what they were at; less often at work, and never at who is behind them. Each player's own picture, no rule knows it.
+
+**2026-12-25, who isn't in the newest list of wild game is gone.** The server sends one empty list after the last one left,
+so a shot animal falls at once and not half a second later. Who was told of may go 20 m farther before they leave the list.
+
+**2026-12-25, villagers talk with their hands and wave.** In the evening one after the other speaks, the same one for everybody
+who watches, and the others nod. Two in three wave to who comes near, at most once in 45 seconds. Both are made on top of the
+clips (`PersonPose::Gesture`), so they fit any pose.
+
+**2026-12-25, nobody jumps aside for a new wall.** The rounds and the server still put an animal or a villager on the new
+way at once, which keeps them the same for everybody; the picture lets them walk over there (`FFAnimal::Aside`).
